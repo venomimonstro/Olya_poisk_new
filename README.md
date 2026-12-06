@@ -35,3 +35,17 @@ go run ./cmd/olyctl verify -manifest release.json -signature release.sig -public
 ```
 
 Пример проверки требует реального подписанного артефакта и независимо доверенного публичного ключа; указанные имена не являются поставляемым релизом. Команды ничего не устанавливают. См. docs/SPRINT_01.md.
+
+## Текущая сборка и эксплуатационная приёмка
+
+**Production gate закрыт.** Все 20 спринтов начаты, но не приняты. Требуется Linux, поддерживаемый исправляемый Go 1.26+, C compiler/libzstd-dev, Node и Python. Полная сборка ещё не подтверждена. На доверенной машине с сетью сначала разрешить и проверить зависимости (go mod tidy, review go.mod/go.sum), зафиксировать lockfile, затем выполнить:
+
+```sh
+bash scripts/verify-local.sh
+python3 scripts/migrate.py --plan
+python3 scripts/migrate.py --plan --maps
+```
+
+Скрипт проверки откажется работать без go.sum. Миграции не применяются без явного --apply, отдельной private PGSERVICEFILE и подтверждённого окна обслуживания. Не запускать на рабочей БД без backup и staging-проверки. Сервисные профили в deploy/ предназначены для закрытого стенда, не публичного запуска. Seed importer допускает только заранее разрешённые origins. Для SSR-нагрузочного теста имеется scripts/load_search.py (только loopback).
+
+Актуальная приёмка и незавершённые функции: [docs/RELEASE_GATE.md](docs/RELEASE_GATE.md). Локальные доказательства: [docs/VERIFICATION_RELEASE_TOOLS.md](docs/VERIFICATION_RELEASE_TOOLS.md). Разработка напрямую в main, без CI/Actions.
