@@ -36,7 +36,7 @@ func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receip
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return out,e};defer tx.Rollback()
  // Serialize against policy updates and lease selection before locking the job.
  var actualOrigin string;var allowed bool;var originPolicy int64
- e=tx.QueryRowContext(ctx,"SELECT origin,allowed,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE",j.OriginID).Scan(&actualOrigin,&allowed,&originPolicy)
+ e=tx.QueryRowContext(ctx,"SELECT origin,allowed AND index_approved,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE",j.OriginID).Scan(&actualOrigin,&allowed,&originPolicy)
  if e!=nil{return out,e};if !allowed||actualOrigin!=origin||originPolicy!=j.OriginPolicyVersion{return out,ErrRejected}
  var jobID int64;var previousSeconds int
  e=tx.QueryRowContext(ctx,`SELECT id,refresh_interval_seconds FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' AND robots_permitted AND page_permitted AND lease_until>clock_timestamp() FOR UPDATE`,j.ID,j.OriginID,j.Generation,j.Token,j.URL,j.OriginPolicyVersion).Scan(&jobID,&previousSeconds)

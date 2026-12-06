@@ -42,7 +42,7 @@ func(s Store) Admit(ctx context.Context,originID int64,raw string,priority int,d
  var locked bool
  if e=tx.QueryRowContext(ctx,AdmissionLockSQL).Scan(&locked);e!=nil{return 0,false,e}
  var actual string;var allowed bool
- if e=tx.QueryRowContext(ctx,"SELECT origin,allowed FROM crawl.origins WHERE id=$1 FOR SHARE",originID).Scan(&actual,&allowed);e!=nil{return 0,false,e}
+ if e=tx.QueryRowContext(ctx,"SELECT origin,allowed AND index_approved FROM crawl.origins WHERE id=$1 FOR SHARE",originID).Scan(&actual,&allowed);e!=nil{return 0,false,e}
  if actual!=origin||!allowed{return 0,false,ErrLease}
  hash:=sha256.Sum256([]byte(raw));var id int64
  e=tx.QueryRowContext(ctx,AdmitSQL,originID,raw,hash[:],priority,due).Scan(&id)
@@ -84,7 +84,7 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
  if _,e=tx.ExecContext(ctx,"SET LOCAL lock_timeout='2s'");e!=nil{return 0,e}
  var actual string;var allowed bool;var policy int64;var hostNext time.Time
  // coalesce -infinity to a finite value so standard SQL drivers can decode it.
- e=tx.QueryRowContext(ctx,"SELECT origin,allowed,policy_version,greatest(http_next_at,'1970-01-01'::timestamptz) FROM crawl.origins WHERE id=$1 FOR UPDATE",l.OriginID).Scan(&actual,&allowed,&policy,&hostNext)
+ e=tx.QueryRowContext(ctx,"SELECT origin,allowed AND index_approved,policy_version,greatest(http_next_at,'1970-01-01'::timestamptz) FROM crawl.origins WHERE id=$1 FOR UPDATE",l.OriginID).Scan(&actual,&allowed,&policy,&hostNext)
  if e!=nil{return 0,e};if actual!=origin||!allowed||policy!=l.PolicyVersion{return 0,ErrLease}
  var until time.Time;var robotsIssued,pageIssued bool
  e=tx.QueryRowContext(ctx,`SELECT lease_until,robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion).Scan(&until,&robotsIssued,&pageIssued)

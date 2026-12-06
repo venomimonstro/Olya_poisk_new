@@ -6,7 +6,7 @@ package publication
 // Run these as separate statements inside a short READ COMMITTED transaction.
 // Bulk origin revocation must revoke all affected documents or publish an
 // origin-level deny barrier before acknowledging completion.
-const LockOriginSQL = "SELECT id,allowed,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE"
+const LockOriginSQL = "SELECT id,allowed AND index_approved,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE"
 const LockDocumentSQL = "SELECT id,allowed,policy_version,latest_revision_id,published_revision_id FROM corpus.documents WHERE id=$1 AND origin_id=$2 FOR UPDATE"
 
 // Writer must mark indexed_at only after verifying the actual immutable
@@ -17,7 +17,7 @@ WITH changed AS (
  FROM corpus.revisions r,crawl.origins o
  WHERE d.id=$1 AND r.id=$2 AND r.document_id=d.id AND r.indexed_at IS NOT NULL
  AND d.latest_revision_id=r.id AND d.allowed AND NOT d.crawl_hidden AND d.policy_version=r.policy_version
- AND o.id=d.origin_id AND o.allowed AND o.policy_version=r.origin_policy_version
+ AND o.id=d.origin_id AND o.allowed AND o.index_approved AND o.policy_version=r.origin_policy_version
  AND d.published_revision_id IS DISTINCT FROM r.id
  RETURNING d.id,d.published_revision_id
 ), tick AS (

@@ -11,7 +11,7 @@ const AdmitSQL = `
 INSERT INTO crawl.jobs(origin_id,url,url_hash,priority,due_at)
 SELECT o.id,$2,$3,$4,$5
 FROM crawl.origins o CROSS JOIN crawl.capacity c
-WHERE o.id=$1 AND o.allowed
+WHERE o.id=$1 AND o.allowed AND o.index_approved
 AND (SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')) < c.max_pending
 AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')) < c.max_per_origin
 ON CONFLICT(origin_id,url_hash) DO NOTHING
@@ -25,7 +25,7 @@ const LeaseSQL = `
 WITH host AS (
  SELECT o.id,o.policy_version
  FROM crawl.origins o
- WHERE o.allowed AND o.next_allowed_at<=now()
+ WHERE o.allowed AND o.index_approved AND o.next_allowed_at<=now()
  AND (o.active_until IS NULL OR o.active_until<=now())
  AND EXISTS (SELECT 1 FROM crawl.jobs j WHERE j.origin_id=o.id AND j.state='queued' AND j.due_at<=now() AND j.attempts<5)
  ORDER BY o.next_allowed_at,o.id
@@ -56,7 +56,7 @@ UPDATE crawl.jobs j SET state='done',lease_token=NULL,lease_until=NULL
 FROM crawl.origins o
 WHERE j.id=$1 AND j.generation=$2 AND j.lease_token=$3
 AND j.state='leased' AND j.lease_until>now()
-AND o.id=j.origin_id AND o.allowed AND o.policy_version=j.policy_version
+AND o.id=j.origin_id AND o.allowed AND o.index_approved AND o.policy_version=j.policy_version
 RETURNING j.id
 `
 

@@ -23,7 +23,7 @@ func(s Store) RequeueDue(ctx context.Context)(bool,error){
  var origin int64
  e=tx.QueryRowContext(ctx,`
  SELECT o.id FROM crawl.origins o
- WHERE o.allowed AND EXISTS (
+ WHERE o.allowed AND o.index_approved AND EXISTS (
   SELECT 1 FROM crawl.jobs j LEFT JOIN corpus.documents d
    ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash
   WHERE j.origin_id=o.id AND j.state='done' AND j.due_at<=clock_timestamp()

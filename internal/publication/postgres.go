@@ -19,7 +19,7 @@ func(p PostgresSource) begin(ctx context.Context)(*sql.Tx,int64,error){
 func(p PostgresSource) Snapshot(ctx context.Context,limit int)(int64,map[int64]int64,error){
  if limit<1||limit>3000000{return 0,nil,errors.New("invalid snapshot limit")}
  tx,head,err:=p.begin(ctx);if err!=nil{return 0,nil,err};defer tx.Rollback()
- rows,err:=tx.QueryContext(ctx,`SELECT d.id,d.published_revision_id FROM corpus.documents d JOIN crawl.origins o ON o.id=d.origin_id JOIN corpus.revisions r ON r.id=d.published_revision_id AND r.document_id=d.id WHERE d.allowed AND NOT d.crawl_hidden AND o.allowed AND r.policy_version=d.policy_version AND r.origin_policy_version=o.policy_version ORDER BY d.id LIMIT $1`,limit+1)
+ rows,err:=tx.QueryContext(ctx,`SELECT d.id,d.published_revision_id FROM corpus.documents d JOIN crawl.origins o ON o.id=d.origin_id JOIN corpus.revisions r ON r.id=d.published_revision_id AND r.document_id=d.id WHERE d.allowed AND NOT d.crawl_hidden AND o.allowed AND o.index_approved AND r.policy_version=d.policy_version AND r.origin_policy_version=o.policy_version ORDER BY d.id LIMIT $1`,limit+1)
  if err!=nil{return 0,nil,err};defer rows.Close()
  entries:=make(map[int64]int64)
  for rows.Next(){var id,rev int64;if err=rows.Scan(&id,&rev);err!=nil{return 0,nil,err};if len(entries)>=limit{return 0,nil,errors.New("snapshot capacity exceeded")};entries[id]=rev}
