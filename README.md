@@ -26,3 +26,12 @@ go run -tags zstdlab ./lab/storage -corpus lab/fixtures/corpus.jsonl
 ```
 
 This optional laboratory uses system libzstd via cgo, not a production storage dependency. Compare profiles on the same real corpus; fixture values are smoke only.
+
+## Начальные компоненты установщика
+
+```sh
+go run ./cmd/olyctl doctor -path /
+go run ./cmd/olyctl verify -manifest release.json -signature release.sig -public-key trusted.pub -minimum-version 1.0.0 -artifact oly.zip
+```
+
+Пример проверки требует реального подписанного артефакта и независимо доверенного публичного ключа; указанные имена не являются поставляемым релизом. Команды ничего не устанавливают. См. docs/SPRINT_01.md.
