@@ -1,0 +1,41 @@
+[Unit]
+Description=OLY crawl coordinator
+Requires=oly-fetch.socket
+After=oly-fetch.socket network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oly-crawl
+Group=oly-crawl
+ExecStart=/opt/oly/bin/oly-service crawl -config /etc/oly/crawl.json
+LoadCredential=fetch_token:/etc/oly/secrets/crawl/fetch_token
+LoadCredential=postgres_dsn:/etc/oly/secrets/crawl/postgres_dsn
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=35s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=96
+LimitNOFILE=2048
+MemoryHigh=384M
+MemoryMax=512M
+CPUQuota=100%

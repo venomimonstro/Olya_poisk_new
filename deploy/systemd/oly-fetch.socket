@@ -1,0 +1,13 @@
+[Unit]
+Description=OLY private network agent socket
+
+[Socket]
+ListenStream=/run/oly-fetch.sock
+SocketUser=oly-fetch
+SocketGroup=oly-crawl
+SocketMode=0660
+RemoveOnStop=yes
+Backlog=16
+
+[Install]
+WantedBy=sockets.target

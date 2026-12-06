@@ -11,6 +11,9 @@ import (
  "syscall"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/contentcodec"
+ "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/fetchrpc"
+ "github.com/venomimonstro/Olya_poisk_new/internal/ingest"
  "github.com/venomimonstro/Olya_poisk_new/internal/frontier"
  "github.com/venomimonstro/Olya_poisk_new/internal/indexwriter"
  "github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
@@ -18,7 +21,7 @@ import (
 )
 
 func run(ctx context.Context,args []string)error{
- if len(args)==0{return errors.New("usage: oly-service search|worker -config /absolute/config.json")}
+ if len(args)==0{return errors.New("usage: oly-service search|worker|crawl -config /absolute/config.json")}
  mode:=args[0]
  fs:=flag.NewFlagSet(mode,flag.ContinueOnError)
  config:=fs.String("config","","absolute service configuration path")
@@ -26,7 +29,8 @@ func run(ctx context.Context,args []string)error{
  if fs.NArg()!=0{return errors.New("unexpected arguments")}
  c,e:=runtimecfg.Load(*config,mode);if e!=nil{return e}
  dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
- password,e:=runtimecfg.ReadSecret(c.IndexPasswordFile);if e!=nil{return e}
+ var password string
+ if mode!="crawl"{password,e=runtimecfg.ReadSecret(c.IndexPasswordFile);if e!=nil{return e}}
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
  switch mode{
  case "search":
@@ -37,6 +41,14 @@ func run(ctx context.Context,args []string)error{
   w:=indexwriter.Worker{Queue:indexwriter.Postgres{DB:db},Index:index,Codec:codec}
   loops,err:=servicerun.NewDataLoops(frontier.Store{DB:db},w);if err!=nil{return err}
   e=loops.Run(ctx)
+ case "crawl":
+  codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
+  token,err:=runtimecfg.ReadSecret(c.FetchTokenFile);if err!=nil{return err}
+  remote,err:=fetchrpc.NewRemote(c.FetchSocket,token);if err!=nil{return err}
+  queue:=frontier.Store{DB:db}
+  runner,err:=crawlrun.NewDelegated(queue,remote);if err!=nil{return err}
+  processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec},Policy:ingest.OriginApproval{DB:db}}
+  e=servicerun.RunCrawlers(ctx,c.Concurrency,queue,runner,processor)
  }
  // Driver/server errors can include internal URLs or query details.
  if e!=nil{return errors.New("service stopped with an error; inspect protected diagnostics")}

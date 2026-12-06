@@ -1,0 +1,8 @@
+{
+ "postgres_dsn_file":"/run/credentials/oly-crawl.service/postgres_dsn",
+ "postgres_role":"oly_crawl",
+ "fetch_socket":"/run/oly-fetch.sock",
+ "fetch_token_file":"/run/credentials/oly-crawl.service/fetch_token",
+ "concurrency":4,
+ "compression_level":3
+}

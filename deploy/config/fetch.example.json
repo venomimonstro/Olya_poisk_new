@@ -1,0 +1,5 @@
+{
+ "token_file":"/run/credentials/oly-fetch.service/fetch_token",
+ "blocked_prefixes":[],
+ "parallel":4
+}

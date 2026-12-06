@@ -21,6 +21,8 @@ type Config struct {
  RegistryLimit int `json:"registry_limit"`
  Concurrency int `json:"concurrency"`
  CompressionLevel int `json:"compression_level"`
+ FetchSocket string `json:"fetch_socket"`
+ FetchTokenFile string `json:"fetch_token_file"`
 }
 
 func readFile(path string,limit int64,secret bool)([]byte,error){
@@ -45,7 +47,12 @@ func Load(path,mode string)(Config,error){
  if e=c.Validate(mode);e!=nil{return Config{},e};return c,nil
 }
 func(c Config)Validate(mode string)error{
- if c.IndexUser==""||c.PostgresRole==""||c.IndexPasswordFile==""||c.PostgresDSNFile==""||c.IndexUser=="root"||c.PostgresRole=="postgres"{return errors.New("dedicated runtime identities required")}
+ if c.PostgresRole==""||c.PostgresDSNFile==""||c.PostgresRole=="postgres"{return errors.New("dedicated PostgreSQL identity required")}
+ if mode=="crawl"{
+  if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}
+  return nil
+ }
+ if c.IndexUser==""||c.IndexPasswordFile==""||c.IndexUser=="root"||c.FetchSocket!=""||c.FetchTokenFile!=""{return errors.New("dedicated index identity required")}
  u,e:=url.Parse(c.IndexEndpoint)
  if e!=nil||u.Scheme!="http"||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||(u.Path!=""&&u.Path!="/")||u.Port()==""{return errors.New("invalid index endpoint")}
  if ip:=net.ParseIP(u.Hostname());ip==nil||!ip.IsLoopback(){return errors.New("index endpoint must be loopback")}

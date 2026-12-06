@@ -1,4 +1,4 @@
--- Explicit bootstrap, AFTER migrations 0001..0010.
+-- Explicit bootstrap, AFTER migrations 0001..0011.
 -- Run only as the trusted database provisioner in a fresh OLY database.
 -- Fails if either role already exists; review existing roles manually.
 -- Login is deliberately disabled until credentials are provisioned separately.
@@ -13,7 +13,7 @@ GRANT SELECT(id,origin_id,allowed,crawl_hidden,policy_version,published_revision
  ON corpus.documents TO oly_search;
 GRANT SELECT(id,document_id,policy_version,origin_policy_version)
  ON corpus.revisions TO oly_search;
-GRANT SELECT(id,allowed,policy_version) ON crawl.origins TO oly_search;
+GRANT SELECT(id,allowed,index_approved,policy_version) ON crawl.origins TO oly_search;
 GRANT SELECT ON corpus.publication_clock,corpus.publication_events TO oly_search;
 
 -- Maintenance and index writer only. No account, billing, property, secrets,
