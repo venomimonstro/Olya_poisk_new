@@ -1,0 +1,133 @@
+// Package workspaceweb renders the private AIONET workspace on the same
+// HTTPS origin as AIONET ID. Database functions revalidate session scope.
+package workspaceweb
+
+import (
+ "bytes"
+ "context"
+ "crypto/subtle"
+ "errors"
+ "html/template"
+ "mime"
+ "net/http"
+ "net/url"
+ "regexp"
+ "strings"
+ "time"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/identity"
+ "github.com/venomimonstro/Olya_poisk_new/internal/registry"
+ "github.com/venomimonstro/Olya_poisk_new/internal/webmaster"
+)
+
+const sessionName="__Host-oly_session"
+const csrfName="__Host-oly_csrf"
+var idPattern=regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+type Backend interface{
+ Projects(context.Context,string)([]webmaster.Project,error)
+ CreateProject(context.Context,string,string)(string,error)
+ Properties(context.Context,string,string)([]webmaster.Property,error)
+ Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
+ Verify(context.Context,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
+}
+type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{}}
+func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error){
+ canonical,e:=registry.Normalize(origin)
+ if s==nil||dns==nil||e!=nil||canonical!=origin+"/"||!strings.HasPrefix(origin,"https://")||n<1||n>8{return nil,errors.New("invalid workspace configuration")}
+ return &Handler{s,origin,dns,make(chan struct{},n)},nil
+}
+type view struct{
+ CSRF,Project,Message,TXTName string
+ Owner bool
+ Projects []webmaster.Project
+ Properties []webmaster.Property
+ Issued *webmaster.Issued
+}
+var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AIONET Webmaster</title><link rel="stylesheet" href="/workspace/style.css"></head>
+<body><header><a class="brand" href="/workspace">aionet<span> / Webmaster</span></a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Выйти</button></form></header>
+<main><aside><h2>Проекты</h2>{{range .Projects}}<a class="project" href="/workspace?project={{.ID}}">{{.Name}}<small>{{.Role}}</small></a>{{else}}<p>Создайте первый проект.</p>{{end}}<form method="post" action="/workspace/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="name">Название проекта</label><input id="name" name="name" maxlength="160" required><button>Создать проект</button></form></aside>
+<section><h1>Управление сайтами</h1>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong><span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .Owner}}<div class="panel"><h2>Добавить или подтвердить сайт</h2><p>Подтверждение владения через DNS TXT. Права действуют только для указанного HTTPS-сайта.</p><form method="post" action="/workspace/issue"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="origin">HTTPS-адрес</label><input id="origin" type="url" name="origin" placeholder="https://example.org" maxlength="512" required><button>Получить DNS-токен</button></form></div>{{end}}
+{{else}}<div class="panel"><p>Выберите проект или создайте новый, чтобы управлять сайтами.</p></div>{{end}}
+{{if .Issued}}<div class="panel"><h2>Подтверждение владения</h2><p>Добавьте TXT-запись в DNS:</p><dl><dt>Имя</dt><dd><code>{{.TXTName}}</code></dd><dt>Значение</dt><dd><code>{{.Issued.Token}}</code></dd></dl><p>Токен действителен 24 часа. Сохраните его до проверки.</p><form method="post" action="/workspace/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="challenge" value="{{.Issued.ChallengeID}}"><button>Проверить DNS</button></form></div>{{end}}
+{{if and .Owner .Project}}<div class="panel"><h2>Проверить ранее выданный токен</h2><form method="post" action="/workspace/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="challenge">Идентификатор проверки</label><input id="challenge" name="challenge" maxlength="36" required><button>Проверить</button></form>{{if .Issued}}<p>Идентификатор: <code>{{.Issued.ChallengeID}}</code></p>{{end}}</div>{{end}}
+</section></main></body></html>`))
+const style=`*{box-sizing:border-box}body{margin:0;color:#172131;background:#f6f7fa;font:15px/1.55 system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #e3e7ed;padding:18px 32px;display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:29px;font-weight:800;letter-spacing:-.06em;text-decoration:none;color:#172131}.brand span{font-size:15px;letter-spacing:0;font-weight:500;color:#526174}main{max-width:1180px;margin:32px auto;padding:0 24px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px}aside,.panel{background:white;border:1px solid #e1e6ed;border-radius:12px;padding:24px}aside{align-self:start}h1{font-size:29px;margin:0 0 20px;letter-spacing:-.035em}h2{font-size:18px;margin:0 0 16px}.panel{margin-bottom:20px}.project{display:block;color:#214f9c;text-decoration:none;padding:10px 0;border-bottom:1px solid #eef0f4;overflow-wrap:anywhere}small{display:block;color:#637083}form{display:flex;flex-direction:column;gap:10px;margin:16px 0 0}header form{margin:0}input,button{font:inherit;border-radius:7px;padding:10px 12px;border:1px solid #c8d1df;min-width:0}button{background:#255dc0;color:white;border:1px solid #255dc0;font-weight:600;cursor:pointer}.secondary{background:white;color:#24374f;border-color:#ccd5e0}article{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:15px 0;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere}article strong{min-width:0}.verified{color:#176442}.muted{color:#617086}.notice{padding:12px;background:#fff;border:1px solid #ccd5e0;border-radius:8px}code{overflow-wrap:anywhere}dt{font-weight:600}dd{margin:0 0 12px}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7298ec;outline-offset:3px}@media(max-width:720px){main{grid-template-columns:1fr;margin:18px auto;padding:0 12px;gap:16px}header{padding:12px}aside,.panel{padding:18px}h1{font-size:25px}}`
+
+func cookie(r *http.Request,name string)(string,bool){
+ value:="";count:=0
+ for _,c:=range r.Cookies(){if c.Name==name{value=c.Value;count++}}
+ if count!=1{return "",false}
+ _,e:=identity.SessionDigest(value);return value,e==nil
+}
+func csrf(w http.ResponseWriter,r *http.Request)(string,error){
+ if t,ok:=cookie(r,csrfName);ok{return t,nil}
+ t,_,e:=identity.NewSession();if e!=nil{return "",e}
+ http.SetCookie(w,&http.Cookie{Name:csrfName,Value:t,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:3600})
+ return t,nil
+}
+func fields(r *http.Request,keys ...string)bool{
+ if len(r.PostForm)!=len(keys){return false}
+ for _,k:=range keys{if len(r.PostForm[k])!=1{return false}}
+ return true
+}
+func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+ w.Header().Set("X-Content-Type-Options","nosniff")
+ w.Header().Set("Referrer-Policy","no-referrer")
+ if r.Method==http.MethodGet&&r.URL.Path=="/workspace/style.css"&&r.URL.RawQuery==""{w.Header().Set("Content-Type","text/css; charset=utf-8");w.Write([]byte(style));return}
+ if r.Method!=http.MethodGet&&r.Method!=http.MethodPost{w.WriteHeader(405);return}
+ session,ok:=cookie(r,sessionName)
+ if !ok{if r.Method==http.MethodGet{http.Redirect(w,r,"/",303)}else{w.WriteHeader(401)};return}
+ select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
+ ctx,cancel:=context.WithTimeout(r.Context(),12*time.Second);defer cancel()
+ var p view
+ if r.Method==http.MethodGet{
+  if r.URL.Path!="/workspace"||len(r.URL.RawQuery)>128{w.WriteHeader(404);return}
+  q,e:=url.ParseQuery(r.URL.RawQuery)
+  if e!=nil||len(q)>1||len(q)>0&&(len(q["project"])!=1||!idPattern.MatchString(q.Get("project"))){w.WriteHeader(400);return}
+  p.Project=q.Get("project");p.CSRF,e=csrf(w,r);if e!=nil{w.WriteHeader(503);return}
+ }else{
+  if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
+  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+  r.Body=http.MaxBytesReader(w,r.Body,2048)
+  if e=r.ParseForm();e!=nil{w.WriteHeader(400);return}
+  token,valid:=cookie(r,csrfName);if !valid||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(token),[]byte(r.PostForm.Get("csrf")))!=1{w.WriteHeader(403);return}
+  p.CSRF=token
+  p.Project=r.PostForm.Get("project")
+  if p.Project!=""&&!idPattern.MatchString(p.Project){w.WriteHeader(400);return}
+ }
+ projects,e:=h.store.Projects(ctx,session);if e!=nil{w.WriteHeader(403);return};p.Projects=projects
+ if p.Project!=""{
+  found:=false
+  for _,x:=range projects{if x.ID==p.Project{found=true;p.Owner=x.Role=="owner";break}}
+  if !found{w.WriteHeader(403);return}
+ }
+ if r.Method==http.MethodPost{
+  switch r.URL.Path{
+  case "/workspace/create":
+   if !fields(r,"csrf","name"){w.WriteHeader(400);return}
+   id,e:=h.store.CreateProject(ctx,session,r.PostForm.Get("name"));if e!=nil||!idPattern.MatchString(id){w.WriteHeader(409);return}
+   http.Redirect(w,r,"/workspace?project="+id,303);return
+  case "/workspace/issue":
+   if !p.Owner||!fields(r,"csrf","project","origin"){w.WriteHeader(403);return}
+   issued,e:=h.store.Issue(ctx,session,p.Project,r.PostForm.Get("origin"),webmaster.DNS)
+   if e!=nil{p.Message="Не удалось выдать токен. Проверьте адрес и лимит выдачи."}else{
+    u,e:=url.Parse(issued.Origin);if e!=nil{w.WriteHeader(503);return}
+    p.Issued=&issued;p.TXTName="_oly-verify."+u.Hostname()
+   }
+  case "/workspace/verify":
+   if !p.Owner||!fields(r,"csrf","project","challenge")||!idPattern.MatchString(r.PostForm.Get("challenge")){w.WriteHeader(403);return}
+   _,e:=h.store.Verify(ctx,session,r.PostForm.Get("challenge"),h.dns,nil)
+   if e!=nil{p.Message="Подтверждение не получено. Проверьте TXT-запись и срок токена."}else{p.Message="Владение сайтом подтверждено."}
+  default:w.WriteHeader(404);return
+  }
+ }
+ if p.Project!=""{p.Properties,e=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}}
+ var b bytes.Buffer
+ if e=layout.Execute(&b,p);e!=nil{w.WriteHeader(500);return}
+ w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b.Bytes())
+}
