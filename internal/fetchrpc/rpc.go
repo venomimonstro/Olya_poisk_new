@@ -27,7 +27,7 @@ const maxRequest=8192
 const maxResponse=3<<20
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
 
-type request struct{URL string;Kind fetch.Kind}
+type request struct{URL string;Kind fetch.Kind;ETag string `json:"etag,omitempty"`}
 type Remote struct{token string;http *http.Client}
 func NewRemote(socket,token string)(*Remote,error){
  if !filepath.IsAbs(socket)||len(socket)>100||len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n"){return nil,ErrRPC}
@@ -36,13 +36,21 @@ func NewRemote(socket,token string)(*Remote,error){
  return &Remote{token,&http.Client{Transport:tr,Timeout:17*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 func valid(q request)bool{
+ if q.ETag!=""&&(q.Kind!=fetch.Page||!fetch.StrongETag(q.ETag)){return false}
  n,e:=registry.Normalize(q.URL);if e!=nil||n!=q.URL{return false}
  u,e:=url.Parse(n);if e!=nil{return false}
  if q.Kind==fetch.Robots{return u.EscapedPath()=="/robots.txt"&&u.RawQuery==""&&!u.ForceQuery}
  return (q.Kind==fetch.Page||q.Kind==fetch.Sitemap)&&u.EscapedPath()!="/robots.txt"
 }
 func (r *Remote) Fetch(ctx context.Context,raw string,kind fetch.Kind)(fetch.Result,error){
- q:=request{raw,kind};if !valid(q){return fetch.Result{},ErrRPC}
+ return r.fetch(ctx,request{URL:raw,Kind:kind})
+}
+func(r *Remote) FetchConditional(ctx context.Context,raw,etag string)(fetch.Result,error){
+ if !fetch.StrongETag(etag){return fetch.Result{},ErrRPC}
+ return r.fetch(ctx,request{URL:raw,Kind:fetch.Page,ETag:etag})
+}
+func(r *Remote) fetch(ctx context.Context,q request)(fetch.Result,error){
+ if !valid(q){return fetch.Result{},ErrRPC}
  b,e:=json.Marshal(q);if e!=nil{return fetch.Result{},e}
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,"http://oly-fetch/v1/fetch",bytes.NewReader(b));if e!=nil{return fetch.Result{},e}
  req.Header.Set("Authorization","Bearer "+r.token);req.Header.Set("Content-Type","application/json")
@@ -58,7 +66,7 @@ func validResult(q request,r fetch.Result)bool{
  if r.URL!=q.URL||r.Status<100||r.Status>599||len(r.Body)>limit||r.Status!=200&&len(r.Body)>0{return false}
  total:=0
  for k,vs:=range r.Header{
-  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"&&k!="Cache-Control"&&k!="Age"&&k!="Expires"&&k!="Pragma"{return false}
+  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"&&k!="Cache-Control"&&k!="Age"&&k!="Expires"&&k!="Pragma"&&k!="Etag"&&k!="Vary"{return false}
   for _,v:=range vs{total+=len(v);if total>8192||strings.ContainsAny(v,"\r\n\x00"){return false}}
  }
  return true
@@ -77,7 +85,7 @@ func NewHandlerWithResolver(token string,blocked []netip.Prefix,parallel int,res
   c,e:=fetch.NewClientWithResolver(blocked,func(_ context.Context,u *url.URL)error{
    if u==nil||u.String()!=q.URL{return ErrRPC};return nil
   },resolver);if e!=nil{return fetch.Result{},e}
-  return c.GetKind(ctx,q.URL,"","",q.Kind)
+  return c.GetKind(ctx,q.URL,q.ETag,"",q.Kind)
  }
  return &handler{token,run,make(chan struct{},parallel)},nil
 }
@@ -94,7 +102,7 @@ func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
  out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{w.WriteHeader(502);return}
  headers:=make(http.Header)
- for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
+ for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma","Etag","Vary"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
  out.Header=headers
  if !validResult(q,out){w.WriteHeader(502);return}
  b,e:=json.Marshal(out);if e!=nil||len(b)>maxResponse{w.WriteHeader(502);return}

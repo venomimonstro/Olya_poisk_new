@@ -11,12 +11,15 @@ import (
 // RemoteFetcher executes only a specific fetch, in a separate network agent.
 // The data plane retains the lease, robots evaluation and request permit.
 type RemoteFetcher interface{Fetch(context.Context,string,fetch.Kind)(fetch.Result,error)}
+type ConditionalRemoteFetcher interface{FetchConditional(context.Context,string,string)(fetch.Result,error)}
 type delegated struct{gate fetch.Gate;remote RemoteFetcher}
 func(d delegated)GetKind(ctx context.Context,raw,etag,modified string,kind fetch.Kind)(fetch.Result,error){
- // Conditional validators are not yet bound to revisions in this profile.
- if etag!=""||modified!=""{return fetch.Result{},errors.New("conditional fetch not enabled")}
+ if modified!=""||etag!=""&&(kind!=fetch.Page||!fetch.StrongETag(etag)){return fetch.Result{},errors.New("invalid conditional fetch")}
+ conditional,ok:=d.remote.(ConditionalRemoteFetcher)
+ if etag!=""&&!ok{return fetch.Result{},errors.New("conditional transport unavailable")}
  u,e:=url.Parse(raw);if e!=nil{return fetch.Result{},e}
  if e=d.gate(ctx,u);e!=nil{return fetch.Result{},e}
+ if etag!=""{return conditional.FetchConditional(ctx,raw,etag)}
  return d.remote.Fetch(ctx,raw,kind)
 }
 func NewDelegated(authority Authority,remote RemoteFetcher)(*Runner,error){

@@ -53,6 +53,7 @@ type Observation struct {
  Header http.Header
  Body []byte
  Sitemaps []string
+ RequestETag string // actual page request validator, not a response claim
 }
 // The factory is private so production calls always use the pinned transport.
 type getter interface{GetKind(context.Context,string,string,string,fetch.Kind)(fetch.Result,error)}
@@ -118,7 +119,7 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
  kind:=fetch.Page;if l.SitemapDepth>0{kind=fetch.Sitemap}
  res,e:=pc.GetKind(ctx,l.URL,etag,modified,kind);if e!=nil{return out,e}
  if res.URL!=l.URL||ctx.Err()!=nil{return out,errors.New("page response outside valid lease")}
- out.Status=res.Status;out.Header=res.Header.Clone()
+ out.Status=res.Status;out.Header=res.Header.Clone();out.RequestETag=etag
  switch res.Status{
  case 200:
   if restrictive(out.Header){out.Outcome=Restricted;return out,nil}

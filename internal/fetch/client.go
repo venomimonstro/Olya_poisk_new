@@ -70,6 +70,7 @@ func(c *Client) Get(ctx context.Context, raw,etag,modified string)(Result,error)
 // GetKind separates HTML and robots budgets. Sitemaps use a conservative bounded XML transport.
 func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)(Result,error){
  if kind!=Page&&kind!=Robots&&kind!=Sitemap{return Result{},errors.New("unsupported fetch kind")}
+ if modified!=""||etag!=""&&(kind!=Page||!StrongETag(etag)){return Result{},errors.New("invalid conditional fetch")}
  ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
  current,err:=registry.Normalize(raw);if err!=nil{return Result{},err}
  seen:=map[string]bool{}
@@ -82,8 +83,7 @@ func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)
   req.Header.Set("Accept-Encoding","gzip")
   if kind==Robots{req.Header.Set("Accept","text/plain")}else if kind==Sitemap{req.Header.Set("Accept","application/xml,text/xml")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
   if hop==0 {
-   if len(etag)<=4096 && etag!=""{req.Header.Set("If-None-Match",etag)}
-   if len(modified)<=128 && modified!=""{req.Header.Set("If-Modified-Since",modified)}
+   if etag!=""{req.Header.Set("If-None-Match",etag)}
   }
   resp,err:=c.http.Do(req);if err!=nil{return Result{},err}
   if resp.StatusCode==301||resp.StatusCode==302||resp.StatusCode==303||resp.StatusCode==307||resp.StatusCode==308{
