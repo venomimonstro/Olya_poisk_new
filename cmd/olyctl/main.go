@@ -82,7 +82,7 @@ func verify(args []string) error {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: olyctl doctor | verify")
+		fmt.Fprintln(os.Stderr, "usage: olyctl doctor | verify | stage")
 		os.Exit(2)
 	}
 	var err error
@@ -91,6 +91,8 @@ func main() {
 		err = doctor(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
+	case "stage":
+		err = stage(os.Args[2:])
 	default:
 		err = errors.New("unknown command")
 	}
