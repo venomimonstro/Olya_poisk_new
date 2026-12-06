@@ -31,6 +31,11 @@ type Backend interface{
  Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
  Verify(context.Context,string,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
 }
+type APISetup interface{
+ APISettings(context.Context,string,string)(webmaster.APISettings,error)
+ IssueAPIKey(context.Context,string,string,string,string)(string,error)
+ RevokeAPIKey(context.Context,string,string,string)error
+}
 type TeamSetup interface{
  Team(context.Context,string,string)([]webmaster.Member,error)
  Invite(context.Context,string,string,string,string)(string,error)
@@ -56,6 +61,9 @@ type view struct{
  Counter *webmaster.Counter
  CounterSetup bool
  TeamSetup bool
+ APISetup bool
+ API webmaster.APISettings
+ APIToken string
  Members []webmaster.Member
  Invitation string
  ReportAllowed bool
@@ -72,6 +80,10 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 {{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
 {{if .Report}}<div class="panel"><h2>Индексация</h2>{{if not .Report.Coverage.Registered}}<p>Сайт ещё не зарегистрирован в системе обхода.</p>{{else}}{{if not .Report.Coverage.Approved}}<p>Источник не допущен к индексации.</p>{{end}}<div class="stats"><div><small>Известные URL</small><strong>{{.Report.Coverage.Known}}</strong></div><div><small>Опубликовано</small><strong>{{.Report.Coverage.Published}}</strong></div><div><small>В очереди</small><strong>{{.Report.Coverage.Queued}}</strong></div><div><small>Ошибки обхода</small><strong>{{.Report.Coverage.Failed}}</strong></div></div><p>Обрабатывается: {{.Report.Coverage.Leased}} · Завершено: {{.Report.Coverage.Done}} · Документов: {{.Report.Coverage.Documents}} · Скрыто: {{.Report.Coverage.Hidden}}</p>{{if .Report.Coverage.LastChecked}}<p>Последняя проверка: {{.Report.Coverage.LastChecked.Format "02.01.2006 15:04 MST"}}</p>{{end}}<small>Данные реестра публикаций PostgreSQL, не независимая сверка поискового индекса.</small>{{end}}</div>
 <div class="panel"><h2>AIONET Metrics</h2>{{if .CounterSetup}}{{if .Counter}}<p>Идентификатор счётчика: <code>{{.Counter.ID}}</code> ({{if .Counter.Active}}активен{{else}}отключён{{end}})</p><p>Для установки требуется адрес отдельного HTTPS-коллектора, заданный оператором. После установки вызовите <code>OLYMetrics.pageview("home")</code> или <code>OLYMetrics.goal("lead")</code> для зарегистрированной цели.</p><p>Зарегистрированные ключи:</p><ul>{{range .Counter.Keys}}<li><code>{{.Kind}} / {{.Key}}</code>{{if not .Active}} (отключён){{end}}</li>{{end}}</ul>{{if and .Owner .Counter.Active}}<form method="post" action="/workspace/key"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><label for="kind">Тип события</label><select id="kind" name="kind"><option value="pageview">Просмотр</option><option value="goal">Цель</option></select><label for="key">Ключ (без персональных данных)</label><input id="key" name="key" pattern="[a-z][a-z0-9_-]{0,47}" maxlength="48" required><button>Добавить ключ</button></form>{{end}}{{else}}<p>Счётчик ещё не создан.</p>{{if .Owner}}<form method="post" action="/workspace/counter"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><button>Создать счётчик</button></form>{{end}}{{end}}{{end}}<nav aria-label="Период отчёта"><a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=7">7 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=30">30 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=90">90 дней</a></nav><p>Период: {{.Period}} дней, UTC. Сегодняшние данные неполные.</p><div class="stats"><div><small>Просмотры</small><strong>{{.Report.Pageviews}}</strong></div><div><small>Цели</small><strong>{{.Report.Goals}}</strong></div></div><small>Количество зарегистрированных событий, не уникальные посетители. Нулевые значения могут означать отсутствие установленного счётчика.</small><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Просмотры</th><th>Цели</th></tr></thead><tbody>{{range .Report.Days}}<tr><td>{{.Date}}</td><td>{{.Pageviews}}</td><td>{{.Goals}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{if and .Owner .APISetup}}<div class="panel"><h2>AIONET API</h2><p>Ключи для серверной интеграции. Не размещайте секрет в браузере или публичном коде.</p>{{range .API.Plans}}<article><div><strong>{{.Product}}</strong><small>{{if .Active}}Активен{{else}}Недоступен{{end}} · Использовано: {{.Used}} / {{.Limit}} за месяц UTC</small><small>До {{.Until.Format "02.01.2006"}}</small></div></article>{{else}}<p>Нет подключённых тарифов API.</p>{{end}}
+{{range .API.Plans}}{{if .Active}}{{if eq .Product "business_search"}}<form method="post" action="/workspace/api-issue"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="product" value="business_search"><input type="hidden" name="property" value=""><button>Создать ключ Business Search</button></form>{{else if eq .Product "site_search"}}<form method="post" action="/workspace/api-issue"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="product" value="site_search"><label for="api_property">Подтверждённый сайт</label><select id="api_property" name="property" required><option value="">Выберите сайт</option>{{range $.Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><button>Создать ключ Site Search</button></form>{{end}}{{end}}{{end}}
+{{if .APIToken}}<div class="notice"><strong>Секрет нового ключа (показывается один раз)</strong><p><code>{{.APIToken}}</code></p><p>Сохраните его в защищённом серверном хранилище.</p></div>{{end}}
+{{range .API.Keys}}<article><div><code>{{.ID}}</code><small>{{.Product}} {{.Origin}}</small><small>{{if .Active}}Доступен{{else}}Неактивен{{end}} · до {{.ExpiresAt.Format "02.01.2006"}}</small></div><form method="post" action="/workspace/api-revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="id" value="{{.ID}}"><button class="secondary">Отозвать ключ</button></form></article>{{end}}</div>{{end}}
 {{if and .Owner .TeamSetup}}<div class="panel"><h2>Команда проекта</h2>{{range .Members}}<article><div><strong>{{.Email}}</strong><small>{{.Role}}</small></div>{{if ne .Role "owner"}}<form method="post" action="/workspace/member"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="member" value="{{.ID}}"><label>Изменить права<select name="role"><option value="seo">SEO</option><option value="analyst">Аналитик</option><option value="developer">Разработчик</option><option value="finance">Финансы</option><option value="viewer">Наблюдатель</option><option value="revoke">Отозвать доступ</option></select></label><button class="secondary">Применить</button></form>{{end}}</article>{{end}}
 <form method="post" action="/workspace/invite"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="invite_email">Email сотрудника</label><input id="invite_email" name="email" type="email" maxlength="254" required><label for="invite_role">Роль</label><select id="invite_role" name="role"><option value="seo">SEO</option><option value="analyst">Аналитик</option><option value="developer">Разработчик</option><option value="finance">Финансы</option><option value="viewer">Наблюдатель</option></select><button>Создать приглашение</button></form>
 {{if .Invitation}}<div class="notice"><strong>Одноразовый токен</strong><p><code>{{.Invitation}}</code></p><p>Передайте токен сотруднику по закрытому каналу. Он должен войти с указанной почтой и вставить токен в поле приглашения. Срок — 24 часа. Повторно токен не показывается.</p></div>{{end}}</div>{{end}}
@@ -133,6 +145,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  }
  projects,e:=h.store.Projects(ctx,session);if e!=nil{w.WriteHeader(403);return};p.Projects=projects
  team,hasTeam:=h.store.(TeamSetup);p.TeamSetup=hasTeam
+ api,hasAPI:=h.store.(APISetup);p.APISetup=hasAPI
  if p.Project!=""{
   found:=false
   for _,x:=range projects{if x.ID==p.Project{found=true;p.Owner=x.Role=="owner";p.ReportAllowed=x.Role=="owner"||x.Role=="seo"||x.Role=="analyst";break}}
@@ -151,6 +164,14 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
     u,e:=url.Parse(issued.Origin);if e!=nil{w.WriteHeader(503);return}
     p.Issued=&issued;p.TXTName="_oly-verify."+u.Hostname()
    }
+  case "/workspace/api-issue":
+   if !hasAPI||!p.Owner||!fields(r,"csrf","project","product","property"){w.WriteHeader(403);return}
+   token,e:=api.IssueAPIKey(ctx,session,p.Project,r.PostForm.Get("product"),r.PostForm.Get("property"))
+   if e!=nil{w.WriteHeader(409);return};p.APIToken=token
+  case "/workspace/api-revoke":
+   if !hasAPI||!p.Owner||!fields(r,"csrf","project","id"){w.WriteHeader(403);return}
+   if e:=api.RevokeAPIKey(ctx,session,p.Project,r.PostForm.Get("id"));e!=nil{w.WriteHeader(409);return}
+   http.Redirect(w,r,"/workspace?project="+p.Project,303);return
   case "/workspace/invite":
    if !hasTeam||!p.Owner||!fields(r,"csrf","project","email","role"){w.WriteHeader(403);return}
    token,e:=team.Invite(ctx,session,p.Project,r.PostForm.Get("email"),r.PostForm.Get("role"))
@@ -188,6 +209,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }
  }
  if p.Project!=""{p.Properties,e=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}}
+ if hasAPI&&p.Owner&&p.Project!=""{p.API,e=api.APISettings(ctx,session,p.Project);if e!=nil{w.WriteHeader(503);return}}
  if hasTeam&&p.Owner&&p.Project!=""{p.Members,e=team.Team(ctx,session,p.Project);if e!=nil{w.WriteHeader(503);return}}
  if p.Property!=""{
   if !p.ReportAllowed{w.WriteHeader(403);return}
