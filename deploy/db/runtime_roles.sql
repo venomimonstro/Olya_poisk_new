@@ -4,17 +4,18 @@
 -- Login is deliberately disabled until credentials are provisioned separately.
 BEGIN;
 CREATE ROLE oly_search NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+CREATE ROLE oly_api_search NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 CREATE ROLE oly_worker NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA crawl,corpus TO oly_search,oly_worker;
+GRANT USAGE ON SCHEMA crawl,corpus TO oly_search,oly_api_search,oly_worker;
 
 -- Search publication snapshots and events, no access to compressed body.
 GRANT SELECT(id,origin_id,allowed,crawl_hidden,policy_version,published_revision_id)
- ON corpus.documents TO oly_search;
+ ON corpus.documents TO oly_search,oly_api_search;
 GRANT SELECT(id,document_id,policy_version,origin_policy_version)
- ON corpus.revisions TO oly_search;
-GRANT SELECT(id,allowed,index_approved,policy_version) ON crawl.origins TO oly_search;
-GRANT SELECT ON corpus.publication_clock,corpus.publication_events TO oly_search;
+ ON corpus.revisions TO oly_search,oly_api_search;
+GRANT SELECT(id,allowed,index_approved,policy_version) ON crawl.origins TO oly_search,oly_api_search;
+GRANT SELECT ON corpus.publication_clock,corpus.publication_events TO oly_search,oly_api_search;
 
 -- Maintenance and index writer only. No account, billing, property, secrets,
 -- origin admission, admin policy or content insertion privilege.

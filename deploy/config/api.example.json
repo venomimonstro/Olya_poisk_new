@@ -1,0 +1,11 @@
+{
+ "listen":"127.0.0.1:8085",
+ "index_endpoint":"http://127.0.0.1:9308",
+ "index_user":"oly_api_search",
+ "index_password_file":"/run/credentials/oly-api.service/index_password",
+ "access_dsn_file":"/run/credentials/oly-api.service/access_dsn",
+ "search_dsn_file":"/run/credentials/oly-api.service/search_dsn",
+ "business_dsn_file":"/run/credentials/oly-api.service/business_dsn",
+ "registry_limit":500000,
+ "parallel":4
+}

@@ -21,8 +21,9 @@ import (
 )
 
 func run(ctx context.Context,args []string)error{
- if len(args)==0{return errors.New("usage: oly-service search|worker|crawl -config /absolute/config.json")}
+ if len(args)==0{return errors.New("usage: oly-service search|worker|crawl|api -config /absolute/config.json")}
  mode:=args[0]
+ if mode=="api"{return runAPI(ctx,args[1:])}
  fs:=flag.NewFlagSet(mode,flag.ContinueOnError)
  config:=fs.String("config","","absolute service configuration path")
  if e:=fs.Parse(args[1:]);e!=nil{return e}

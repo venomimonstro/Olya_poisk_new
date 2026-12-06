@@ -1,0 +1,42 @@
+[Unit]
+Description=AIONET private commercial API
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oly-api
+Group=oly-api
+ExecStart=/opt/oly/bin/oly-service api -config /etc/oly/api.json
+LoadCredential=index_password:/etc/oly/secrets/api/index_password
+LoadCredential=access_dsn:/etc/oly/secrets/api/access_dsn
+LoadCredential=search_dsn:/etc/oly/secrets/api/search_dsn
+LoadCredential=business_dsn:/etc/oly/secrets/api/business_dsn
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=64
+LimitNOFILE=2048
+MemoryHigh=192M
+MemoryMax=320M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
