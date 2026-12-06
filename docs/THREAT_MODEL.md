@@ -1,0 +1,3 @@
+# Initial threat model
+
+Trust boundaries: anonymous clients, authenticated tenants, untrusted web content and external providers, internal data plane, admin/VPN, build signing and independent backup. Critical assets: account data, keys, billing, published index and revocation registry, release integrity, availability. Threats: SSRF/rebinding, resource exhaustion, XSS, SQL/search injection, cross-tenant access, stale revisions, malicious updates, backup destruction, prompt injection. Laboratory restricted to local loopback; refuses redirects and bounded responses. Production controls and evidence are mandatory as components are implemented; no claim of production readiness.
