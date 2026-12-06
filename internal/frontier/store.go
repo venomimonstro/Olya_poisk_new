@@ -74,26 +74,27 @@ func(s Store) Reserve(ctx context.Context,l crawlrun.Lease,p crawlrun.Purpose,ta
  if s.DB==nil{return errors.New("frontier unavailable")}
  ctx,cancel:=context.WithTimeout(ctx,10*time.Second);defer cancel()
  for {
-  wait,e:=s.reserveOnce(ctx,l,origin);if e!=nil{return e};if wait<=0{return nil}
+  wait,e:=s.reserveOnce(ctx,l,origin,p);if e!=nil{return e};if wait<=0{return nil}
   t:=time.NewTimer(wait)
   select{case <-ctx.Done():t.Stop();return ctx.Err();case <-t.C:}
  }
 }
-func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string)(time.Duration,error){
+func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p crawlrun.Purpose)(time.Duration,error){
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return 0,e};defer tx.Rollback()
  if _,e=tx.ExecContext(ctx,"SET LOCAL lock_timeout='2s'");e!=nil{return 0,e}
  var actual string;var allowed bool;var policy int64;var hostNext time.Time
  // coalesce -infinity to a finite value so standard SQL drivers can decode it.
  e=tx.QueryRowContext(ctx,"SELECT origin,allowed,policy_version,greatest(http_next_at,'1970-01-01'::timestamptz) FROM crawl.origins WHERE id=$1 FOR UPDATE",l.OriginID).Scan(&actual,&allowed,&policy,&hostNext)
  if e!=nil{return 0,e};if actual!=origin||!allowed||policy!=l.PolicyVersion{return 0,ErrLease}
- var until time.Time
- e=tx.QueryRowContext(ctx,`SELECT lease_until FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion).Scan(&until)
+ var until time.Time;var robotsIssued,pageIssued bool
+ e=tx.QueryRowContext(ctx,`SELECT lease_until,robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion).Scan(&until,&robotsIssued,&pageIssued)
  if errors.Is(e,sql.ErrNoRows){return 0,ErrLease};if e!=nil{return 0,e}
+ if !permitAvailable(p,robotsIssued,pageIssued){return 0,ErrLease}
  var day string;var count,limit int;var globalNext time.Time
- e=tx.QueryRowContext(ctx,`SELECT budget_day::text,reserved_count,daily_limit,greatest(next_at,'1970-01-01'::timestamptz) FROM crawl.http_budget WHERE singleton FOR UPDATE`).Scan(&day,&count,&limit,&globalNext)
+ e=tx.QueryRowContext(ctx,`SELECT to_char(budget_day,'YYYY-MM-DD'),reserved_count,daily_limit,greatest(next_at,'1970-01-01'::timestamptz) FROM crawl.http_budget WHERE singleton FOR UPDATE`).Scan(&day,&count,&limit,&globalNext)
  if e!=nil{return 0,e}
  var now time.Time;var today string
- e=tx.QueryRowContext(ctx,"SELECT clock_timestamp(),(clock_timestamp() AT TIME ZONE 'UTC')::date::text").Scan(&now,&today);if e!=nil{return 0,e}
+ e=tx.QueryRowContext(ctx,"SELECT n,to_char(n AT TIME ZONE 'UTC','YYYY-MM-DD') FROM (SELECT clock_timestamp() AS n) t").Scan(&now,&today);if e!=nil{return 0,e}
  if until.Sub(now)<=3*time.Second{return 0,ErrLease}
  // Refuse to reset the counter if the database clock moved backwards a day.
  if today<day{return 0,errors.New("crawl clock rollback")}
@@ -107,5 +108,20 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string)(ti
  }
  if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(500*time.Millisecond));e!=nil{return 0,e}
  if _,e=tx.ExecContext(ctx,"UPDATE crawl.origins SET http_next_at=$1 WHERE id=$2",now.Add(time.Second),l.OriginID);e!=nil{return 0,e}
+ // The locked job permits exactly one robots operation followed by at most
+ // one page operation in this lease. A new lease resets both flags.
+ if p==crawlrun.Robots{
+  _,e=tx.ExecContext(ctx,"UPDATE crawl.jobs SET robots_permitted=true WHERE id=$1",l.ID)
+ }else{
+  _,e=tx.ExecContext(ctx,"UPDATE crawl.jobs SET page_permitted=true WHERE id=$1",l.ID)
+ }
+ if e!=nil{return 0,e}
  return 0,tx.Commit()
+}
+func permitAvailable(p crawlrun.Purpose,robotsIssued,pageIssued bool)bool{
+ switch p{
+ case crawlrun.Robots:return !robotsIssued&&!pageIssued
+ case crawlrun.Page:return robotsIssued&&!pageIssued
+ default:return false
+ }
 }

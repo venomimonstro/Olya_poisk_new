@@ -12,3 +12,9 @@ func TestPermitScope(t *testing.T){
  }{o,e:=validTarget(l,tc.p,tc.target);if (e==nil)!=tc.ok||tc.ok&&o!="https://example.org"{t.Fatal(tc,o,e)}}
  l.Token="invalid";if _,e:=validTarget(l,crawlrun.Page,l.URL);e==nil{t.Fatal("invalid token")}
 }
+func TestPermitReplay(t *testing.T){
+ if !permitAvailable(crawlrun.Robots,false,false)||permitAvailable(crawlrun.Page,false,false){t.Fatal("robots must be first")}
+ if permitAvailable(crawlrun.Robots,true,false)||!permitAvailable(crawlrun.Page,true,false){t.Fatal("one robots operation only")}
+ if permitAvailable(crawlrun.Page,true,true)||permitAvailable(crawlrun.Robots,true,true){t.Fatal("replayed permit")}
+ if permitAvailable("unknown",false,false){t.Fatal("unknown operation")}
+}

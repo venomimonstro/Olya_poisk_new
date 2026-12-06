@@ -42,7 +42,8 @@ WITH host AS (
 )
 UPDATE crawl.jobs j SET state='leased',generation=j.generation+1,
  lease_token=$1,lease_until=now()+interval '30 seconds',
- policy_version=r.policy_version,attempts=j.attempts+1
+ policy_version=r.policy_version,attempts=j.attempts+1,
+ robots_permitted=false,page_permitted=false
 FROM job q JOIN reserved r ON r.id=q.origin_id WHERE j.id=q.id
 RETURNING j.id,j.origin_id,j.url,j.generation,j.lease_until,j.policy_version
 `
