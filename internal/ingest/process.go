@@ -52,7 +52,8 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
     if e==nil{return result,nil};if !errors.Is(e,ErrRejected){return ProcessResult{},e}
    }
   }
-  if e:=p.Store.CompleteObservation(ctx,j,string(o.Outcome));e!=nil{return ProcessResult{},e}
+  if o.Outcome==crawlrun.NotModified{result.Outcome=crawlrun.Retry}
+  if e:=p.Store.CompleteObservation(ctx,j,string(result.Outcome));e!=nil{return ProcessResult{},e}
   return result,nil
  }
  extracted,e:=htmltext.Extract(o.Body,o.Header,j.URL)

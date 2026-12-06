@@ -2,6 +2,7 @@ package ingest
 
 import (
  "context"
+ "crypto/sha256"
  "database/sql"
  "errors"
  "net/http"
@@ -34,10 +35,11 @@ func(s Store) ConfirmNotModified(ctx context.Context,j Job,requestTag string,h h
  FOR UPDATE`,j.ID,j.OriginID,j.Generation,j.Token,j.URL,j.OriginPolicyVersion,requestTag).Scan(&revision,&previous)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e}
  var document int64
+ hash:=sha256.Sum256([]byte(j.URL))
  e=tx.QueryRowContext(ctx,`SELECT d.id FROM corpus.documents d JOIN corpus.revisions r ON r.document_id=d.id AND r.id=$3
- WHERE d.origin_id=$1 AND d.url=$2 AND d.allowed AND NOT d.crawl_hidden
+ WHERE d.origin_id=$1 AND d.url=$2 AND d.url_hash=$5 AND d.allowed AND NOT d.crawl_hidden
  AND d.latest_revision_id=r.id AND d.published_revision_id=r.id
- AND r.policy_version=d.policy_version AND r.origin_policy_version=$4 FOR UPDATE OF d`,j.OriginID,j.URL,revision,version).Scan(&document)
+ AND r.policy_version=d.policy_version AND r.origin_policy_version=$4 FOR UPDATE OF d`,j.OriginID,j.URL,revision,version,hash[:]).Scan(&document)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e}
  if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET last_checked_at=clock_timestamp() WHERE id=$1",document);e!=nil{return e}
  interval:=crawlpolicy.NextSuccessfulRefresh(time.Duration(previous)*time.Second,true,true)

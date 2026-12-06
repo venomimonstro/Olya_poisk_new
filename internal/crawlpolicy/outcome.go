@@ -23,8 +23,8 @@ func PlanObservation(kind string, attempts int)(ObservationPlan,error){
  case "gone":return ObservationPlan{Hide:true,Delay:30*24*time.Hour},nil
  case "budget_deferred":return ObservationPlan{Retry:true,Delay:time.Hour},nil
  case "retry","not_modified":
-  // Until validators are persisted and bound to the exact revision, an
-  // unsolicited or unproven 304 cannot confirm freshness.
+  // Unsolicited or unproven 304 cannot confirm freshness. Proven 304
+  // completion follows the separately fenced revision validation path.
   return ObservationPlan{Retry:true,Delay:time.Duration(1<<(attempts-1))*15*time.Minute},nil
  default:return ObservationPlan{},errors.New("unsupported non-content observation")
  }
