@@ -1,0 +1,10 @@
+[Unit]
+Description=OLY expired identity credential cleanup
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

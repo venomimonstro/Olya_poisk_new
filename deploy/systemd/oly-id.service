@@ -1,0 +1,44 @@
+[Unit]
+Description=OLY private identity service
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oly-id
+Group=oly-id
+ExecStart=/opt/oly/bin/oly-id serve -config /etc/oly/identity.json
+LoadCredential=postgres_dsn:/etc/oly/secrets/id/postgres_dsn
+LoadCredential=otp_key:/etc/oly/secrets/id/otp_key
+LoadCredential=smtp_password:/etc/oly/secrets/id/smtp_password
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Fail closed for SMTP until operator installs an allowlisted provider egress
+# profile (including DNS resolver as necessary). Keep independent firewall.
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=64
+LimitNOFILE=1024
+MemoryMax=192M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

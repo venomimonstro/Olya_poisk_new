@@ -1,0 +1,4 @@
+{
+ "postgres_role":"oly_identity_retention",
+ "postgres_dsn_file":"/run/credentials/oly-id-retention.service/postgres_dsn"
+}

@@ -17,7 +17,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/migrate.py --plan
 output="$(mktemp -d)"
 trap 'rm -rf "$output"' EXIT
-for target in olyctl oly-lab oly-service oly-fetch oly-metrics oly-seed; do
+for target in olyctl oly-lab oly-service oly-fetch oly-metrics oly-seed oly-id; do
   go build -trimpath -tags olyzstd -o "$output/$target" "./cmd/$target"
 done
 echo "LOCAL BUILD AND TESTS PASSED. This is not a production or live integration gate."

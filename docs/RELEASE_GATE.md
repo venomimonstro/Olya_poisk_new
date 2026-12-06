@@ -10,7 +10,7 @@ No public production installation, commercial payment or AI spending is authoriz
 
 ## Product functions still incomplete
 - S1: full signed automatic installer, firewall/egress enforcement, TLS/WireGuard/admin setup, backups and recovery.
-- S2/S11: actual OLY ID login and sessions, project/account lifecycle, Webmaster challenge persistence, ownership moderation, dashboards and permission enforcement.
+- S2/S11: OLY ID OTP/session/SSR runtime added but needs real SQL/SMTP/HTTP tests, edge rate limits and provider egress configuration; project/account lifecycle, Webmaster challenge persistence, ownership moderation, dashboards and permission enforcement.
 - S3–S6: source management UI, sitemap tree traversal, durable validators/304, graph extraction, index reconciliation and stale row cleanup, resource benchmarks.
 - S7–S10: correction/expansion, language/quality calibration, complete SiteRank, Coverage, product UI and safe cache.
 - S12: counter/key administration, verified ownership flow, dashboard reports, anti-abuse perimeter and retention integration.

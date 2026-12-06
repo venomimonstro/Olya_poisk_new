@@ -1,0 +1,12 @@
+{
+ "listen":"127.0.0.1:8083",
+ "origin":"https://id.example.invalid",
+ "postgres_role":"oly_identity",
+ "postgres_dsn_file":"/run/credentials/oly-id.service/postgres_dsn",
+ "otp_key_file":"/run/credentials/oly-id.service/otp_key",
+ "smtp_host":"smtp.example.invalid",
+ "smtp_user":"operator-configured",
+ "smtp_password_file":"/run/credentials/oly-id.service/smtp_password",
+ "smtp_from":"id@example.invalid",
+ "parallel":4
+}

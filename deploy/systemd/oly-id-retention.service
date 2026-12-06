@@ -1,0 +1,28 @@
+[Unit]
+Description=OLY identity retention
+
+[Service]
+Type=oneshot
+User=oly-id-retention
+Group=oly-id-retention
+ExecStart=/opt/oly/bin/oly-id retain -config /etc/oly/identity-retention.json
+LoadCredential=postgres_dsn:/etc/oly/secrets/id-retention/postgres_dsn
+TimeoutStartSec=150s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=96M
+CPUQuota=25%
