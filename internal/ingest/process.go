@@ -1,0 +1,78 @@
+package ingest
+
+import (
+ "context"
+ "errors"
+ "net/http"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
+ "github.com/venomimonstro/Olya_poisk_new/internal/htmltext"
+)
+
+type Committer interface{
+ CommitApproved(context.Context,Job,document.Input)(Receipt,error)
+ CompleteObservation(context.Context,Job,string)error
+}
+
+// Eligibility is an independent, current data-plane policy check (source
+// admission, content rights, etc.). It must not be a worker-supplied flag.
+type Eligibility interface{
+ Approve(context.Context,Job,document.Input)error
+}
+
+type ProcessResult struct{
+ Receipt *Receipt
+ Outcome crawlrun.Outcome
+ // Candidates are untrusted observations, not admitted jobs or graph edges.
+ Links []string
+ Canonical string
+}
+type Processor struct{Store Committer;Policy Eligibility}
+
+// ProcessTrusted is called only after the trusted data service validates
+// the observation provenance and lease. It is not a network handler.
+// The store rechecks the lease and current policy versions transactionally.
+func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observation)(ProcessResult,error){
+ var result ProcessResult
+ if p.Store==nil||p.Policy==nil{return result,errors.New("ingestion processor unavailable")}
+ if _,e:=validate(j);e!=nil{return result,e}
+ if o.URL!=j.URL||!validObservation(o){return result,ErrRejected}
+ result.Outcome=o.Outcome
+ if o.Outcome!=crawlrun.Candidate{
+  if e:=p.Store.CompleteObservation(ctx,j,string(o.Outcome));e!=nil{return ProcessResult{},e}
+  return result,nil
+ }
+ extracted,e:=htmltext.Extract(o.Body,o.Header,j.URL)
+ if e!=nil{
+  // Parsing failure is not evidence that the site removed its content.
+  if err:=p.Store.CompleteObservation(ctx,j,string(crawlrun.Retry));err!=nil{return ProcessResult{},errors.Join(e,err)}
+  return ProcessResult{Outcome:crawlrun.Retry},e
+ }
+ if extracted.Restricted{
+  if e=p.Store.CompleteObservation(ctx,j,string(crawlrun.Restricted));e!=nil{return ProcessResult{},e}
+  return ProcessResult{Outcome:crawlrun.Restricted},nil
+ }
+ if _,e=document.Prepare(extracted.Input);e!=nil{return ProcessResult{},e}
+ if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
+ receipt,e:=p.Store.CommitApproved(ctx,j,extracted.Input)
+ if e!=nil{return ProcessResult{},e}
+ result.Receipt=&receipt
+ result.Links=extracted.Links
+ result.Canonical=extracted.Canonical
+ return result,nil
+}
+
+func validObservation(o crawlrun.Observation)bool{
+ if o.Outcome!=crawlrun.Candidate&&len(o.Body)!=0{return false}
+ switch o.Outcome{
+ case crawlrun.Candidate:return o.Status==http.StatusOK&&len(o.Body)>0&&len(o.Body)<=htmltext.MaxHTML
+ case crawlrun.Denied:return o.Status==0
+ case crawlrun.Restricted:return o.Status==200||o.Status==304||o.Status==401||o.Status==403
+ case crawlrun.Gone:return o.Status==410
+ case crawlrun.Missing:return o.Status==404
+ case crawlrun.NotModified:return o.Status==304
+ case crawlrun.Retry:return o.Status==0||o.Status>=100&&o.Status<=599
+ default:return false
+ }
+}
