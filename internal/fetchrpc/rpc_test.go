@@ -19,3 +19,11 @@ func TestRPCRejectMalformed(t *testing.T){
   w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=400{t.Fatal(w.Code)}
  }
 }
+
+func TestProductionHandlerRejectsPrivateIP(t *testing.T){
+ token:=strings.Repeat("x",43)
+ h,e:=NewHandler(token,nil,1);if e!=nil{t.Fatal(e)}
+ r:=httptest.NewRequest("POST","/v1/fetch",strings.NewReader(`{"URL":"http://127.0.0.1/","Kind":0}`))
+ r.Header.Set("Authorization","Bearer "+token);r.Header.Set("Content-Type","application/json")
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=502{t.Fatal(w.Code)}
+}
