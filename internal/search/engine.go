@@ -36,6 +36,20 @@ type scored struct{hit Hit; score float64}
 // A failed branch or stale publication snapshot fails the entire request.
 func(e *Engine) Search(ctx context.Context,raw string)([]Hit,error){
  p,err:=Parse(raw);if err!=nil{return nil,err}
+ return e.execute(ctx,p,"")
+}
+
+// SearchOrigin forces the server-verified exact HTTPS property scope.
+// The user can narrow the query but cannot replace the authorization scope.
+func(e *Engine) SearchOrigin(ctx context.Context,raw,origin string)([]Hit,error){
+ u,err:=url.Parse(origin)
+ if err!=nil||u.Scheme!="https"||u.User!=nil||u.Path!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||u.Port()!=""||!validHost(u.Host)||origin!="https://"+u.Host{return nil,ErrQuery}
+ p,err:=Parse(raw);if err!=nil{return nil,err}
+ if p.Site!=""&&p.Site!=u.Host{return nil,ErrQuery}
+ p.Site=u.Host
+ return e.execute(ctx,p,origin)
+}
+func(e *Engine) execute(ctx context.Context,p Plan,origin string)([]Hit,error){
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return nil,ErrBusy}
  ctx,cancel:=context.WithTimeout(ctx,500*time.Millisecond);defer cancel()
  merged:=map[Revision]scored{}
@@ -46,6 +60,7 @@ func(e *Engine) Search(ctx context.Context,raw string)([]Hit,error){
   seen:=map[Revision]bool{}
   for i,h:=range hits{
    if h.DocumentID<=0||h.RevisionID<=0||h.SiteID<=0||!safeHit(h)||p.Site!=""&&h.Host!=p.Site{continue}
+   if origin!=""{u,err:=url.Parse(h.URL);if err!=nil||u.Scheme+"://"+u.Host!=origin{continue}}
    k:=Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID};if seen[k]{continue};seen[k]=true
    v:=merged[k];v.hit=h;v.score+=1/float64(61+i);merged[k]=v
   }
