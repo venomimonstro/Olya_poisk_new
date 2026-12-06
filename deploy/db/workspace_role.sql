@@ -6,4 +6,5 @@ GRANT EXECUTE ON FUNCTION workspace.list_projects(bytea),workspace.create_projec
  workspace.load_property_challenge(bytea,uuid,uuid),workspace.confirm_property_challenge(bytea,uuid,bytea) TO oly_workspace;
 -- NO direct table grants, no membership of oly_workspace_gate.
 GRANT EXECUTE ON FUNCTION workspace.coverage_report(bytea,uuid,uuid),workspace.metrics_report(bytea,uuid,uuid,integer) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.create_counter(bytea,uuid,uuid,text),workspace.register_metric_key(bytea,uuid,uuid,text,text),workspace.counter_config(bytea,uuid,uuid) TO oly_workspace;
 COMMIT;
