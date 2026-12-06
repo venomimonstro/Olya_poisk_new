@@ -34,13 +34,14 @@ func(r *reportRows)Next(out []driver.Value)error{
 }
 func TestReportAdapter(t *testing.T){
  session,digest,e:=identity.NewSession();if e!=nil{t.Fatal(e)}
- calls:=0
+ calls:=0;invalid:=false
  db:=sql.OpenDB(reportConnector{func(q string,args []driver.NamedValue)(driver.Rows,error){
   calls++
   if len(args)<3||string(args[0].Value.([]byte))!=string(digest[:])||args[1].Value!=reportProject||args[2].Value!=reportProperty{t.Fatal("wrong report scope")}
   switch{
-  case strings.Contains(q,"workspace.coverage_report"):
-   return &reportRows{columns:[]string{"registered","approved","known","queued","leased","done","failed","documents","published","hidden","checked"},values:[][]driver.Value{{true,true,int64(12),int64(2),int64(1),int64(8),int64(1),int64(8),int64(6),int64(1),nil}}},nil
+  case strings.Contains(q,"workspace.coverage_report_v2"):
+   known:=int64(15);if invalid{known=12}
+   return &reportRows{columns:[]string{"registered","approved","known","queued","leased","done","failed","documents","published","hidden","checked","paused"},values:[][]driver.Value{{true,true,known,int64(2),int64(1),int64(8),int64(1),int64(8),int64(6),int64(1),nil,int64(3)}}},nil
   case strings.Contains(q,"workspace.metrics_report"):
    if len(args)!=4||args[3].Value!=int64(7){t.Fatal("wrong period")}
    r:=&reportRows{columns:[]string{"day","pageviews","goals"}}
@@ -51,9 +52,11 @@ func TestReportAdapter(t *testing.T){
  }});defer db.Close()
  s:=Store{DB:db}
  got,e:=s.Report(context.Background(),session,reportProject,reportProperty,7)
- if e!=nil||got.Coverage.Published!=6||got.Pageviews!=21||got.Goals!=7||len(got.Days)!=7||calls!=2{t.Fatal(got,e,calls)}
+ if e!=nil||got.Coverage.Published!=6||got.Coverage.Paused!=3||got.Coverage.Known!=15||got.Pageviews!=21||got.Goals!=7||len(got.Days)!=7||calls!=2{t.Fatal(got,e,calls)}
  if _,e=s.Report(context.Background(),session,reportProject,reportProperty,365);e==nil||calls!=2{t.Fatal("invalid period reached DB")}
  if _,e=s.Report(context.Background(),"invalid",reportProject,reportProperty,7);e==nil||calls!=2{t.Fatal("invalid session reached DB")}
+ invalid=true
+ if _,e=s.Report(context.Background(),session,reportProject,reportProperty,7);!errors.Is(e,ErrProof)||calls!=3{t.Fatal("inconsistent coverage accepted",e,calls)}
 }
 func TestCounterAdapter(t *testing.T){
  session,digest,e:=identity.NewSession();if e!=nil{t.Fatal(e)}

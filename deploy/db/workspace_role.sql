@@ -5,7 +5,7 @@ GRANT EXECUTE ON FUNCTION workspace.list_projects(bytea),workspace.create_projec
  workspace.list_properties(bytea,uuid),workspace.issue_property_challenge(bytea,uuid,uuid,uuid,text,text,bytea),
  workspace.load_property_challenge(bytea,uuid,uuid),workspace.confirm_property_challenge(bytea,uuid,bytea) TO oly_workspace;
 -- NO direct table grants, no membership of oly_workspace_gate.
-GRANT EXECUTE ON FUNCTION workspace.coverage_report(bytea,uuid,uuid),workspace.metrics_report(bytea,uuid,uuid,integer) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.coverage_report(bytea,uuid,uuid),workspace.coverage_report_v2(bytea,uuid,uuid),workspace.metrics_report(bytea,uuid,uuid,integer) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.create_counter(bytea,uuid,uuid,text),workspace.register_metric_key(bytea,uuid,uuid,text,text),workspace.counter_config(bytea,uuid,uuid) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.invite_member(bytea,uuid,text,text,bytea),workspace.accept_invitation(bytea,bytea),workspace.list_team(bytea,uuid),workspace.change_member(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.api_plans(bytea,uuid),workspace.api_keys(bytea,uuid),workspace.issue_api_key(bytea,uuid,text,uuid,text,bytea),workspace.revoke_api_key(bytea,uuid,text) TO oly_workspace;

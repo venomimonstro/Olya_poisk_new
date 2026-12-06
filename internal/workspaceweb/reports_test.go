@@ -4,7 +4,7 @@ type reportStore struct{fakeStore;calls int;confirmed bool}
 func(s *reportStore)Properties(context.Context,string,string)([]webmaster.Property,error){return []webmaster.Property{{ID:challenge,Origin:"https://example.org",Verified:s.confirmed}},nil}
 func(s *reportStore)Report(_ context.Context,_ string,p,id string,days int)(webmaster.Report,error){
  s.calls++;if p!=own||id!=challenge||days!=7{return webmaster.Report{},webmaster.ErrProof}
- return webmaster.Report{Coverage:webmaster.Coverage{Registered:true,Approved:true,Known:42,Published:17},Pageviews:56,Goals:2,Days:[]webmaster.Day{{Date:"2026-12-06",Pageviews:56,Goals:2}}},nil
+ return webmaster.Report{Coverage:webmaster.Coverage{Registered:true,Approved:true,Known:42,Published:17,Paused:3},Pageviews:56,Goals:2,Days:[]webmaster.Day{{Date:"2026-12-06",Pageviews:56,Goals:2}}},nil
 }
 func TestReportScope(t *testing.T){
  s:=&reportStore{fakeStore:fakeStore{role:"owner"},confirmed:true};h,e:=New(s,"https://id.example.org",fakeDNS{},1);if e!=nil{t.Fatal(e)}
@@ -23,5 +23,5 @@ func TestReportScope(t *testing.T){
  if w:=get(own,challenge,"7");w.Code!=403||s.calls!=0{t.Fatal("unverified",w.Code)}
  s.confirmed=true
  w:=get(own,challenge,"7")
- if w.Code!=200||s.calls!=1||!strings.Contains(w.Body.String(),"Опубликовано")||!strings.Contains(w.Body.String(),">17<")||!strings.Contains(w.Body.String(),">56<"){t.Fatal("report missing",w.Code)}
+ if w.Code!=200||s.calls!=1||!strings.Contains(w.Body.String(),"Опубликовано")||!strings.Contains(w.Body.String(),">17<")||!strings.Contains(w.Body.String(),"Приостановлено: 3")||!strings.Contains(w.Body.String(),">56<"){t.Fatal("report missing",w.Code)}
 }
