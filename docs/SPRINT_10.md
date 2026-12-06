@@ -1,0 +1,5 @@
+# S10 — site-level PageRank baseline
+
+Implemented deterministic bounded site graph: up to 100k sites and 1m input edges, distinct directed site links, self-link exclusion, dangling mass redistribution, damping 0.85, convergence residual, percentile with tie handling and conservative confidence/neutral authority. O(V+E) memory; sorting edges once, then linear iterations. Return convergence status; caller must not publish failed/nonconverged jobs. The result is a link feature, not a public trust score or final SiteRank. Confidence is a provisional heuristic, not a probability.
+
+Local Go 1.23.2: 2 new graph tests, go test -race -tags olyzstd and go vet passed in local copy. Tests cover duplicate/self links, mass conservation, unknown sites, equal ranks and context cancellation. No real corpus performance benchmark. Remaining: site identity and PSL grouping, allowed link extraction/persistence, spam-resistant evidence and aging, versioned graph snapshots, published score writer, Search Core calibration, UI and privacy-preserving Coverage Intelligence. No public release yet.
