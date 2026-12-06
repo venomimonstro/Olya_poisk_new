@@ -17,3 +17,12 @@ go run ./cmd/oly-lab -corpus lab/fixtures/corpus.jsonl -queries lab/fixtures/que
 Корпус JSONL: id (положительное целое), title, body. Запросы JSONL: query, grades (объект ID → релевантность 0–3). Для полноценного исследования нужны разрешённые документы и независимая разметка; приложенные примеры проверяют контракт, а не качество на реальном интернете.
 
 См. STATUS.md, ROADMAP.md, docs/ARCHITECTURE.md и docs/BENCHMARKS.md. Секреты и реальные персональные данные не коммитить.
+
+## Storage lab (Linux, C compiler, libzstd-dev)
+
+```sh
+go test -tags zstdlab ./...
+go run -tags zstdlab ./lab/storage -corpus lab/fixtures/corpus.jsonl
+```
+
+This optional laboratory uses system libzstd via cgo, not a production storage dependency. Compare profiles on the same real corpus; fixture values are smoke only.
