@@ -16,7 +16,7 @@ WITH changed AS (
  UPDATE corpus.documents d SET published_revision_id=r.id
  FROM corpus.revisions r,crawl.origins o
  WHERE d.id=$1 AND r.id=$2 AND r.document_id=d.id AND r.indexed_at IS NOT NULL
- AND d.latest_revision_id=r.id AND d.allowed AND d.policy_version=r.policy_version
+ AND d.latest_revision_id=r.id AND d.allowed AND NOT d.crawl_hidden AND d.policy_version=r.policy_version
  AND o.id=d.origin_id AND o.allowed AND o.policy_version=r.origin_policy_version
  AND d.published_revision_id IS DISTINCT FROM r.id
  RETURNING d.id,d.published_revision_id

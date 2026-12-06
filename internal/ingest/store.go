@@ -37,7 +37,7 @@ func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receip
  e=tx.QueryRowContext(ctx,"SELECT origin,allowed,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE",j.OriginID).Scan(&actualOrigin,&allowed,&originPolicy)
  if e!=nil{return out,e};if !allowed||actualOrigin!=origin||originPolicy!=j.OriginPolicyVersion{return out,ErrRejected}
  var jobID int64
- e=tx.QueryRowContext(ctx,`SELECT id FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' AND lease_until>clock_timestamp() FOR UPDATE`,j.ID,j.OriginID,j.Generation,j.Token,j.URL,j.OriginPolicyVersion).Scan(&jobID)
+ e=tx.QueryRowContext(ctx,`SELECT id FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' AND robots_permitted AND page_permitted AND lease_until>clock_timestamp() FOR UPDATE`,j.ID,j.OriginID,j.Generation,j.Token,j.URL,j.OriginPolicyVersion).Scan(&jobID)
  if errors.Is(e,sql.ErrNoRows){return out,ErrRejected};if e!=nil{return out,e}
  urlHash:=sha256.Sum256([]byte(j.URL))
  if _,e=tx.ExecContext(ctx,`INSERT INTO corpus.documents(origin_id,url,url_hash,allowed) VALUES($1,$2,$3,true) ON CONFLICT(origin_id,url_hash) DO NOTHING`,j.OriginID,j.URL,urlHash[:]);e!=nil{return out,e}
@@ -57,10 +57,14 @@ func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receip
   e=tx.QueryRowContext(ctx,`INSERT INTO corpus.revisions(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,out.DocumentID,p.ContentHash[:],p.RevisionHash[:],policy,originPolicy,p.Title,p.Description,p.Snippet).Scan(&out.RevisionID);if e!=nil{return Receipt{},e}
   if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET latest_revision_id=$1 WHERE id=$2",out.RevisionID,out.DocumentID);e!=nil{return Receipt{},e}
  }
+ // Only a trusted fresh, approved HTTP 200 can clear a crawl hide. The
+ // previous hidden policy version was fenced by HideSQL; manual bans were
+ // checked above and are never cleared here.
+ if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET crawl_hidden=false,last_checked_at=clock_timestamp() WHERE id=$1",out.DocumentID);e!=nil{return Receipt{},e}
  // An already published revision may be re-enqueued; writer must be idempotent.
  if _,e=tx.ExecContext(ctx,`INSERT INTO corpus.index_outbox(revision_id) SELECT id FROM corpus.revisions WHERE id=$1 AND indexed_at IS NULL ON CONFLICT(revision_id) DO NOTHING`,out.RevisionID);e!=nil{return Receipt{},e}
  // Check expiry again after all writes; rollback everything if lease was lost.
- e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',lease_token=NULL,lease_until=NULL WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token).Scan(&jobID)
+ e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',attempts=0,due_at=clock_timestamp()+interval '30 days',lease_token=NULL,lease_until=NULL WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token).Scan(&jobID)
  if errors.Is(e,sql.ErrNoRows){return Receipt{},ErrRejected};if e!=nil{return Receipt{},e}
  if e=tx.Commit();e!=nil{return Receipt{},e};return out,nil
 }
