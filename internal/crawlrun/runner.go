@@ -1,0 +1,127 @@
+// Package crawlrun orchestrates a single leased crawl task without DB access.
+// A result is an observation, never a permission to publish.
+package crawlrun
+
+import (
+ "context"
+ "errors"
+ "net/http"
+ "net/netip"
+ "net/url"
+ "strings"
+ "time"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
+ "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
+ "github.com/venomimonstro/Olya_poisk_new/internal/registry"
+)
+
+type Lease struct {
+ ID,OriginID,Generation,PolicyVersion int64
+ Token,URL string
+ Until time.Time
+}
+type Purpose string
+const (
+ Robots Purpose="robots"
+ Page Purpose="page"
+)
+// Authority must revalidate the lease, policy and shared request budgets for
+// every operation. It runs in the data plane via a scoped service contract.
+type Authority interface {
+ Reserve(context.Context,Lease,Purpose,string)error
+}
+type Outcome string
+const (
+ Candidate Outcome="candidate"
+ Retry Outcome="retry"
+ Denied Outcome="denied"
+ NotModified Outcome="not_modified"
+ Gone Outcome="gone"
+ Missing Outcome="missing"
+ Restricted Outcome="restricted"
+)
+type Observation struct {
+ Outcome Outcome
+ URL string
+ Status int
+ Header http.Header
+ Body []byte
+ Sitemaps []string
+}
+// The factory is private so production calls always use the pinned transport.
+type getter interface{GetKind(context.Context,string,string,string,fetch.Kind)(fetch.Result,error)}
+type factory func(fetch.Gate)(getter,error)
+type Runner struct {
+ authority Authority
+ makeClient factory
+}
+func New(authority Authority,blocked []netip.Prefix)(*Runner,error){
+ if authority==nil{return nil,errors.New("missing crawl authority")}
+ blocked=append([]netip.Prefix(nil),blocked...)
+ return &Runner{authority,func(g fetch.Gate)(getter,error){return fetch.NewClient(blocked,g)}},nil
+}
+func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observation,error){
+ out:=Observation{Outcome:Retry,URL:l.URL}
+ if r==nil||r.authority==nil||r.makeClient==nil||l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||l.Token==""{return out,errors.New("invalid crawl lease")}
+ n,e:=registry.Normalize(l.URL);if e!=nil||n!=l.URL{return out,errors.New("invalid leased URL")}
+ u,e:=url.Parse(n);if e!=nil{return out,e}
+ origin:=u.Scheme+"://"+u.Host
+ robotsURL:=origin+"/robots.txt"
+ if l.URL==robotsURL{return out,errors.New("reserved robots URL")}
+ deadline:=time.Now().Add(20*time.Second)
+ if d:=l.Until.Add(-3*time.Second);d.Before(deadline){deadline=d}
+ if time.Until(deadline)<=0{return out,errors.New("lease expires too soon")}
+ ctx,cancel:=context.WithDeadline(ctx,deadline);defer cancel()
+ // Exact URL gates deliberately reject redirects. Alias discovery and
+ // cross-origin redirect handling need separate leases and policy decisions.
+ exact:=func(p Purpose,expected string)fetch.Gate{
+  return func(c context.Context,target *url.URL)error{
+   if target==nil||target.String()!=expected{return errors.New("redirect outside leased operation")}
+   return r.authority.Reserve(c,l,p,expected)
+  }
+ }
+ rc,e:=r.makeClient(exact(Robots,robotsURL));if e!=nil{return out,e}
+ rob,e:=rc.GetKind(ctx,robotsURL,"","",fetch.Robots);if e!=nil{return out,e}
+ if rob.URL!=robotsURL{return out,errors.New("robots URL mismatch")}
+ var rules *crawlpolicy.Robots
+ switch crawlpolicy.RobotsHTTP(rob.Status){
+ case crawlpolicy.RobotsParse:
+  rules,e=crawlpolicy.ParseRobots(rob.Body,"OLYBot");if e!=nil{return out,e}
+ case crawlpolicy.RobotsAbsent:
+  rules,e=crawlpolicy.ParseRobots(nil,"OLYBot");if e!=nil{return out,e}
+ default:
+  return out,errors.New("robots policy unavailable")
+ }
+ out.Sitemaps=append([]string(nil),rules.Sitemaps...)
+ allowed,e:=rules.Allowed(u);if e!=nil{return out,e}
+ if !allowed{out.Outcome=Denied;return out,nil}
+ pc,e:=r.makeClient(exact(Page,l.URL));if e!=nil{return out,e}
+ res,e:=pc.GetKind(ctx,l.URL,etag,modified,fetch.Page);if e!=nil{return out,e}
+ if res.URL!=l.URL||ctx.Err()!=nil{return out,errors.New("page response outside valid lease")}
+ out.Status=res.Status;out.Header=res.Header.Clone()
+ switch res.Status{
+ case 200:
+  if restrictive(out.Header){out.Outcome=Restricted;return out,nil}
+  out.Outcome=Candidate;out.Body=res.Body
+ case 304:
+  // Never interpret absent 304 headers as removal of old restrictions.
+  if restrictive(out.Header){out.Outcome=Restricted}else{out.Outcome=NotModified}
+ case 410:out.Outcome=Gone
+ case 404:out.Outcome=Missing
+ case 401,403:out.Outcome=Restricted
+ default:out.Outcome=Retry
+ }
+ return out,nil
+}
+// Until policy fields are implemented, conservatively withhold documents
+// with any recognized restriction, including agent-specific directives.
+// HTML meta robots must be evaluated separately by the trusted parser.
+func restrictive(h http.Header)bool{
+ for _,v:=range h.Values("X-Robots-Tag"){
+  for _,word:=range strings.FieldsFunc(strings.ToLower(v),func(r rune)bool{return r==','||r==':'||r==' '||r=='\t'||r=='\r'||r=='\n'}){
+   switch word{case "noindex","none","nosnippet","noarchive","noai","noimageai","unavailable_after","max-snippet":return true}
+  }
+ }
+ return false
+}
