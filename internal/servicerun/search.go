@@ -1,0 +1,69 @@
+package servicerun
+
+import(
+ "context"
+ "database/sql"
+ "errors"
+ "net"
+ "net/http"
+ "time"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/publication"
+ "github.com/venomimonstro/Olya_poisk_new/internal/search"
+ "github.com/venomimonstro/Olya_poisk_new/internal/websearch"
+)
+
+type SearchConfig struct{
+ Listen,IndexEndpoint,IndexUser,IndexPassword string
+ RegistryLimit,Concurrency int
+}
+
+// RunSearch wires the real read adapters, policy synchronization, search
+// engine and SSR handler. The caller provisions a strictly read-only pool
+// and private network namespace. The listener is loopback-only: Nginx is
+// the only intended public entry point.
+func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
+ if db==nil{return errors.New("missing search database")}
+ host,_,err:=net.SplitHostPort(cfg.Listen)
+ ip:=net.ParseIP(host)
+ if err!=nil||ip==nil||!ip.IsLoopback(){return errors.New("search listener requires literal loopback address")}
+ r,err:=publication.New(cfg.RegistryLimit);if err!=nil{return err}
+ syncer,err:=publication.NewSynchronizer(r,publication.PostgresSource{DB:db});if err!=nil{return err}
+ backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
+ engine,err:=search.New(backend,r,cfg.Concurrency);if err!=nil{return err}
+ handler,err:=websearch.New(engine);if err!=nil{return err}
+ // Do not open the listener before the first authoritative snapshot.
+ if err=syncer.Step(ctx);err!=nil{return err}
+ loop,err:=NewPublicationLoop(syncer);if err!=nil{return err}
+ listener,err:=net.Listen("tcp",cfg.Listen);if err!=nil{return err};defer listener.Close()
+ mux:=http.NewServeMux()
+ mux.HandleFunc("/readyz",func(w http.ResponseWriter,req *http.Request){
+  w.Header().Set("Cache-Control","no-store")
+  if req.Method!=http.MethodGet{w.WriteHeader(405);return}
+  if _,e:=r.Check(nil);e!=nil{w.WriteHeader(503);return}
+  // This indicates policy readiness only, not a live index health probe.
+  w.WriteHeader(204)
+ })
+ mux.Handle("/",handler)
+ server:=&http.Server{Handler:mux,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
+ return together(ctx,loop.Run,func(c context.Context)error{return serve(c,server,listener)})
+}
+
+func serve(ctx context.Context,server *http.Server,listener net.Listener)error{
+ done:=make(chan error,1)
+ go func(){done<-server.Serve(listener)}()
+ select{
+ case err:=<-done:
+  if errors.Is(err,http.ErrServerClosed)&&ctx.Err()!=nil{return nil}
+  // A listener failure is not a clean shutdown. Close active connections
+  // as well before returning to the group.
+  return errors.Join(err,server.Close())
+ case <-ctx.Done():
+  c,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+  err:=server.Shutdown(c);cancel()
+  if err!=nil{err=errors.Join(err,server.Close())}
+  e:=<-done
+  if e!=nil&&!errors.Is(e,http.ErrServerClosed){err=errors.Join(err,e)}
+  return err
+ }
+}
