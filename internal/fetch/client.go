@@ -3,7 +3,6 @@ package fetch
 import (
  "context"
  "errors"
- "io"
  "net"
  "net/http"
  "net/netip"
@@ -36,7 +35,7 @@ func NewClient(blocked []netip.Prefix, gate Gate) (*Client,error) {
  for _,p:=range blocked{if !p.IsValid(){return nil,errors.New("invalid blocked prefix")}}
  dialer:= &net.Dialer{Timeout:5*time.Second}
  tr:= &http.Transport{
-  Proxy:nil, DisableKeepAlives:true, DisableCompression:false,
+  Proxy:nil, DisableKeepAlives:true, DisableCompression:true,
   MaxResponseHeaderBytes:64<<10, TLSHandshakeTimeout:5*time.Second,
   ResponseHeaderTimeout:8*time.Second, MaxConnsPerHost:1,
   DialContext:func(ctx context.Context,network,address string)(net.Conn,error){
@@ -58,6 +57,12 @@ func NewClient(blocked []netip.Prefix, gate Gate) (*Client,error) {
 // Get is bounded by one total deadline. It does not interpret HTML or publish
 // content. Redirects require fresh gate approval; validators are URL-specific.
 func(c *Client) Get(ctx context.Context, raw,etag,modified string)(Result,error){
+ return c.GetKind(ctx,raw,etag,modified,Page)
+}
+
+// GetKind separates HTML and robots budgets. Sitemap traversal has its own future streaming transport.
+func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)(Result,error){
+ if kind!=Page&&kind!=Robots{return Result{},errors.New("unsupported fetch kind")}
  ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
  current,err:=registry.Normalize(raw);if err!=nil{return Result{},err}
  seen:=map[string]bool{}
@@ -67,7 +72,8 @@ func(c *Client) Get(ctx context.Context, raw,etag,modified string)(Result,error)
   if err=c.gate(ctx,u);err!=nil{return Result{},err}
   req,err:=http.NewRequestWithContext(ctx,http.MethodGet,current,nil);if err!=nil{return Result{},err}
   req.Header.Set("User-Agent","OLYBot/0.1")
-  req.Header.Set("Accept","text/html,application/xhtml+xml,text/plain,application/xml,text/xml;q=0.8")
+  req.Header.Set("Accept-Encoding","gzip")
+  if kind==Robots{req.Header.Set("Accept","text/plain")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
   if hop==0 {
    if len(etag)<=4096 && etag!=""{req.Header.Set("If-None-Match",etag)}
    if len(modified)<=128 && modified!=""{req.Header.Set("If-Modified-Since",modified)}
@@ -81,9 +87,8 @@ func(c *Client) Get(ctx context.Context, raw,etag,modified string)(Result,error)
   }
   result:=Result{URL:current,Status:resp.StatusCode,Header:resp.Header.Clone()}
   if resp.StatusCode!=200{resp.Body.Close();return result,nil}
-  const limit=2<<20
-  body,e:=io.ReadAll(io.LimitReader(resp.Body,limit+1));resp.Body.Close()
-  if e!=nil{return Result{},e};if len(body)>limit{return Result{},errors.New("response exceeds body limit")}
+  body,e:=readBounded(resp,kind);resp.Body.Close()
+  if e!=nil{return Result{},e}
   result.Body=body;return result,nil
  }
  return Result{},errors.New("redirect limit exceeded")
