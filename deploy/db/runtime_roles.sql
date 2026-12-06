@@ -24,7 +24,7 @@ GRANT SELECT ON crawl.origins,crawl.jobs,crawl.capacity TO oly_worker;
 -- column. These grants are deliberately narrow; verify against live PG.
 GRANT UPDATE(http_next_at) ON crawl.origins TO oly_worker;
 GRANT UPDATE(singleton) ON crawl.capacity TO oly_worker;
-GRANT UPDATE(state,lease_token,lease_until,due_at,attempts,robots_permitted,page_permitted)
+GRANT UPDATE(state,lease_token,lease_until,due_at,attempts,robots_permitted,page_permitted,etag_v1,etag_revision_id,etag_full_at)
  ON crawl.jobs TO oly_worker;
 GRANT SELECT ON corpus.documents,corpus.revisions,corpus.contents,
  corpus.index_outbox,corpus.publication_clock,corpus.publication_events TO oly_worker;

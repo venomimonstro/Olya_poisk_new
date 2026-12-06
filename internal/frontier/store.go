@@ -58,7 +58,9 @@ func(s Store) Claim(ctx context.Context)(*crawlrun.Lease,error){
 }
 func(s Store) Recover(ctx context.Context)(int64,error){
  if s.DB==nil{return 0,errors.New("frontier unavailable")}
- r,e:=s.DB.ExecContext(ctx,RecoverSQL);if e!=nil{return 0,e};return r.RowsAffected()
+ r,e:=s.DB.ExecContext(ctx,RecoverSQL);if e!=nil{return 0,e}
+ n,e:=r.RowsAffected();if e!=nil{return 0,e}
+ paused,e:=s.PauseBlocked(ctx);return n+paused,e
 }
 func validTarget(l crawlrun.Lease,p crawlrun.Purpose,target string)(string,error){
  if l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||l.SitemapDepth<0||l.SitemapDepth>3||!leaseToken.MatchString(l.Token){return "",ErrLease}
