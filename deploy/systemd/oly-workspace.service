@@ -1,0 +1,39 @@
+[Unit]
+Description=AIONET private Webmaster workspace
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oly-workspace
+Group=oly-workspace
+ExecStart=/opt/oly/bin/oly-workspace -config /etc/oly/workspace.json
+LoadCredential=postgres_dsn:/etc/oly/secrets/workspace/postgres_dsn
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=64
+LimitNOFILE=1024
+MemoryHigh=128M
+MemoryMax=192M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target

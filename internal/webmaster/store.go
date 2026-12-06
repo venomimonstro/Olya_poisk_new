@@ -57,12 +57,12 @@ func(s Store) Issue(ctx context.Context,session,project,raw string,method Method
 // Verify loads the session-bound challenge from PostgreSQL, performs the
 // trusted network proof outside any DB transaction, then atomically consumes
 // that exact still-current challenge. No client-supplied success flag.
-func(s Store) Verify(ctx context.Context,session,id string,dns TXTResolver,file FileGetter)(string,error){
- digest,e:=identity.SessionDigest(session);if e!=nil||s.DB==nil||!uuidPattern.MatchString(id){return "",ErrProof}
+func(s Store) Verify(ctx context.Context,session,expectedProject,id string,dns TXTResolver,file FileGetter)(string,error){
+ digest,e:=identity.SessionDigest(session);if e!=nil||s.DB==nil||!uuidPattern.MatchString(expectedProject)||!uuidPattern.MatchString(id){return "",ErrProof}
  var project,property,origin,method string;var proof []byte;var expires time.Time
- e=s.DB.QueryRowContext(ctx,"SELECT project_id::text,property_id::text,origin,method,digest,expires_at FROM workspace.load_property_challenge($1,$2::uuid)",digest[:],id).Scan(&project,&property,&origin,&method,&proof,&expires)
+ e=s.DB.QueryRowContext(ctx,"SELECT project_id::text,property_id::text,origin,method,digest,expires_at FROM workspace.load_property_challenge($1,$2::uuid,$3::uuid)",digest[:],expectedProject,id).Scan(&project,&property,&origin,&method,&proof,&expires)
  if errors.Is(e,sql.ErrNoRows){return "",ErrProof};if e!=nil{return "",e}
- scope,e:=ParseScope(origin);if e!=nil||scope.Origin!=origin||len(proof)!=32{return "",ErrProof}
+ scope,e:=ParseScope(origin);if e!=nil||scope.Origin!=origin||project!=expectedProject||len(proof)!=32{return "",ErrProof}
  c:=Challenge{Scope:scope,Method:Method(method),ExpiresAt:expires};copy(c.Digest[:],proof)
  switch c.Method{case DNS:e=c.VerifyDNS(ctx,dns);case File:e=c.VerifyFile(ctx,file);default:return "",ErrProof}
  if e!=nil{return "",e}

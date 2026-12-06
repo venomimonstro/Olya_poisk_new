@@ -28,7 +28,7 @@ type Backend interface{
  CreateProject(context.Context,string,string)(string,error)
  Properties(context.Context,string,string)([]webmaster.Property,error)
  Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
- Verify(context.Context,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
+ Verify(context.Context,string,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
 }
 type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{}}
 func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error){
@@ -121,7 +121,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    }
   case "/workspace/verify":
    if !p.Owner||!fields(r,"csrf","project","challenge")||!idPattern.MatchString(r.PostForm.Get("challenge")){w.WriteHeader(403);return}
-   _,e:=h.store.Verify(ctx,session,r.PostForm.Get("challenge"),h.dns,nil)
+   _,e:=h.store.Verify(ctx,session,p.Project,r.PostForm.Get("challenge"),h.dns,nil)
    if e!=nil{p.Message="Подтверждение не получено. Проверьте TXT-запись и срок токена."}else{p.Message="Владение сайтом подтверждено."}
   default:w.WriteHeader(404);return
   }

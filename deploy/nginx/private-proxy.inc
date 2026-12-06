@@ -1,0 +1,12 @@
+client_max_body_size 2k;
+client_body_timeout 5s;
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header Connection "";
+proxy_set_header X-Forwarded-For "";
+proxy_set_header X-Real-IP "";
+proxy_connect_timeout 1s;
+proxy_read_timeout 22s;
+proxy_send_timeout 5s;
+proxy_cache off;
+access_log off;
