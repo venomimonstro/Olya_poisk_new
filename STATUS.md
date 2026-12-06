@@ -15,6 +15,7 @@
 | S10 SiteRank & Coverage | IN_PROGRESS | PageRank на ограниченном графе, дедупликация ссылок, Confidence и нейтральная оценка. 2 локальных теста race/vet пройдены; сбор графа, интеграция и Coverage не завершены. |
 | S11 Webmaster | IN_PROGRESS | Модель property, DNS/file proof, криптографический challenge, точная область владения, начальная миграция и RLS; 2 локальных теста, race/vet пройдены по точным исходникам; сохранение подтверждения, модерация и UI ещё не готовы. |
 | S12 Metrics | IN_PROGRESS | HTTP collector, строгий DTO, зарегистрированные ключи, схема событий/агрегатов, дедупликация и атомарные квоты 50k/5k. Локально 8 сценариев race/vet; Добавлены JS counter, CORS, property verifier, отдельные draft роли и retention batches; Добавлены отдельные daemon/retention timer и узкий key gate; 2 теста HTTP/race/vet и 2 Node теста JS пройдены по точным исходникам; SQL, полный запуск и отчёты не проверены/не завершены. |
-| S13–S19 | NOT_STARTED | См. ROADMAP.md. |
+| S13 Business Search | IN_PROGRESS | Реестр организаций и филиалов с разрешениями источников, JSONL importer, фильтры name/category/CMS/region/host. SQL, роли, UI и монетизация не проверены/не завершены. |
+| S14–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Новый go.mod требует Go 1.26; локальный Go 1.23.2 не может собрать новые зависимости без сети. go.sum и полный тест новой сборки пока отсутствуют. Не публиковать лабораторный экземпляр Manticore.
