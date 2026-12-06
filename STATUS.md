@@ -11,6 +11,7 @@
 | S6 Index Lifecycle | IN_PROGRESS | Миграция документов и ревизий, SQL публикации/отзыва, реестр активных ревизий с fail-closed TTL; адаптеры и интеграционные тесты ещё не готовы. |
 | S7 Search Language Core | IN_PROGRESS | QueryPlan, AND/OR, фразы, исключения, exact-host site:, read-only HTTP adapter; морфология на живом движке не проверена. |
 | S8 Ranking & Quality | IN_PROGRESS | RRF, ограниченный title boost, разнообразие, двойная проверка ревизий и лимит параллелизма. 4 локальных теста, race и vet прошли на копии модулей с HTTP mock; калибровка и benchmark не проведены. |
-| S9–S19 | NOT_STARTED | См. ROADMAP.md. |
+| S9 Public Search Beta | IN_PROGRESS | SSR-обработчик формы и выдачи, CSP, no-store, адаптивный CSS и обработка ошибок; 2 локальных теста прошли. HTTP server, PostgreSQL event pump и запуск не готовы. |
+| S10–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Go 1.23 — минимальная совместимость лаборатории; для production выбрать поддерживаемый исправляемый toolchain. Не публиковать лабораторный экземпляр Manticore.
