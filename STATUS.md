@@ -13,6 +13,7 @@
 | S8 Ranking & Quality | IN_PROGRESS | RRF, ограниченный title boost, разнообразие, двойная проверка ревизий и лимит параллелизма. 4 локальных теста, race и vet прошли на копии модулей с HTTP mock; калибровка и benchmark не проведены. |
 | S9 Public Search Beta | IN_PROGRESS | SSR-обработчик формы и выдачи, CSP, no-store, адаптивный CSS и обработка ошибок; 2 локальных теста прошли. HTTP server, PostgreSQL event pump и запуск не готовы. |
 | S10 SiteRank & Coverage | IN_PROGRESS | PageRank на ограниченном графе, дедупликация ссылок, Confidence и нейтральная оценка. 2 локальных теста race/vet пройдены; сбор графа, интеграция и Coverage не завершены. |
-| S11–S19 | NOT_STARTED | См. ROADMAP.md. |
+| S11 Webmaster | IN_PROGRESS | Модель property, DNS/file proof, криптографический challenge, точная область владения, начальная миграция и RLS; сохранение подтверждения, модерация и UI ещё не готовы. |
+| S12–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Go 1.23 — минимальная совместимость лаборатории; для production выбрать поддерживаемый исправляемый toolchain. Не публиковать лабораторный экземпляр Manticore.
