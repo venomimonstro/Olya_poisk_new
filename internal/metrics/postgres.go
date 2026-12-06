@@ -24,7 +24,7 @@ func(p Postgres)Collect(ctx context.Context,origin string,event Event)error{
  e=tx.QueryRowContext(ctx,"SELECT property_id::text,project_id::text,to_char(budget_day,'YYYY-MM-DD'),used,daily_limit FROM analytics.counters WHERE id=$1 AND active FOR UPDATE",event.Counter).Scan(&property,&project,&counterDay,&counterUsed,&counterLimit)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e}
  var approved bool
- e=tx.QueryRowContext(ctx,`SELECT origin=$3 AND revoked_at IS NULL AND verified_at IS NOT NULL AND verification_expires_at>clock_timestamp() FROM workspace.properties WHERE id=$1::uuid AND project_id=$2::uuid FOR SHARE`,property,project,origin).Scan(&approved)
+ e=tx.QueryRowContext(ctx,`SELECT analytics.property_eligible($1::uuid,$2::uuid,$3)`,property,project,origin).Scan(&approved)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e};if !approved{return ErrRejected}
  var enabled bool
  e=tx.QueryRowContext(ctx,"SELECT active FROM analytics.keys WHERE counter_id=$1 AND kind=$2 AND key=$3 FOR SHARE",event.Counter,event.Kind,event.Key).Scan(&enabled)

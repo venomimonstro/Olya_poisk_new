@@ -42,10 +42,15 @@ func NewHandler(s Store,parallel int)(*Handler,error){
 func(h *Handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  w.Header().Set("X-Content-Type-Options","nosniff")
+ if r.URL.Path=="/counter.js"&&r.Method==http.MethodGet&&r.URL.RawQuery==""&&!r.URL.ForceQuery{
+  w.Header().Set("Content-Type","application/javascript; charset=utf-8");w.Write(counterScript);return
+ }
  if r.URL.Path!="/v1/events"||r.URL.RawQuery!=""||r.URL.ForceQuery{w.WriteHeader(404);return}
  if r.Method!=http.MethodPost{w.Header().Set("Allow","POST");w.WriteHeader(405);return}
  origin:=r.Header.Get("Origin")
  if len(r.Header.Values("Origin"))!=1||!validOrigin(origin){w.WriteHeader(403);return}
+ w.Header().Set("Access-Control-Allow-Origin",origin)
+ w.Header().Set("Vary","Origin")
  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"))
  if e!=nil||media!="text/plain"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
