@@ -30,13 +30,17 @@ WITH host AS (
  WHERE o.allowed AND o.index_approved AND o.next_allowed_at<=now()
  AND (o.active_until IS NULL OR o.active_until<=now())
  AND EXISTS (SELECT 1 FROM crawl.http_budget b WHERE b.singleton AND (b.budget_day<(now() AT TIME ZONE 'UTC')::date OR (b.budget_day=(now() AT TIME ZONE 'UTC')::date AND b.reserved_count<b.daily_limit)))
- AND EXISTS (SELECT 1 FROM crawl.jobs j WHERE j.origin_id=o.id AND j.state='queued' AND j.due_at<=now() AND j.attempts<5)
+ AND EXISTS (SELECT 1 FROM crawl.jobs j WHERE j.origin_id=o.id AND j.state='queued' AND j.due_at<=now() AND j.attempts<5
+ AND NOT EXISTS(SELECT 1 FROM corpus.documents d WHERE d.origin_id=j.origin_id AND d.url_hash=j.url_hash AND (NOT d.allowed OR d.url<>j.url)))
  ORDER BY o.next_allowed_at,o.id
  FOR UPDATE OF o SKIP LOCKED LIMIT 1
 ), job AS (
  SELECT j.id,j.origin_id FROM crawl.jobs j JOIN host h ON h.id=j.origin_id
  WHERE j.state='queued' AND j.due_at<=now() AND j.attempts<5
- ORDER BY j.priority DESC,j.due_at,j.id
+ AND NOT EXISTS(SELECT 1 FROM corpus.documents d WHERE d.origin_id=j.origin_id AND d.url_hash=j.url_hash AND (NOT d.allowed OR d.url<>j.url))
+ ORDER BY CASE WHEN j.due_at<=now()-interval '24 hours' THEN 0 ELSE 1 END,
+ CASE WHEN j.due_at<=now()-interval '24 hours' THEN j.due_at END,
+ j.priority DESC,j.due_at,j.id
  FOR UPDATE OF j SKIP LOCKED LIMIT 1
 ), reserved AS (
  UPDATE crawl.origins o SET active_until=now()+interval '30 seconds',

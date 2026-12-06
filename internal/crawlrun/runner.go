@@ -32,6 +32,13 @@ const (
 type Authority interface {
  Reserve(context.Context,Lease,Purpose,string)error
 }
+// OriginDeferrer persists a bounded host-wide delay on a live lease.
+// Production authorities implement this independently of the fetch agent.
+type OriginDeferrer interface{DeferOrigin(context.Context,Lease,Purpose,time.Duration)error}
+func(r *Runner) deferOrigin(ctx context.Context,l Lease,p Purpose,status int,h http.Header)error{
+ delay:=crawlpolicy.OriginBackoff(status,p==Robots,h,time.Now())
+ if delay==0{return nil};if a,ok:=r.authority.(OriginDeferrer);ok{return a.DeferOrigin(ctx,l,p,delay)};return nil
+}
 // ErrBudget indicates a normal scheduling deferral, not an unsuccessful fetch.
 var ErrBudget=errors.New("crawl daily budget exhausted")
 
@@ -105,6 +112,7 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
  case crawlpolicy.RobotsAbsent:
   rules,e=crawlpolicy.ParseRobots(nil,"OLYBot");if e!=nil{return out,e}
  default:
+  if e=r.deferOrigin(ctx,l,Robots,rob.Status,rob.Header);e!=nil{return out,e}
   return out,errors.New("robots policy unavailable")
  }
  if hasCache&&!cached{
@@ -120,6 +128,7 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
  res,e:=pc.GetKind(ctx,l.URL,etag,modified,kind);if e!=nil{return out,e}
  if res.URL!=l.URL||ctx.Err()!=nil{return out,errors.New("page response outside valid lease")}
  out.Status=res.Status;out.Header=res.Header.Clone();out.RequestETag=etag
+ if e=r.deferOrigin(ctx,l,Page,res.Status,res.Header);e!=nil{return out,e}
  switch res.Status{
  case 200:
   if restrictive(out.Header){out.Outcome=Restricted;return out,nil}

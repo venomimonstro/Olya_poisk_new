@@ -90,6 +90,11 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
  e=tx.QueryRowContext(ctx,`SELECT lease_until,robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND sitemap_depth=$7 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion,l.SitemapDepth).Scan(&until,&robotsIssued,&pageIssued)
  if errors.Is(e,sql.ErrNoRows){return 0,ErrLease};if e!=nil{return 0,e}
  if !permitAvailable(p,robotsIssued,pageIssued){return 0,ErrLease}
+ // A manual denial must not consume HTTP budget. Check the exact document
+ // under a shared lock; crawl_hidden is intentionally not considered.
+ hash:=sha256.Sum256([]byte(l.URL));var actualURL string;var docAllowed bool
+ e=tx.QueryRowContext(ctx,"SELECT url,allowed FROM corpus.documents WHERE origin_id=$1 AND url_hash=$2 FOR SHARE",l.OriginID,hash[:]).Scan(&actualURL,&docAllowed)
+ if e==nil{if !docAllowed||actualURL!=l.URL{return 0,ErrLease}}else if !errors.Is(e,sql.ErrNoRows){return 0,e}
  var day string;var count,limit int;var globalNext time.Time
  e=tx.QueryRowContext(ctx,`SELECT to_char(budget_day,'YYYY-MM-DD'),reserved_count,daily_limit,greatest(next_at,'1970-01-01'::timestamptz) FROM crawl.http_budget WHERE singleton FOR UPDATE`).Scan(&day,&count,&limit,&globalNext)
  if e!=nil{return 0,e}
