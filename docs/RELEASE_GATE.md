@@ -9,7 +9,7 @@ No public production installation, commercial payment or AI spending is authoriz
 4. Benchmark true corpus quality and performance: 10k+ lawful pages for lab; 1500 independently judged queries; 500k documents, 20 QPS, 2h load, 24h soak with crawler and other processes. Run external port/isolation checks, restore encrypted offsite backup on clean host, validate exclusion replay and payment/account recovery. No P0/P1.
 
 ## Product functions still incomplete
-- S1: signed ZIP staging implemented and locally tested, full activation/automatic installer, firewall/egress enforcement, TLS/WireGuard/admin setup, backups and recovery.
+- S1: signed ZIP staging implemented and locally tested, full activation/automatic installer, firewall/egress enforcement, TLS/WireGuard/admin setup, backup/check/isolated restore tooling implemented; real encrypted offsite backup, recovery and exclusion replay unverified.
 - S2/S11: AIONET ID, session-scoped projects, team invitations/roles/revocation, DNS proof and initial dashboards implemented in code. Real SQL/SMTP/HTTP tests, edge rate limits, provider egress, invitation cancellation/retention, owner transfer, audit, property moderation/rechecks and account lifecycle remain.
 - S3–S6: source operator CLI and missing-outbox repair/replay implemented; source management UI, sitemap tree traversal, durable validators/304, graph extraction, engine reconciliation and stale row cleanup, resource benchmarks.
 - S7–S10: correction/expansion, language/quality calibration, complete SiteRank, Coverage, product UI and safe cache.
