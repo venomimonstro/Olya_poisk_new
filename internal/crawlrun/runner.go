@@ -81,8 +81,16 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
    return r.authority.Reserve(c,l,p,expected)
   }
  }
- rc,e:=r.makeClient(exact(Robots,robotsURL));if e!=nil{return out,e}
- rob,e:=rc.GetKind(ctx,robotsURL,"","",fetch.Robots);if e!=nil{return out,e}
+ var rob fetch.Result
+ var cached bool
+ cache,hasCache:=r.authority.(RobotsCache)
+ if hasCache{
+  rob,cached,e=cache.LoadRobots(ctx,l);if e!=nil{return out,e}
+ }
+ if !cached{
+  rc,err:=r.makeClient(exact(Robots,robotsURL));if err!=nil{return out,err}
+  rob,e=rc.GetKind(ctx,robotsURL,"","",fetch.Robots);if e!=nil{return out,e}
+ }
  if rob.URL!=robotsURL{return out,errors.New("robots URL mismatch")}
  var rules *crawlpolicy.Robots
  switch crawlpolicy.RobotsHTTP(rob.Status){
@@ -92,6 +100,11 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
   rules,e=crawlpolicy.ParseRobots(nil,"OLYBot");if e!=nil{return out,e}
  default:
   return out,errors.New("robots policy unavailable")
+ }
+ if hasCache&&!cached{
+  if ttl:=cacheLifetime(rob);ttl>0{
+   if e=cache.SaveRobots(ctx,l,rob,ttl);e!=nil{return out,e}
+  }
  }
  out.Sitemaps=append([]string(nil),rules.Sitemaps...)
  allowed,e:=rules.Allowed(u);if e!=nil{return out,e}

@@ -58,7 +58,7 @@ func validResult(q request,r fetch.Result)bool{
  if r.URL!=q.URL||r.Status<100||r.Status>599||len(r.Body)>limit||r.Status!=200&&len(r.Body)>0{return false}
  total:=0
  for k,vs:=range r.Header{
-  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"{return false}
+  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"&&k!="Cache-Control"&&k!="Age"&&k!="Expires"&&k!="Pragma"{return false}
   for _,v:=range vs{total+=len(v);if total>8192||strings.ContainsAny(v,"\r\n\x00"){return false}}
  }
  return true
@@ -90,7 +90,7 @@ func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
  out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{w.WriteHeader(502);return}
  headers:=make(http.Header)
- for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
+ for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
  out.Header=headers
  if !validResult(q,out){w.WriteHeader(502);return}
  b,e:=json.Marshal(out);if e!=nil||len(b)>maxResponse{w.WriteHeader(502);return}

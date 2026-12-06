@@ -16,4 +16,5 @@ GRANT INSERT(revision_id) ON corpus.index_outbox TO oly_crawl;
 GRANT USAGE ON SEQUENCE corpus.documents_id_seq,corpus.revisions_id_seq TO oly_crawl;
 GRANT UPDATE(version) ON corpus.publication_clock TO oly_crawl;
 GRANT INSERT(version,document_id,revision_id) ON corpus.publication_events TO oly_crawl;
+GRANT SELECT,INSERT,UPDATE ON crawl.robots_cache TO oly_crawl;
 COMMIT;
