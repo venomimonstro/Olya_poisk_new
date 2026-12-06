@@ -12,6 +12,7 @@ import(
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
  "github.com/venomimonstro/Olya_poisk_new/internal/contentcodec"
  "github.com/venomimonstro/Olya_poisk_new/internal/document"
+ "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
  "github.com/venomimonstro/Olya_poisk_new/internal/registry"
 )
 var ErrRejected=errors.New("crawl result no longer admissible")
@@ -27,7 +28,11 @@ func validate(j Job)(string,error){
 // must enforce robots, noindex, content rights and parser completeness before
 // calling; this method does not handle revocations or redirect aliases.
 func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receipt,error){
+ return s.CommitApprovedWithETag(ctx,j,in,"")
+}
+func(s Store) CommitApprovedWithETag(ctx context.Context,j Job,in document.Input,etag string)(Receipt,error){
  var out Receipt
+ if etag!=""&&!fetch.StrongETag(etag){return out,ErrRejected}
  origin,e:=validate(j);if e!=nil{return out,e}
  if s.DB==nil||s.Codec==nil{return out,errors.New("ingestion unavailable")}
  p,e:=document.Prepare(in);if e!=nil{return out,e}
@@ -67,7 +72,7 @@ func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receip
  if _,e=tx.ExecContext(ctx,`INSERT INTO corpus.index_outbox(revision_id) SELECT r.id FROM corpus.revisions r JOIN corpus.documents d ON d.id=r.document_id WHERE r.id=$1 AND (r.indexed_at IS NULL OR d.published_revision_id IS DISTINCT FROM r.id) ON CONFLICT(revision_id) DO NOTHING`,out.RevisionID);e!=nil{return Receipt{},e}
  // Check expiry again after all writes; rollback everything if lease was lost.
  interval:=crawlpolicy.NextSuccessfulRefresh(time.Duration(previousSeconds)*time.Second,latest.Valid,out.Reused)
- e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',attempts=0,due_at=clock_timestamp()+($4::bigint*interval '1 second'),refresh_interval_seconds=$4,lease_token=NULL,lease_until=NULL WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,int64(interval/time.Second)).Scan(&jobID)
+ e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',attempts=0,due_at=clock_timestamp()+(CASE WHEN $5::text<>'' THEN least($4::bigint,2592000) ELSE $4::bigint END*interval '1 second'),refresh_interval_seconds=$4,lease_token=NULL,lease_until=NULL,etag_v1=$5,etag_revision_id=CASE WHEN $5::text<>'' THEN $6::bigint ELSE NULL END,etag_full_at=CASE WHEN $5::text<>'' THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,int64(interval/time.Second),etag,out.RevisionID).Scan(&jobID)
  if errors.Is(e,sql.ErrNoRows){return Receipt{},ErrRejected};if e!=nil{return Receipt{},e}
  if e=tx.Commit();e!=nil{return Receipt{},e};return out,nil
 }

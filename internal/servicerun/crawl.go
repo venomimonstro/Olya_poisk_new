@@ -12,6 +12,7 @@ import (
 type Claimant interface{Claim(context.Context)(*crawlrun.Lease,error)}
 type Discoverer interface{Discover(context.Context,crawlrun.Lease,int64,int64,[]string,[]string)(int,error)}
 type SitemapCompleter interface{CompleteSitemap(context.Context,crawlrun.Lease,crawlrun.Observation)error}
+type ValidatorLoader interface{LoadETag(context.Context,crawlrun.Lease)(string,error)}
 type Crawler interface{Run(context.Context,crawlrun.Lease,string,string)(crawlrun.Observation,error)}
 type Processor interface{ProcessTrusted(context.Context,ingest.Job,crawlrun.Observation)(ingest.ProcessResult,error)}
 
@@ -23,7 +24,9 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
   if q==nil||r==nil||p==nil{return false,errors.New("crawl dependencies unavailable")}
   l,e:=q.Claim(ctx);if e!=nil||l==nil{return false,e}
   j:=ingest.Job{ID:l.ID,OriginID:l.OriginID,Generation:l.Generation,OriginPolicyVersion:l.PolicyVersion,Token:l.Token,URL:l.URL}
-  o,runErr:=r.Run(ctx,*l,"","")
+  tag:=""
+  if l.SitemapDepth==0{if loader,ok:=q.(ValidatorLoader);ok{tag,e=loader.LoadETag(ctx,*l);if e!=nil{return true,e}}}
+  o,runErr:=r.Run(ctx,*l,tag,"")
   if ctx.Err()!=nil{return true,ctx.Err()}
   if errors.Is(runErr,crawlrun.ErrBudget){
    o=crawlrun.Observation{Outcome:crawlrun.BudgetDeferred,URL:l.URL}

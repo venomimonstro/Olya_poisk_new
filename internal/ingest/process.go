@@ -7,12 +7,18 @@ import (
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
  "github.com/venomimonstro/Olya_poisk_new/internal/document"
+ "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
  "github.com/venomimonstro/Olya_poisk_new/internal/htmltext"
 )
 
 type Committer interface{
  CommitApproved(context.Context,Job,document.Input)(Receipt,error)
  CompleteObservation(context.Context,Job,string)error
+}
+
+type ConditionalCommitter interface{
+ CommitApprovedWithETag(context.Context,Job,document.Input,string)(Receipt,error)
+ ConfirmNotModified(context.Context,Job,string,http.Header)error
 }
 
 // Eligibility is an independent, current data-plane policy check (source
@@ -40,6 +46,12 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
  if o.URL!=j.URL||!validObservation(o){return result,ErrRejected}
  result.Outcome=o.Outcome
  if o.Outcome!=crawlrun.Candidate{
+  if o.Outcome==crawlrun.NotModified&&fetch.StrongETag(o.RequestETag)&&fetch.ResponseETag(o.Header)==o.RequestETag{
+   if c,ok:=p.Store.(ConditionalCommitter);ok{
+    e:=c.ConfirmNotModified(ctx,j,o.RequestETag,o.Header)
+    if e==nil{return result,nil};if !errors.Is(e,ErrRejected){return ProcessResult{},e}
+   }
+  }
   if e:=p.Store.CompleteObservation(ctx,j,string(o.Outcome));e!=nil{return ProcessResult{},e}
   return result,nil
  }
@@ -55,7 +67,8 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
  }
  if _,e=document.Prepare(extracted.Input);e!=nil{return ProcessResult{},e}
  if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
- receipt,e:=p.Store.CommitApproved(ctx,j,extracted.Input)
+ var receipt Receipt
+ if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
  if e!=nil{return ProcessResult{},e}
  result.Receipt=&receipt
  result.Links=extracted.Links
