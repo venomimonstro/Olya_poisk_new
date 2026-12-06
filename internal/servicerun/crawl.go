@@ -10,7 +10,8 @@ import (
 )
 
 type Claimant interface{Claim(context.Context)(*crawlrun.Lease,error)}
-type Discoverer interface{Discover(context.Context,crawlrun.Lease,int64,int64,[]string)(int,error)}
+type Discoverer interface{Discover(context.Context,crawlrun.Lease,int64,int64,[]string,[]string)(int,error)}
+type SitemapCompleter interface{CompleteSitemap(context.Context,crawlrun.Lease,crawlrun.Observation)error}
 type Crawler interface{Run(context.Context,crawlrun.Lease,string,string)(crawlrun.Observation,error)}
 type Processor interface{ProcessTrusted(context.Context,ingest.Job,crawlrun.Observation)(ingest.ProcessResult,error)}
 
@@ -31,10 +32,14 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
    // Failed fetches must not manufacture a restriction or publish a body.
    o=crawlrun.Observation{Outcome:crawlrun.Retry,URL:l.URL}
   }
+  if l.SitemapDepth>0{
+   m,ok:=q.(SitemapCompleter);if !ok{return true,errors.New("sitemap completion unavailable")}
+   return true,errors.Join(runErr,m.CompleteSitemap(ctx,*l,o))
+  }
   result,e:=p.ProcessTrusted(ctx,j,o)
-  if e==nil&&result.Receipt!=nil&&len(result.Links)>0{
+  if e==nil&&result.Receipt!=nil&&len(result.Links)+len(o.Sitemaps)>0{
    if d,ok:=q.(Discoverer);ok{
-    _,e=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links)
+    _,e=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links,o.Sitemaps)
    }
   }
   return true,errors.Join(runErr,e)

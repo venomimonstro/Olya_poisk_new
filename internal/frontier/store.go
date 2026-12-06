@@ -53,7 +53,7 @@ func(s Store) Claim(ctx context.Context)(*crawlrun.Lease,error){
  if s.DB==nil{return nil,errors.New("frontier unavailable")}
  token,e:=newToken();if e!=nil{return nil,e}
  l:=crawlrun.Lease{Token:token}
- e=s.DB.QueryRowContext(ctx,LeaseSQL,token).Scan(&l.ID,&l.OriginID,&l.URL,&l.Generation,&l.Until,&l.PolicyVersion)
+ e=s.DB.QueryRowContext(ctx,LeaseSQL,token).Scan(&l.ID,&l.OriginID,&l.URL,&l.Generation,&l.Until,&l.PolicyVersion,&l.SitemapDepth)
  if errors.Is(e,sql.ErrNoRows){return nil,nil};if e!=nil{return nil,e};return &l,nil
 }
 func(s Store) Recover(ctx context.Context)(int64,error){
@@ -61,7 +61,7 @@ func(s Store) Recover(ctx context.Context)(int64,error){
  r,e:=s.DB.ExecContext(ctx,RecoverSQL);if e!=nil{return 0,e};return r.RowsAffected()
 }
 func validTarget(l crawlrun.Lease,p crawlrun.Purpose,target string)(string,error){
- if l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||!leaseToken.MatchString(l.Token){return "",ErrLease}
+ if l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||l.SitemapDepth<0||l.SitemapDepth>3||!leaseToken.MatchString(l.Token){return "",ErrLease}
  origin,e:=originOf(l.URL);if e!=nil{return "",e}
  if (p==crawlrun.Robots&&target==origin+"/robots.txt")||(p==crawlrun.Page&&target==l.URL&&target!=origin+"/robots.txt"){return origin,nil}
  return "",ErrLease
@@ -87,7 +87,7 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
  e=tx.QueryRowContext(ctx,"SELECT origin,allowed AND index_approved,policy_version,greatest(http_next_at,'1970-01-01'::timestamptz) FROM crawl.origins WHERE id=$1 FOR UPDATE",l.OriginID).Scan(&actual,&allowed,&policy,&hostNext)
  if e!=nil{return 0,e};if actual!=origin||!allowed||policy!=l.PolicyVersion{return 0,ErrLease}
  var until time.Time;var robotsIssued,pageIssued bool
- e=tx.QueryRowContext(ctx,`SELECT lease_until,robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion).Scan(&until,&robotsIssued,&pageIssued)
+ e=tx.QueryRowContext(ctx,`SELECT lease_until,robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND sitemap_depth=$7 AND state='leased' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion,l.SitemapDepth).Scan(&until,&robotsIssued,&pageIssued)
  if errors.Is(e,sql.ErrNoRows){return 0,ErrLease};if e!=nil{return 0,e}
  if !permitAvailable(p,robotsIssued,pageIssued){return 0,ErrLease}
  var day string;var count,limit int;var globalNext time.Time

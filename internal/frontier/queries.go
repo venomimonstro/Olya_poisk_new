@@ -48,7 +48,7 @@ UPDATE crawl.jobs j SET state='leased',generation=j.generation+1,
  policy_version=r.policy_version,attempts=j.attempts+1,
  robots_permitted=false,page_permitted=false
 FROM job q JOIN reserved r ON r.id=q.origin_id WHERE j.id=q.id
-RETURNING j.id,j.origin_id,j.url,j.generation,j.lease_until,j.policy_version
+RETURNING j.id,j.origin_id,j.url,j.generation,j.lease_until,j.policy_version,j.sitemap_depth
 `
 
 // Completion is fenced against expiry, policy changes and stale workers.

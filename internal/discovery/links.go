@@ -43,3 +43,11 @@ func plausible(u *url.URL)bool{
  switch path.Ext(p){case ".jpg",".jpeg",".png",".gif",".webp",".svg",".ico",".css",".js",".zip",".gz",".tar",".pdf",".mp4",".mp3",".woff",".woff2",".xml",".exe":return false}
  return true
 }
+
+// PageCandidate shares the same conservative automatic discovery policy with
+// sitemap sampling. It never authorizes a fetch.
+func PageCandidate(source,raw string)string{
+ n,e:=registry.Normalize(raw);if e!=nil||n==source{return ""}
+ base,e:=url.Parse(source);if e!=nil{return ""};u,e:=url.Parse(n)
+ if e!=nil||u.Scheme!=base.Scheme||u.Host!=base.Host||!plausible(u){return ""};return n
+}

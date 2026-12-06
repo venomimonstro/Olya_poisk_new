@@ -9,16 +9,17 @@ import (
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
  "github.com/venomimonstro/Olya_poisk_new/internal/discovery"
+ "github.com/venomimonstro/Olya_poisk_new/internal/sitemap"
 )
 
 // Discover accepts links only from a successfully committed, still current
 // source revision. Best effort after commit: lost discovery never rolls back
 // indexed content. All insertions share the existing admission capacity lock.
-func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionID int64,links []string)(int,error){
- if s.DB==nil||documentID<=0||revisionID<=0{return 0,ErrLease}
+func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionID int64,links,maps []string)(int,error){
+ if s.DB==nil||documentID<=0||revisionID<=0||l.SitemapDepth!=0{return 0,ErrLease}
  origin,e:=originOf(l.URL);if e!=nil{return 0,e}
  if _,e=validTarget(l,crawlrun.Page,l.URL);e!=nil{return 0,e}
- urls:=discovery.Select(l.URL,links);if len(urls)==0{return 0,nil}
+ urls:=discovery.Select(l.URL,links);roots:=sitemap.Roots(l.URL,maps);if len(urls)+len(roots)==0{return 0,nil}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return 0,e};defer tx.Rollback()
  if _,e=tx.ExecContext(ctx,"SET LOCAL lock_timeout='2s'");e!=nil{return 0,e}
  var singleton bool
@@ -28,7 +29,7 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
  if e!=nil{return 0,e};if !allowed{return 0,ErrLease}
  var ok bool
  e=tx.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM crawl.jobs j JOIN corpus.documents d ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash JOIN corpus.revisions r ON r.document_id=d.id AND r.id=d.latest_revision_id
- WHERE j.id=$1 AND j.generation=$2 AND j.origin_id=$3 AND j.url=$4 AND j.state='done' AND j.policy_version=$5 AND d.id=$6 AND d.url=j.url AND d.allowed AND NOT d.crawl_hidden AND r.id=$7 AND r.policy_version=d.policy_version AND r.origin_policy_version=$5)`,l.ID,l.Generation,l.OriginID,l.URL,l.PolicyVersion,documentID,revisionID).Scan(&ok)
+ WHERE j.id=$1 AND j.generation=$2 AND j.origin_id=$3 AND j.url=$4 AND j.sitemap_depth=0 AND j.state='done' AND j.policy_version=$5 AND d.id=$6 AND d.url=j.url AND d.allowed AND NOT d.crawl_hidden AND r.id=$7 AND r.policy_version=d.policy_version AND r.origin_policy_version=$5)`,l.ID,l.Generation,l.OriginID,l.URL,l.PolicyVersion,documentID,revisionID).Scan(&ok)
  if e!=nil{return 0,e};if !ok{return 0,ErrLease}
  var retained int
  if e=tx.QueryRowContext(ctx,"SELECT count(*) FROM crawl.jobs WHERE origin_id=$1",l.OriginID).Scan(&retained);e!=nil{return 0,e}
@@ -39,5 +40,6 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
   if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return 0,e};inserted++
  }
+ if len(roots)>0{n,e:=admitMaps(ctx,tx,l.OriginID,1,roots);if e!=nil{return 0,e};inserted+=n}
  if e=tx.Commit();e!=nil{return 0,e};return inserted,nil
 }

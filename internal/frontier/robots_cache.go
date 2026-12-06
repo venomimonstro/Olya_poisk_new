@@ -20,7 +20,7 @@ func(s Store) lockRobotsLease(ctx context.Context,tx *sql.Tx,l crawlrun.Lease)(b
  if e!=nil{return false,false,e}
  if actual!=origin||!allowed||version!=l.PolicyVersion{return false,false,ErrLease}
  var robots,page bool
- e=tx.QueryRowContext(ctx,`SELECT robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND policy_version=$4 AND lease_token=$5::uuid AND url=$6 AND state='leased' AND lease_until>clock_timestamp()+interval '3 seconds' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.PolicyVersion,l.Token,l.URL).Scan(&robots,&page)
+ e=tx.QueryRowContext(ctx,`SELECT robots_permitted,page_permitted FROM crawl.jobs WHERE id=$1 AND origin_id=$2 AND generation=$3 AND policy_version=$4 AND lease_token=$5::uuid AND url=$6 AND sitemap_depth=$7 AND state='leased' AND lease_until>clock_timestamp()+interval '3 seconds' FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.PolicyVersion,l.Token,l.URL,l.SitemapDepth).Scan(&robots,&page)
  if errors.Is(e,sql.ErrNoRows){return false,false,ErrLease}
  return robots,page,e
 }
