@@ -12,18 +12,22 @@ import (
 const MaxHTML = 2 << 20
 const MaxRobots = 512 << 10
 const MaxWire = 2 << 20
+const MaxSitemap = 2 << 20
 
 type Kind uint8
 
 const (
 	Page Kind = iota
 	Robots
+	Sitemap
 )
 
 func readBounded(resp *http.Response, kind Kind) ([]byte, error) {
 	limit := MaxHTML
 	if kind == Robots {
 		limit = MaxRobots
+	} else if kind == Sitemap {
+		limit = MaxSitemap
 	} else if kind != Page {
 		return nil, errors.New("unsupported fetch kind")
 	}
@@ -31,7 +35,7 @@ func readBounded(resp *http.Response, kind Kind) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("missing or invalid content type")
 	}
-	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" {
+	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" || kind == Sitemap && media != "application/xml" && media != "text/xml" {
 		return nil, errors.New("unsupported response media type")
 	}
 	if resp.ContentLength > MaxWire {

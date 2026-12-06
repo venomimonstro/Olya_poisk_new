@@ -20,6 +20,7 @@ type Lease struct {
  ID,OriginID,Generation,PolicyVersion int64
  Token,URL string
  Until time.Time
+ SitemapDepth int // zero for HTML; 1..3 for sitemap jobs
 }
 type Purpose string
 const (
@@ -67,7 +68,7 @@ func New(authority Authority,blocked []netip.Prefix)(*Runner,error){
 }
 func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observation,error){
  out:=Observation{Outcome:Retry,URL:l.URL}
- if r==nil||r.authority==nil||r.makeClient==nil||l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||l.Token==""{return out,errors.New("invalid crawl lease")}
+ if r==nil||r.authority==nil||r.makeClient==nil||l.ID<=0||l.OriginID<=0||l.Generation<=0||l.PolicyVersion<=0||l.Token==""||l.SitemapDepth<0||l.SitemapDepth>3{return out,errors.New("invalid crawl lease")}
  n,e:=registry.Normalize(l.URL);if e!=nil||n!=l.URL{return out,errors.New("invalid leased URL")}
  u,e:=url.Parse(n);if e!=nil{return out,e}
  origin:=u.Scheme+"://"+u.Host
@@ -114,7 +115,8 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
  allowed,e:=rules.Allowed(u);if e!=nil{return out,e}
  if !allowed{out.Outcome=Denied;return out,nil}
  pc,e:=r.makeClient(exact(Page,l.URL));if e!=nil{return out,e}
- res,e:=pc.GetKind(ctx,l.URL,etag,modified,fetch.Page);if e!=nil{return out,e}
+ kind:=fetch.Page;if l.SitemapDepth>0{kind=fetch.Sitemap}
+ res,e:=pc.GetKind(ctx,l.URL,etag,modified,kind);if e!=nil{return out,e}
  if res.URL!=l.URL||ctx.Err()!=nil{return out,errors.New("page response outside valid lease")}
  out.Status=res.Status;out.Header=res.Header.Clone()
  switch res.Status{

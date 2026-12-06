@@ -39,7 +39,7 @@ func valid(q request)bool{
  n,e:=registry.Normalize(q.URL);if e!=nil||n!=q.URL{return false}
  u,e:=url.Parse(n);if e!=nil{return false}
  if q.Kind==fetch.Robots{return u.EscapedPath()=="/robots.txt"&&u.RawQuery==""&&!u.ForceQuery}
- return q.Kind==fetch.Page&&u.EscapedPath()!="/robots.txt"
+ return (q.Kind==fetch.Page||q.Kind==fetch.Sitemap)&&u.EscapedPath()!="/robots.txt"
 }
 func (r *Remote) Fetch(ctx context.Context,raw string,kind fetch.Kind)(fetch.Result,error){
  q:=request{raw,kind};if !valid(q){return fetch.Result{},ErrRPC}
@@ -54,7 +54,7 @@ func (r *Remote) Fetch(ctx context.Context,raw string,kind fetch.Kind)(fetch.Res
  return out,nil
 }
 func validResult(q request,r fetch.Result)bool{
- limit:=fetch.MaxHTML;if q.Kind==fetch.Robots{limit=fetch.MaxRobots}
+ limit:=fetch.MaxHTML;if q.Kind==fetch.Robots{limit=fetch.MaxRobots}else if q.Kind==fetch.Sitemap{limit=fetch.MaxSitemap}
  if r.URL!=q.URL||r.Status<100||r.Status>599||len(r.Body)>limit||r.Status!=200&&len(r.Body)>0{return false}
  total:=0
  for k,vs:=range r.Header{

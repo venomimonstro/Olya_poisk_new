@@ -15,7 +15,7 @@ func TestRunnerOutcomes(t *testing.T){
   {"restricted 304","",404,304,"nosnippet",Restricted,2,false},
  }{
   t.Run(tc.name,func(t *testing.T){
-   l:=Lease{1,2,3,4,"test-lease","https://example.org/page",time.Now().Add(30*time.Second)}
+   l:=Lease{1,2,3,4,"test-lease","https://example.org/page",time.Now().Add(30*time.Second),0}
    calls:=0
    r:=&Runner{authority:authorityFunc(func(_ context.Context,_ Lease,p Purpose,s string)error{calls++;return nil})}
    r.makeClient=func(g fetch.Gate)(getter,error){return getterFunc(func(c context.Context,s,e,m string,k fetch.Kind)(fetch.Result,error){

@@ -67,9 +67,9 @@ func(c *Client) Get(ctx context.Context, raw,etag,modified string)(Result,error)
  return c.GetKind(ctx,raw,etag,modified,Page)
 }
 
-// GetKind separates HTML and robots budgets. Sitemap traversal has its own future streaming transport.
+// GetKind separates HTML and robots budgets. Sitemaps use a conservative bounded XML transport.
 func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)(Result,error){
- if kind!=Page&&kind!=Robots{return Result{},errors.New("unsupported fetch kind")}
+ if kind!=Page&&kind!=Robots&&kind!=Sitemap{return Result{},errors.New("unsupported fetch kind")}
  ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
  current,err:=registry.Normalize(raw);if err!=nil{return Result{},err}
  seen:=map[string]bool{}
@@ -80,7 +80,7 @@ func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)
   req,err:=http.NewRequestWithContext(ctx,http.MethodGet,current,nil);if err!=nil{return Result{},err}
   req.Header.Set("User-Agent","OLYBot/0.1")
   req.Header.Set("Accept-Encoding","gzip")
-  if kind==Robots{req.Header.Set("Accept","text/plain")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
+  if kind==Robots{req.Header.Set("Accept","text/plain")}else if kind==Sitemap{req.Header.Set("Accept","application/xml,text/xml")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
   if hop==0 {
    if len(etag)<=4096 && etag!=""{req.Header.Set("If-None-Match",etag)}
    if len(modified)<=128 && modified!=""{req.Header.Set("If-Modified-Since",modified)}
