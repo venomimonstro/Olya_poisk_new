@@ -6,7 +6,7 @@
 | S1 Installer & Security Foundation | IN_PROGRESS | Независимая подготовка: olyctl doctor и verify, тесты Ed25519/SHA-256/anti-downgrade и диагностики прошли. Развёртывание VPS не проверено. |
 | S2 Data Foundation | IN_PROGRESS | Модель ролей, начальная SQL-миграция identity/workspace и RLS; PostgreSQL и авторизация ещё не проверены. |
 | S3 Discovery | IN_PROGRESS | Нормализация URL, схема Frontier, SQL-контракты admission/lease/fencing/recovery; интеграция PostgreSQL не проверена. |
-| S4 Adaptive Crawler | IN_PROGRESS | Проверка публичных IP и смешанных DNS-ответов; transport, robots и worker loop ещё отсутствуют. |
+| S4 Adaptive Crawler | IN_PROGRESS | Проверка IP/DNS, HTTP transport с IP pinning и обязательным admission gate, приоритеты, интервалы актуализации, HTTP-состояния robots. Parser robots, sitemap и worker loop ещё отсутствуют; новые тесты не запускались. |
 | S5–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Go 1.23 — минимальная совместимость лаборатории; для production выбрать поддерживаемый исправляемый toolchain. Не публиковать лабораторный экземпляр Manticore.
