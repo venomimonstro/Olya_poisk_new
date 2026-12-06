@@ -68,7 +68,11 @@ func(w Worker) Step(ctx context.Context)(bool,error){
  if w.Queue==nil||w.Index==nil||w.Codec==nil{return false,errors.New("index writer unavailable")}
  ctx,cancel:=context.WithTimeout(ctx,10*time.Second);defer cancel()
  id,e:=token();if e!=nil{return false,e}
- j,e:=w.Queue.Claim(ctx,id);if e!=nil||j==nil{return false,e}
+ j,e:=w.Queue.Claim(ctx,id);if e!=nil{return false,e}
+ if j==nil{
+  if repair,ok:=w.Queue.(interface{RepairMissing(context.Context)(int64,error)});ok{n,e:=repair.RepairMissing(ctx);return n>0,e}
+  return false,nil
+ }
  if j.Token!=id{return true,ErrLeaseLost}
  if !j.Eligible{return true,w.Queue.Finish(ctx,*j,false)}
  r,e:=record(*j,w.Codec)

@@ -29,7 +29,7 @@ GRANT SELECT ON corpus.documents,corpus.revisions,corpus.contents,
  corpus.index_outbox,corpus.publication_clock,corpus.publication_events TO oly_worker;
 GRANT UPDATE(published_revision_id) ON corpus.documents TO oly_worker;
 GRANT UPDATE(indexed_at) ON corpus.revisions TO oly_worker;
-GRANT UPDATE(lease_token,lease_until,attempts,due_at),DELETE ON corpus.index_outbox TO oly_worker;
+GRANT INSERT(revision_id),UPDATE(lease_token,lease_until,attempts,due_at),DELETE ON corpus.index_outbox TO oly_worker;
 GRANT UPDATE(version) ON corpus.publication_clock TO oly_worker;
 GRANT INSERT(version,document_id,revision_id) ON corpus.publication_events TO oly_worker;
 
