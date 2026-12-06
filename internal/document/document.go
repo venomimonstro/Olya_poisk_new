@@ -1,0 +1,73 @@
+// Package document prepares bounded, already extracted text for durable storage.
+// It deliberately does not parse untrusted HTML or decide publication policy.
+package document
+import(
+ "crypto/sha256"
+ "encoding/binary"
+ "errors"
+ "math/bits"
+ "strings"
+ "unicode"
+ "unicode/utf8"
+)
+const MaxBody=128<<10
+type Input struct{
+ Title,Description,Body string
+ // EntityKey is populated only from validated structured observations.
+ // A different nonempty key prevents near-duplicate suppression.
+ EntityKey string
+}
+type Prepared struct{
+ Title,Description,Body,EntityKey,Snippet string
+ ContentHash [32]byte
+ RevisionHash [32]byte
+ SimHash uint64
+ TokenCount int
+}
+func clean(s string,limit int)(string,error){
+ if !utf8.ValidString(s)||len(s)>limit{return "",errors.New("invalid text or size")}
+ var b strings.Builder
+ gap:=false
+ for _,r:=range s{
+  if unicode.IsSpace(r)||unicode.IsControl(r){gap=b.Len()>0;continue}
+  if gap{b.WriteByte(' ');gap=false}
+  b.WriteRune(r)
+ }
+ return b.String(),nil
+}
+func Prepare(in Input)(Prepared,error){
+ var p Prepared;var e error
+ if p.Title,e=clean(in.Title,8192);e!=nil{return p,e}
+ if p.Description,e=clean(in.Description,8192);e!=nil{return p,e}
+ if p.Body,e=clean(in.Body,MaxBody);e!=nil{return p,e}
+ if p.EntityKey,e=clean(in.EntityKey,512);e!=nil{return p,e}
+ if p.Body==""{return p,errors.New("empty document body")}
+ p.ContentHash=sha256.Sum256([]byte(p.Body))
+ h:=sha256.New()
+ for _,s:=range []string{p.Title,p.Description,p.Body,p.EntityKey}{
+  var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(s)));h.Write(n[:]);h.Write([]byte(s))
+ }
+ copy(p.RevisionHash[:],h.Sum(nil))
+ p.Snippet=p.Body
+ if len(p.Snippet)>2048{
+  n:=2048;for !utf8.RuneStart(p.Snippet[n]){n--};p.Snippet=p.Snippet[:n]
+ }
+ words:=strings.FieldsFunc(strings.ToLower(p.Body),func(r rune)bool{return !unicode.IsLetter(r)&&!unicode.IsDigit(r)})
+ p.TokenCount=len(words)
+ // Unique term contribution avoids repeated-keyword domination.
+ seen:=map[string]bool{};var weights [64]int
+ for _,w:=range words{
+  if len(w)>256||seen[w]{continue};seen[w]=true
+  sum:=sha256.Sum256([]byte(w));v:=binary.BigEndian.Uint64(sum[:8])
+  for i:=0;i<64;i++{if v&(uint64(1)<<i)!=0{weights[i]++}else{weights[i]--}}
+ }
+ for i,w:=range weights{if w>0{p.SimHash|=uint64(1)<<i}}
+ return p,nil
+}
+// NearCandidate is a review signal only; it cannot merge documents or policies.
+func NearCandidate(a,b Prepared)bool{
+ if a.TokenCount<20||b.TokenCount<20{return false}
+ if a.EntityKey!=b.EntityKey&&(a.EntityKey!=""||b.EntityKey!=""){return false}
+ if a.ContentHash==b.ContentHash{return true}
+ return bits.OnesCount64(a.SimHash^b.SimHash)<=3
+}
