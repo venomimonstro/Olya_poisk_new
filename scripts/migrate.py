@@ -39,8 +39,8 @@ def migrations(directory):
     return out
 
 def build_script(core, maps=None):
-    chunks = [r"\set ON_ERROR_STOP on", "SELECT pg_catalog.pg_advisory_xact_lock(187823106, 1);",
-              "SET LOCAL lock_timeout='5s';", "SET LOCAL statement_timeout='5min';",
+    chunks = [r"\set ON_ERROR_STOP on", "SET LOCAL lock_timeout='5s';", "SET LOCAL statement_timeout='5min';",
+              "SELECT pg_catalog.pg_advisory_xact_lock(187823106, 1);",
               "CREATE SCHEMA IF NOT EXISTS oly_meta;", "REVOKE ALL ON SCHEMA oly_meta FROM PUBLIC;",
               """CREATE TABLE IF NOT EXISTS oly_meta.migrations(
 module text NOT NULL, name text NOT NULL, sha256 text NOT NULL,
