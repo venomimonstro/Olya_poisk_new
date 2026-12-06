@@ -8,6 +8,7 @@ import (
  "net/url"
  "sort"
  "strings"
+ "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/discovery"
  "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
@@ -47,19 +48,46 @@ func Roots(source string,raw []string)[]string{
 // map contributes at most four children or twelve sampled pages. No network
 // request is performed here; all candidates require separate durable leases.
 func Plan(ctx context.Context,source string,depth int,body []byte)(Traversal,error){
+ return PlanAt(ctx,source,depth,body,time.Now())
+}
+
+// PlanAt rotates deterministic discovery once per UTC seven-day epoch.
+// lastmod is an untrusted hint for at most one of the twelve page slots;
+// it never changes a known job's refresh deadline or confirms freshness.
+func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Time)(Traversal,error){
  var out Traversal
- origin,e:=exactOrigin(source);if e!=nil||depth<1||depth>MaxDepth||len(body)==0||len(body)>fetch.MaxSitemap{return out,errors.New("invalid sitemap observation")}
- sampler,e:=NewSampler(origin,16,2);if e!=nil{return out,e}
+ origin,e:=exactOrigin(source);if e!=nil||depth<1||depth>MaxDepth||len(body)==0||len(body)>fetch.MaxSitemap||now.Unix()<0{return out,errors.New("invalid sitemap observation")}
+ epoch:=uint64(now.Unix()/604800)
+ sampler,e:=NewRotatingSampler(origin,16,2,epoch);if e!=nil{return out,e}
+ var recent Entry;var recentAt time.Time
+
  report,e:=Parse(bytes.NewReader(body),func(entry Entry)error{
   if e:=ctx.Err();e!=nil{return e}
   if entry.Index{
    if depth==MaxDepth{out.Partial=true;return nil}
-   n:=mapCandidate(origin,source,entry.Location);if n==""{out.Partial=true;return nil};out.Maps=addMap(out.Maps,n);return nil
+   n:=mapCandidate(origin,source,entry.Location);if n==""{out.Partial=true;return nil};out.Maps=addRotatingMap(out.Maps,n,epoch);return nil
   }
-  n:=discovery.PageCandidate(source,entry.Location);if n==""{out.Partial=true;return nil};entry.Location=n;return sampler.Add(entry)
+  n:=discovery.PageCandidate(source,entry.Location);if n==""{out.Partial=true;return nil};entry.Location=n
+  if date,ok:=recentLastmod(entry.LastModified,now);ok&&(recentAt.IsZero()||date.After(recentAt)||date.Equal(recentAt)&&groupLess(epoch,entry.Location,recent.Location)){recent, recentAt=entry,date}
+  return sampler.Add(entry)
  });if e!=nil{return Traversal{},e}
  groups,_:=sampler.Groups()
  for round:=0;round<2;round++{for _,g:=range groups{if round<len(g.Entries)&&len(out.Pages)<MaxPages{out.Pages=append(out.Pages,g.Entries[round].Location)}}}
+ if recent.Location!=""{
+  found:=false;for _,v:=range out.Pages{if v==recent.Location{found=true;break}}
+  if !found{if len(out.Pages)==MaxPages{out.Pages=out.Pages[:MaxPages-1]};out.Pages=append(out.Pages,recent.Location)}
+ }
  out.Entries=report.Entries;out.Partial=out.Partial||report.Entries>len(out.Maps)+len(out.Pages)
  return out,nil
+}
+
+func addRotatingMap(maps []string,n string,epoch uint64)[]string{
+ if n==""{return maps};for _,v:=range maps{if v==n{return maps}}
+ maps=append(maps,n);sort.Slice(maps,func(i,j int)bool{return groupLess(epoch,maps[i],maps[j])})
+ if len(maps)>MaxChildren{maps=maps[:MaxChildren]};return maps
+}
+func recentLastmod(raw string,now time.Time)(time.Time,bool){
+ if len(raw)>40||raw==""{return time.Time{},false}
+ date,e:=time.Parse(time.RFC3339,raw);if e!=nil{date,e=time.Parse("2006-01-02",raw)}
+ if e!=nil||date.After(now)||date.Before(now.Add(-14*24*time.Hour)){return time.Time{},false};return date,true
 }

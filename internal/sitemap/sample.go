@@ -18,6 +18,7 @@ type Sampler struct{
  groups map[string]*bucket
  maxGroups,perGroup int
  rejected int
+ epoch *uint64
 }
 type Group struct{ Pattern string; Observations int; Entries []Entry }
 
@@ -30,6 +31,20 @@ func NewSampler(origin string,groups,perGroup int)(*Sampler,error){
  return &Sampler{origin:u.Scheme+"://"+u.Host,groups:make(map[string]*bucket),maxGroups:groups,perGroup:perGroup},nil
 }
 
+// NewRotatingSampler retains the lowest ranked strata and URLs for an
+// explicit epoch. A later epoch explores different strata without retaining
+// the entire sitemap. The retained subset is independent of input order.
+func NewRotatingSampler(origin string,groups,perGroup int,epoch uint64)(*Sampler,error){
+ s,e:=NewSampler(origin,groups,perGroup);if e!=nil{return nil,e};s.epoch=&epoch;return s,nil
+}
+func rotationScore(epoch uint64,kind byte,value string)[32]byte{
+ var prefix [9]byte;binary.BigEndian.PutUint64(prefix[:8],epoch);prefix[8]=kind
+ h:=sha256.New();h.Write(prefix[:]);h.Write([]byte(value));var out [32]byte;copy(out[:],h.Sum(nil));return out
+}
+func groupLess(epoch uint64,a,b string)bool{
+ x,y:=rotationScore(epoch,1,a),rotationScore(epoch,1,b)
+ return string(x[:])<string(y[:])||x==y&&a<b
+}
 func pattern(u *url.URL)string{
  p:=strings.Split(strings.Trim(u.EscapedPath(),"/"),"/")
  if len(p)==1&&p[0]==""{return "/"}
@@ -56,12 +71,18 @@ func(s *Sampler) Add(e Entry)error{
  key:=pattern(u)
  b:=s.groups[key]
  if b==nil{
-  if len(s.groups)>=s.maxGroups-1{key="{overflow}";b=s.groups[key]}
+  if s.epoch!=nil{
+   if len(s.groups)>=s.maxGroups{
+    worst:="";for k:=range s.groups{if worst==""||groupLess(*s.epoch,worst,k){worst=k}}
+    if !groupLess(*s.epoch,key,worst){return nil};delete(s.groups,worst)
+   }
+   b=&bucket{};s.groups[key]=b
+  }else if len(s.groups)>=s.maxGroups-1{key="{overflow}";b=s.groups[key]}
   if b==nil{b=&bucket{};s.groups[key]=b}
  }
  b.count++
  for _,x:=range b.items{if x.entry.Location==n{return nil}}
- sum:=sha256.Sum256([]byte(n))
+ sum:=sha256.Sum256([]byte(n));if s.epoch!=nil{sum=rotationScore(*s.epoch,2,n)}
  v:=sample{e,binary.BigEndian.Uint64(sum[:8])}
  if len(b.items)<s.perGroup{b.items=append(b.items,v);return nil}
  worst:=0
@@ -78,6 +99,6 @@ func(s *Sampler) Groups()([]Group,int){
   for _,x:=range xs{g.Entries=append(g.Entries,x.entry)}
   out=append(out,g)
  }
- sort.Slice(out,func(i,j int)bool{return out[i].Pattern<out[j].Pattern})
+ sort.Slice(out,func(i,j int)bool{if s.epoch!=nil{return groupLess(*s.epoch,out[i].Pattern,out[j].Pattern)};return out[i].Pattern<out[j].Pattern})
  return out,s.rejected
 }
