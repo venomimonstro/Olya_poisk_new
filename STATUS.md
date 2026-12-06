@@ -8,6 +8,7 @@
 | S3 Discovery | IN_PROGRESS | Нормализация URL, схема Frontier, SQL-контракты admission/lease/fencing/recovery; интеграция PostgreSQL не проверена. |
 | S4 Adaptive Crawler | IN_PROGRESS | Проверка IP/DNS, HTTP transport с IP pinning и обязательным admission gate, приоритеты, интервалы актуализации, HTTP-состояния robots. Добавлены ограниченные парсеры robots и sitemap XML; интеграция gate, sitemap traversal и worker loop ещё не готовы. Новые тесты не запускались. |
 | S5 Document Intelligence | IN_PROGRESS | Ограниченная выборка sitemap, нормализация извлечённого текста, SHA-256, SimHash, защита SKU и сниппеты. HTML tokenizer и Content Store ещё не интегрированы. |
-| S6–S19 | NOT_STARTED | См. ROADMAP.md. |
+| S6 Index Lifecycle | IN_PROGRESS | Миграция документов и ревизий, SQL публикации/отзыва, реестр активных ревизий с fail-closed TTL; адаптеры и интеграционные тесты ещё не готовы. |
+| S7–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Go 1.23 — минимальная совместимость лаборатории; для production выбрать поддерживаемый исправляемый toolchain. Не публиковать лабораторный экземпляр Manticore.
