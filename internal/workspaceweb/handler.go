@@ -12,6 +12,7 @@ import (
  "net/http"
  "net/url"
  "regexp"
+ "strconv"
  "strings"
  "time"
 
@@ -30,6 +31,7 @@ type Backend interface{
  Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
  Verify(context.Context,string,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
 }
+type Reporter interface{Report(context.Context,string,string,string,int)(webmaster.Report,error)}
 type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{}}
 func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error){
  canonical,e:=registry.Normalize(origin)
@@ -37,7 +39,10 @@ func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error
  return &Handler{s,origin,dns,make(chan struct{},n)},nil
 }
 type view struct{
- CSRF,Project,Message,TXTName string
+ CSRF,Project,Message,TXTName,Property string
+ Period int
+ Report *webmaster.Report
+ ReportAllowed bool
  Owner bool
  Projects []webmaster.Project
  Properties []webmaster.Property
@@ -48,13 +53,15 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 <body><header><a class="brand" href="/workspace">aionet<span> / Webmaster</span></a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Выйти</button></form></header>
 <main><aside><h2>Проекты</h2>{{range .Projects}}<a class="project" href="/workspace?project={{.ID}}">{{.Name}}<small>{{.Role}}</small></a>{{else}}<p>Создайте первый проект.</p>{{end}}<form method="post" action="/workspace/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="name">Название проекта</label><input id="name" name="name" maxlength="160" required><button>Создать проект</button></form></aside>
 <section><h1>Управление сайтами</h1>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
-{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong><span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .Report}}<div class="panel"><h2>Индексация</h2>{{if not .Report.Coverage.Registered}}<p>Сайт ещё не зарегистрирован в системе обхода.</p>{{else}}{{if not .Report.Coverage.Approved}}<p>Источник не допущен к индексации.</p>{{end}}<div class="stats"><div><small>Известные URL</small><strong>{{.Report.Coverage.Known}}</strong></div><div><small>Опубликовано</small><strong>{{.Report.Coverage.Published}}</strong></div><div><small>В очереди</small><strong>{{.Report.Coverage.Queued}}</strong></div><div><small>Ошибки обхода</small><strong>{{.Report.Coverage.Failed}}</strong></div></div><p>Обрабатывается: {{.Report.Coverage.Leased}} · Завершено: {{.Report.Coverage.Done}} · Документов: {{.Report.Coverage.Documents}} · Скрыто: {{.Report.Coverage.Hidden}}</p>{{if .Report.Coverage.LastChecked}}<p>Последняя проверка: {{.Report.Coverage.LastChecked.Format "02.01.2006 15:04 MST"}}</p>{{end}}<small>Данные реестра публикаций PostgreSQL, не независимая сверка поискового индекса.</small>{{end}}</div>
+<div class="panel"><h2>AIONET Metrics</h2><nav aria-label="Период отчёта"><a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=7">7 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=30">30 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=90">90 дней</a></nav><p>Период: {{.Period}} дней, UTC. Сегодняшние данные неполные.</p><div class="stats"><div><small>Просмотры</small><strong>{{.Report.Pageviews}}</strong></div><div><small>Цели</small><strong>{{.Report.Goals}}</strong></div></div><small>Количество зарегистрированных событий, не уникальные посетители. Нулевые значения могут означать отсутствие установленного счётчика.</small><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Просмотры</th><th>Цели</th></tr></thead><tbody>{{range .Report.Days}}<tr><td>{{.Date}}</td><td>{{.Pageviews}}</td><td>{{.Goals}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .Owner}}<div class="panel"><h2>Добавить или подтвердить сайт</h2><p>Подтверждение владения через DNS TXT. Права действуют только для указанного HTTPS-сайта.</p><form method="post" action="/workspace/issue"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="origin">HTTPS-адрес</label><input id="origin" type="url" name="origin" placeholder="https://example.org" maxlength="512" required><button>Получить DNS-токен</button></form></div>{{end}}
 {{else}}<div class="panel"><p>Выберите проект или создайте новый, чтобы управлять сайтами.</p></div>{{end}}
 {{if .Issued}}<div class="panel"><h2>Подтверждение владения</h2><p>Добавьте TXT-запись в DNS:</p><dl><dt>Имя</dt><dd><code>{{.TXTName}}</code></dd><dt>Значение</dt><dd><code>{{.Issued.Token}}</code></dd></dl><p>Токен действителен 24 часа. Сохраните его до проверки.</p><form method="post" action="/workspace/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="challenge" value="{{.Issued.ChallengeID}}"><button>Проверить DNS</button></form></div>{{end}}
 {{if and .Owner .Project}}<div class="panel"><h2>Проверить ранее выданный токен</h2><form method="post" action="/workspace/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="challenge">Идентификатор проверки</label><input id="challenge" name="challenge" maxlength="36" required><button>Проверить</button></form>{{if .Issued}}<p>Идентификатор: <code>{{.Issued.ChallengeID}}</code></p>{{end}}</div>{{end}}
 </section></main></body></html>`))
-const style=`*{box-sizing:border-box}body{margin:0;color:#172131;background:#f6f7fa;font:15px/1.55 system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #e3e7ed;padding:18px 32px;display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:29px;font-weight:800;letter-spacing:-.06em;text-decoration:none;color:#172131}.brand span{font-size:15px;letter-spacing:0;font-weight:500;color:#526174}main{max-width:1180px;margin:32px auto;padding:0 24px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px}aside,.panel{background:white;border:1px solid #e1e6ed;border-radius:12px;padding:24px}aside{align-self:start}h1{font-size:29px;margin:0 0 20px;letter-spacing:-.035em}h2{font-size:18px;margin:0 0 16px}.panel{margin-bottom:20px}.project{display:block;color:#214f9c;text-decoration:none;padding:10px 0;border-bottom:1px solid #eef0f4;overflow-wrap:anywhere}small{display:block;color:#637083}form{display:flex;flex-direction:column;gap:10px;margin:16px 0 0}header form{margin:0}input,button{font:inherit;border-radius:7px;padding:10px 12px;border:1px solid #c8d1df;min-width:0}button{background:#255dc0;color:white;border:1px solid #255dc0;font-weight:600;cursor:pointer}.secondary{background:white;color:#24374f;border-color:#ccd5e0}article{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:15px 0;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere}article strong{min-width:0}.verified{color:#176442}.muted{color:#617086}.notice{padding:12px;background:#fff;border:1px solid #ccd5e0;border-radius:8px}code{overflow-wrap:anywhere}dt{font-weight:600}dd{margin:0 0 12px}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7298ec;outline-offset:3px}@media(max-width:720px){main{grid-template-columns:1fr;margin:18px auto;padding:0 12px;gap:16px}header{padding:12px}aside,.panel{padding:18px}h1{font-size:25px}}`
+const style=`*{box-sizing:border-box}body{margin:0;color:#172131;background:#f6f7fa;font:15px/1.55 system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #e3e7ed;padding:18px 32px;display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:29px;font-weight:800;letter-spacing:-.06em;text-decoration:none;color:#172131}.brand span{font-size:15px;letter-spacing:0;font-weight:500;color:#526174}main{max-width:1180px;margin:32px auto;padding:0 24px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px}aside,.panel{background:white;border:1px solid #e1e6ed;border-radius:12px;padding:24px}aside{align-self:start}h1{font-size:29px;margin:0 0 20px;letter-spacing:-.035em}h2{font-size:18px;margin:0 0 16px}.panel{margin-bottom:20px}.project{display:block;color:#214f9c;text-decoration:none;padding:10px 0;border-bottom:1px solid #eef0f4;overflow-wrap:anywhere}small{display:block;color:#637083}form{display:flex;flex-direction:column;gap:10px;margin:16px 0 0}header form{margin:0}input,button{font:inherit;border-radius:7px;padding:10px 12px;border:1px solid #c8d1df;min-width:0}button{background:#255dc0;color:white;border:1px solid #255dc0;font-weight:600;cursor:pointer}.secondary{background:white;color:#24374f;border-color:#ccd5e0}article{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:15px 0;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere}article strong{min-width:0}.verified{color:#176442}.muted{color:#617086}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:18px 0}.stats div{padding:14px;border:1px solid #e4e9ef;border-radius:8px}.stats strong{font-size:26px;font-variant-numeric:tabular-nums}.table-wrap{overflow:auto;margin-top:16px;max-height:440px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px;border-bottom:1px solid #e9edf2}th{position:sticky;top:0;background:#f6f7fa}nav a{color:#214f9c}.notice{padding:12px;background:#fff;border:1px solid #ccd5e0;border-radius:8px}code{overflow-wrap:anywhere}dt{font-weight:600}dd{margin:0 0 12px}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7298ec;outline-offset:3px}@media(max-width:720px){main{grid-template-columns:1fr;margin:18px auto;padding:0 12px;gap:16px}header{padding:12px}aside,.panel{padding:18px}h1{font-size:25px}}`
 
 func cookie(r *http.Request,name string)(string,bool){
  value:="";count:=0
@@ -86,9 +93,14 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),12*time.Second);defer cancel()
  var p view
  if r.Method==http.MethodGet{
-  if r.URL.Path!="/workspace"||len(r.URL.RawQuery)>128{w.WriteHeader(404);return}
+  if (r.URL.Path!="/workspace"&&r.URL.Path!="/workspace/report")||len(r.URL.RawQuery)>256{w.WriteHeader(404);return}
   q,e:=url.ParseQuery(r.URL.RawQuery)
-  if e!=nil||len(q)>1||len(q)>0&&(len(q["project"])!=1||!idPattern.MatchString(q.Get("project"))){w.WriteHeader(400);return}
+  if e!=nil{w.WriteHeader(400);return}
+  if r.URL.Path=="/workspace/report"{
+   p.Period,e=strconv.Atoi(q.Get("days"))
+   if e!=nil||len(q)!=3||len(q["project"])!=1||len(q["property"])!=1||len(q["days"])!=1||!idPattern.MatchString(q.Get("project"))||!idPattern.MatchString(q.Get("property"))||(p.Period!=7&&p.Period!=30&&p.Period!=90){w.WriteHeader(400);return}
+   p.Property=q.Get("property")
+  }else if len(q)>1||len(q)>0&&(len(q["project"])!=1||!idPattern.MatchString(q.Get("project"))){w.WriteHeader(400);return}
   p.Project=q.Get("project");p.CSRF,e=csrf(w,r);if e!=nil{w.WriteHeader(503);return}
  }else{
   if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
@@ -103,7 +115,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  projects,e:=h.store.Projects(ctx,session);if e!=nil{w.WriteHeader(403);return};p.Projects=projects
  if p.Project!=""{
   found:=false
-  for _,x:=range projects{if x.ID==p.Project{found=true;p.Owner=x.Role=="owner";break}}
+  for _,x:=range projects{if x.ID==p.Project{found=true;p.Owner=x.Role=="owner";p.ReportAllowed=x.Role=="owner"||x.Role=="seo"||x.Role=="analyst";break}}
   if !found{w.WriteHeader(403);return}
  }
  if r.Method==http.MethodPost{
@@ -127,6 +139,16 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }
  }
  if p.Project!=""{p.Properties,e=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}}
+ if p.Property!=""{
+  if !p.ReportAllowed{w.WriteHeader(403);return}
+  verified:=false
+  for _,prop:=range p.Properties{if prop.ID==p.Property&&prop.Verified{verified=true;break}}
+  if !verified{w.WriteHeader(403);return}
+  reporter,ok:=h.store.(Reporter);if !ok{w.WriteHeader(503);return}
+  report,e:=reporter.Report(ctx,session,p.Project,p.Property,p.Period)
+  if e!=nil{w.WriteHeader(503);return}
+  p.Report=&report
+ }
  var b bytes.Buffer
  if e=layout.Execute(&b,p);e!=nil{w.WriteHeader(500);return}
  w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b.Bytes())

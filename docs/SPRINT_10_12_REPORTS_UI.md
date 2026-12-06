@@ -1,0 +1,2 @@
+# AIONET private reports UI
+Property selection, verified ownership, owner/SEO/analyst UI authorization, database authorization remains independent. Bounded GET parameters, exact project/property and 7/30/90 period; no foreign property query sent by handler. Shows actual queue/publication counts and daily event aggregates, with no synthetic data. Reports do not mean unique visits, engine health, or full web coverage. No installed-counter claim is inferred from zero counts. Added mocked HTTP regression test; real SQL/engine verification pending. Production gate closed.
