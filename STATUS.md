@@ -18,6 +18,7 @@
 | S13 Business Search | IN_PROGRESS | Реестр организаций и филиалов с разрешениями источников, JSONL importer, фильтры name/category/CMS/region/host. SQL, роли, UI и монетизация не проверены/не завершены. |
 | S14 API/Site Search/Billing | IN_PROGRESS | Scoped HTTPS site search, hash-only API keys, quota/entitlement contracts and business API handler. Payment integration, runtime grants and full tests pending. |
 | S15 AI/Wordstat | IN_PROGRESS | Polza adapter, reserve/settle/unknown budget, extractive citations and publication checks. Provider cap, runtime, user quotas, reconciliation, Wordstat and full tests pending. |
-| S16–S19 | NOT_STARTED | См. ROADMAP.md. |
+| S16 Maps | IN_PROGRESS | Optional PostGIS geography/GiST, radius/name/category query, approved-source views and separate read roles. Map UI, tiles and live SQL tests pending. |
+| S17–S19 | NOT_STARTED | См. ROADMAP.md. |
 
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Новый go.mod требует Go 1.26; локальный Go 1.23.2 не может собрать новые зависимости без сети. go.sum и полный тест новой сборки пока отсутствуют. Не публиковать лабораторный экземпляр Manticore.
