@@ -30,7 +30,7 @@ func(s Store) LoadRobots(ctx context.Context,l crawlrun.Lease)(fetch.Result,bool
  if s.DB==nil{return r,false,errors.New("frontier unavailable")}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return r,false,e};defer tx.Rollback()
  robots,page,e:=s.lockRobotsLease(ctx,tx,l);if e!=nil{return r,false,e};if robots||page{return r,false,ErrLease}
- e=tx.QueryRowContext(ctx,`SELECT status,body FROM crawl.robots_cache WHERE slot=$1%4096 AND origin_id=$1 AND policy_version=$2 AND expires_at>clock_timestamp()`,l.OriginID,l.PolicyVersion).Scan(&r.Status,&r.Body)
+ e=tx.QueryRowContext(ctx,`SELECT status,body FROM crawl.robots_cache WHERE slot=$1%4096 AND origin_id=$1 AND policy_version=$2 AND expires_at>clock_timestamp()+interval '25 seconds'`,l.OriginID,l.PolicyVersion).Scan(&r.Status,&r.Body)
  if errors.Is(e,sql.ErrNoRows){return r,false,nil};if e!=nil{return r,false,e}
  origin,e:=originOf(l.URL);if e!=nil{return r,false,e};r.URL=origin+"/robots.txt"
  var id int64

@@ -27,6 +27,7 @@ WITH host AS (
  FROM crawl.origins o
  WHERE o.allowed AND o.index_approved AND o.next_allowed_at<=now()
  AND (o.active_until IS NULL OR o.active_until<=now())
+ AND EXISTS (SELECT 1 FROM crawl.http_budget b WHERE b.singleton AND (b.budget_day<(now() AT TIME ZONE 'UTC')::date OR (b.budget_day=(now() AT TIME ZONE 'UTC')::date AND b.reserved_count<b.daily_limit)))
  AND EXISTS (SELECT 1 FROM crawl.jobs j WHERE j.origin_id=o.id AND j.state='queued' AND j.due_at<=now() AND j.attempts<5)
  ORDER BY o.next_allowed_at,o.id
  FOR UPDATE OF o SKIP LOCKED LIMIT 1

@@ -16,7 +16,7 @@ import (
 )
 
 var ErrLease=errors.New("crawl lease invalid")
-var ErrBudget=errors.New("crawl daily budget exhausted")
+var ErrBudget=crawlrun.ErrBudget
 var leaseToken=regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Store belongs exclusively to the trusted scheduler/data process.

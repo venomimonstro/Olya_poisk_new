@@ -72,6 +72,7 @@ func validObservation(o crawlrun.Observation)bool{
  case crawlrun.Gone:return o.Status==410
  case crawlrun.Missing:return o.Status==404
  case crawlrun.NotModified:return o.Status==304
+ case crawlrun.BudgetDeferred:return o.Status==0
  case crawlrun.Retry:return o.Status==0||o.Status>=100&&o.Status<=599
  default:return false
  }

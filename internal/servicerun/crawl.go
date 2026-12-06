@@ -23,7 +23,10 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
   j:=ingest.Job{ID:l.ID,OriginID:l.OriginID,Generation:l.Generation,OriginPolicyVersion:l.PolicyVersion,Token:l.Token,URL:l.URL}
   o,runErr:=r.Run(ctx,*l,"","")
   if ctx.Err()!=nil{return true,ctx.Err()}
-  if runErr!=nil{
+  if errors.Is(runErr,crawlrun.ErrBudget){
+   o=crawlrun.Observation{Outcome:crawlrun.BudgetDeferred,URL:l.URL}
+   runErr=nil
+  }else if runErr!=nil{
    // Failed fetches must not manufacture a restriction or publish a body.
    o=crawlrun.Observation{Outcome:crawlrun.Retry,URL:l.URL}
   }

@@ -31,10 +31,14 @@ const (
 type Authority interface {
  Reserve(context.Context,Lease,Purpose,string)error
 }
+// ErrBudget indicates a normal scheduling deferral, not an unsuccessful fetch.
+var ErrBudget=errors.New("crawl daily budget exhausted")
+
 type Outcome string
 const (
  Candidate Outcome="candidate"
  Retry Outcome="retry"
+ BudgetDeferred Outcome="budget_deferred"
  Denied Outcome="denied"
  NotModified Outcome="not_modified"
  Gone Outcome="gone"

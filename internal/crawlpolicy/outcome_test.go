@@ -10,3 +10,7 @@ func TestObservationPlan(t *testing.T){
  if _,e:=PlanObservation("candidate",1);e==nil{t.Fatal("candidate bypass")}
  if _,e:=PlanObservation("gone",0);e==nil{t.Fatal("bad attempt")}
 }
+func TestBudgetDeferral(t *testing.T){
+ p,e:=PlanObservation("budget_deferred",5)
+ if e!=nil||p.Hide||!p.Retry||p.Delay!=time.Hour{t.Fatal(p,e)}
+}
