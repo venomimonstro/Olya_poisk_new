@@ -1,0 +1,48 @@
+// oly-service runs one explicitly selected private service role.
+package main
+
+import (
+ "context"
+ "errors"
+ "flag"
+ "fmt"
+ "os"
+ "os/signal"
+ "syscall"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/contentcodec"
+ "github.com/venomimonstro/Olya_poisk_new/internal/frontier"
+ "github.com/venomimonstro/Olya_poisk_new/internal/indexwriter"
+ "github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
+ "github.com/venomimonstro/Olya_poisk_new/internal/servicerun"
+)
+
+func run(ctx context.Context,args []string)error{
+ if len(args)==0{return errors.New("usage: oly-service search|worker -config /absolute/config.json")}
+ mode:=args[0]
+ fs:=flag.NewFlagSet(mode,flag.ContinueOnError)
+ config:=fs.String("config","","absolute service configuration path")
+ if e:=fs.Parse(args[1:]);e!=nil{return e}
+ if fs.NArg()!=0{return errors.New("unexpected arguments")}
+ c,e:=runtimecfg.Load(*config,mode);if e!=nil{return e}
+ dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
+ password,e:=runtimecfg.ReadSecret(c.IndexPasswordFile);if e!=nil{return e}
+ db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
+ switch mode{
+ case "search":
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency})
+ case "worker":
+  codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
+  index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}
+  w:=indexwriter.Worker{Queue:indexwriter.Postgres{DB:db},Index:index,Codec:codec}
+  loops,err:=servicerun.NewDataLoops(frontier.Store{DB:db},w);if err!=nil{return err}
+  e=loops.Run(ctx)
+ }
+ // Driver/server errors can include internal URLs or query details.
+ if e!=nil{return errors.New("service stopped with an error; inspect protected diagnostics")}
+ return nil
+}
+func main(){
+ ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
+ if e:=run(ctx,os.Args[1:]);e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}
+}

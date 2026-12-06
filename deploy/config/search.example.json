@@ -1,0 +1,10 @@
+{
+ "listen":"127.0.0.1:8080",
+ "index_endpoint":"http://127.0.0.1:9308",
+ "index_user":"oly_search",
+ "index_password_file":"/run/credentials/oly-search.service/index_password",
+ "postgres_dsn_file":"/run/credentials/oly-search.service/postgres_dsn",
+ "postgres_role":"oly_search",
+ "registry_limit":500000,
+ "concurrency":6
+}

@@ -1,0 +1,67 @@
+// Package runtimecfg loads service configuration without printing secrets.
+package runtimecfg
+
+import (
+ "encoding/json"
+ "errors"
+ "io"
+ "net"
+ "net/url"
+ "os"
+ "strings"
+)
+
+type Config struct {
+ Listen string `json:"listen"`
+ IndexEndpoint string `json:"index_endpoint"`
+ IndexUser string `json:"index_user"`
+ IndexPasswordFile string `json:"index_password_file"`
+ PostgresDSNFile string `json:"postgres_dsn_file"`
+ PostgresRole string `json:"postgres_role"`
+ RegistryLimit int `json:"registry_limit"`
+ Concurrency int `json:"concurrency"`
+ CompressionLevel int `json:"compression_level"`
+}
+
+func readFile(path string,limit int64,secret bool)([]byte,error){
+ if path==""||!strings.HasPrefix(path,"/"){return nil,errors.New("absolute configuration path required")}
+ // Open only regular files in an operator-managed directory. Secret files
+ // must not be writable by group or accessible to other users.
+ before,e:=os.Lstat(path)
+ if e!=nil||!before.Mode().IsRegular(){return nil,errors.New("configuration file unavailable")}
+ f,e:=os.Open(path);if e!=nil{return nil,errors.New("configuration file unavailable")};defer f.Close()
+ st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||!os.SameFile(before,st){return nil,errors.New("configuration file changed")}
+ if st.Mode().Perm()&0022!=0||secret&&st.Mode().Perm()&0007!=0{return nil,errors.New("unsafe configuration file permissions")}
+ b,e:=io.ReadAll(io.LimitReader(f,limit+1))
+ if e!=nil||int64(len(b))>limit{return nil,errors.New("configuration file size invalid")}
+ return b,nil
+}
+func Load(path,mode string)(Config,error){
+ var c Config
+ raw,e:=readFile(path,16384,false);if e!=nil{return c,e}
+ d:=json.NewDecoder(strings.NewReader(string(raw)));d.DisallowUnknownFields()
+ if e=d.Decode(&c);e!=nil{return Config{},errors.New("invalid service configuration")}
+ var extra any;if d.Decode(&extra)!=io.EOF{return Config{},errors.New("trailing configuration data")}
+ if e=c.Validate(mode);e!=nil{return Config{},e};return c,nil
+}
+func(c Config)Validate(mode string)error{
+ if c.IndexUser==""||c.PostgresRole==""||c.IndexPasswordFile==""||c.PostgresDSNFile==""||c.IndexUser=="root"||c.PostgresRole=="postgres"{return errors.New("dedicated runtime identities required")}
+ u,e:=url.Parse(c.IndexEndpoint)
+ if e!=nil||u.Scheme!="http"||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery||(u.Path!=""&&u.Path!="/")||u.Port()==""{return errors.New("invalid index endpoint")}
+ if ip:=net.ParseIP(u.Hostname());ip==nil||!ip.IsLoopback(){return errors.New("index endpoint must be loopback")}
+ switch mode{
+ case "search":
+  host,port,e:=net.SplitHostPort(c.Listen);ip:=net.ParseIP(host)
+  if e!=nil||port==""||port=="0"||ip==nil||!ip.IsLoopback()||c.RegistryLimit<1||c.RegistryLimit>3000000||c.Concurrency<1||c.Concurrency>32{return errors.New("invalid search configuration")}
+ case "worker":
+  if c.Listen!=""||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid worker configuration")}
+ default:return errors.New("unknown service mode")
+ }
+ return nil
+}
+func ReadSecret(path string)(string,error){
+ raw,e:=readFile(path,8192,true);if e!=nil{return "",e}
+ s:=strings.TrimSuffix(strings.TrimSuffix(string(raw),"\n"),"\r")
+ if s==""||strings.ContainsAny(s,"\x00\r\n"){return "",errors.New("invalid secret file")}
+ return s,nil
+}

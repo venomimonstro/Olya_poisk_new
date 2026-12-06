@@ -1,0 +1,8 @@
+{
+ "index_endpoint":"http://127.0.0.1:9308",
+ "index_user":"oly_index_writer",
+ "index_password_file":"/run/credentials/oly-worker.service/index_password",
+ "postgres_dsn_file":"/run/credentials/oly-worker.service/postgres_dsn",
+ "postgres_role":"oly_worker",
+ "compression_level":3
+}
