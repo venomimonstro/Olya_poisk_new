@@ -1,0 +1,131 @@
+// Package htmltext extracts bounded text and indexing directives using the
+// maintained HTML5 tokenizer. It never executes script or resolves resources.
+package htmltext
+
+import (
+ "bytes"
+ "errors"
+ "io"
+ "mime"
+ "net/http"
+ "net/url"
+ "strings"
+ "unicode"
+ "unicode/utf8"
+
+ "golang.org/x/net/html"
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
+ "github.com/venomimonstro/Olya_poisk_new/internal/registry"
+)
+
+const MaxHTML=2<<20
+const MaxTokens=200000
+const MaxLinks=256
+
+type Result struct{
+ Input document.Input
+ Links []string
+ Canonical string
+ Restricted bool
+ NoFollow bool
+}
+func directives(s string)(restricted,nofollow bool){
+ for _,w:=range strings.FieldsFunc(strings.ToLower(s),func(r rune)bool{return unicode.IsSpace(r)||r==','||r==':'||r==';'}){
+  switch w{
+  case "none":restricted=true;nofollow=true
+  case "noindex","nosnippet","noarchive","noai","noimageai","unavailable_after","max-snippet":restricted=true
+  case "nofollow":nofollow=true
+  }
+ }
+ return
+}
+func attr(t html.Token,key string)string{
+ for _,a:=range t.Attr{if a.Namespace==""&&a.Key==key{return a.Val}}
+ return ""
+}
+func hasWord(s,w string)bool{for _,v:=range strings.Fields(strings.ToLower(s)){if v==w{return true}};return false}
+func appendText(b *strings.Builder,s string,max int){
+ if b.Len()>=max{return}
+ s=strings.TrimSpace(s);if s==""{return}
+ if b.Len()>0{b.WriteByte(' ')}
+ left:=max-b.Len()
+ if len(s)>left{n:=left;for n>0&&!utf8.RuneStart(s[n]){n--};s=s[:n]}
+ b.WriteString(s)
+}
+func resolve(base *url.URL,raw string)string{
+ if raw==""||len(raw)>4096{return ""}
+ u,e:=url.Parse(strings.TrimSpace(raw));if e!=nil{return ""}
+ n,e:=registry.Normalize(base.ResolveReference(u).String());if e!=nil{return ""};return n
+}
+
+// Extract accepts UTF-8 only initially; legacy character sets require
+// a separately bounded decoder. It scans the entire response even after
+// the text buffer is full so late restrictive metadata is not skipped.
+func Extract(raw []byte,headers http.Header,source string)(Result,error){
+ var out Result
+ if len(raw)==0||len(raw)>MaxHTML||!utf8.Valid(raw){return out,errors.New("invalid or oversized UTF-8 HTML")}
+ media,params,e:=mime.ParseMediaType(headers.Get("Content-Type"))
+ if e!=nil||(media!="text/html"&&media!="application/xhtml+xml"){return out,errors.New("invalid HTML media type")}
+ if cs:=strings.ToLower(params["charset"]);cs!=""&&cs!="utf-8"&&cs!="utf8"&&cs!="us-ascii"{return out,errors.New("unsupported charset")}
+ n,e:=registry.Normalize(source);if e!=nil||n!=source{return out,errors.New("invalid source URL")}
+ base,e:=url.Parse(n);if e!=nil{return out,e}
+ for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
+ z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
+ var title,body strings.Builder
+ seen:=map[string]bool{}
+ inTitle,inBody:=false,false
+ // Skip raw text and hidden semantic containers. For malformed nesting
+ // fail conservatively rather than interpret script/style as main content.
+ skip:=[]string{}
+ for count:=0;count<MaxTokens;count++{
+  kind:=z.Next()
+  if kind==html.ErrorToken{
+   if z.Err()!=io.EOF{return Result{},z.Err()}
+   if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
+   out.Input.Title=title.String();out.Input.Body=body.String()
+   if out.NoFollow{out.Links=nil}
+   if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
+   return out,nil
+  }
+  switch kind{
+  case html.StartTagToken,html.SelfClosingTagToken:
+   t:=z.Token();tag:=t.Data
+   // Inspect metadata independently of body extraction. Any recognized
+   // restrictive robots product directive is conservatively respected.
+   if tag=="meta"{
+    name:=strings.ToLower(strings.TrimSpace(attr(t,"name")))
+    if name=="robots"||name=="olybot"||name=="googlebot"||name=="yandex"{
+     r,f:=directives(attr(t,"content"));out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f
+    }
+    if name=="description"&&out.Input.Description==""{var b strings.Builder;appendText(&b,attr(t,"content"),8192);out.Input.Description=b.String()}
+    cs:=strings.ToLower(strings.TrimSpace(attr(t,"charset")))
+    if cs!=""&&cs!="utf-8"&&cs!="utf8"&&cs!="us-ascii"{return Result{},errors.New("unsupported meta charset")}
+   }
+   if len(skip)>0{
+    if tag==skip[len(skip)-1]&&kind==html.StartTagToken{if len(skip)>=64{return Result{},errors.New("HTML nesting limit")};skip=append(skip,tag)}
+    continue
+   }
+   switch tag{
+   case "script","style","template","noscript","svg","iframe","textarea","select":
+    if kind==html.StartTagToken{skip=append(skip,tag)}
+    continue
+   case "title":inTitle=true
+   case "body":inBody=true
+   case "link":
+    if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
+   case "a":
+    rel:=attr(t,"rel")
+    if len(out.Links)<MaxLinks&&!hasWord(rel,"nofollow")&&!hasWord(rel,"sponsored")&&!hasWord(rel,"ugc"){
+     link:=resolve(base,attr(t,"href"));if link!=""&&link!=source&&!seen[link]{seen[link]=true;out.Links=append(out.Links,link)}
+    }
+   }
+  case html.EndTagToken:
+   t:=z.Token();if len(skip)>0{if t.Data==skip[len(skip)-1]{skip=skip[:len(skip)-1]};continue}
+   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false}
+  case html.TextToken:
+   if len(skip)>0{continue}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody)}
+  }
+ }
+ return Result{},errors.New("HTML token budget exceeded")
+}
