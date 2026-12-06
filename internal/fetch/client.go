@@ -29,7 +29,14 @@ type Result struct {
  Body []byte
 }
 
+type Resolver interface{LookupNetIP(context.Context,string,string)([]netip.Addr,error)}
+
 func NewClient(blocked []netip.Prefix, gate Gate) (*Client,error) {
+ return NewClientWithResolver(blocked,gate,net.DefaultResolver)
+}
+
+func NewClientWithResolver(blocked []netip.Prefix,gate Gate,resolver Resolver)(*Client,error){
+ if resolver==nil{return nil,errors.New("explicit DNS resolver required")}
  if gate==nil{return nil,errors.New("fetch requires admission gate")}
  blocked=append([]netip.Prefix(nil),blocked...)
  for _,p:=range blocked{if !p.IsValid(){return nil,errors.New("invalid blocked prefix")}}
@@ -43,7 +50,7 @@ func NewClient(blocked []netip.Prefix, gate Gate) (*Client,error) {
    if err!=nil || (port!="80" && port!="443"){return nil,errors.New("invalid destination")}
    var ips []netip.Addr
    if ip,e:=netip.ParseAddr(host);e==nil{ips=[]netip.Addr{ip}}else{
-    ips,err=net.DefaultResolver.LookupNetIP(ctx,"ip",host)
+    ips,err=resolver.LookupNetIP(ctx,"ip",host)
     if err!=nil{return nil,err}
    }
    if !AllAnswersAllowed(ips,blocked){return nil,errors.New("destination denied")}

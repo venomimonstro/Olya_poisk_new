@@ -66,13 +66,17 @@ func validResult(q request,r fetch.Result)bool{
 type execute func(context.Context,request)(fetch.Result,error)
 type handler struct{token string;execute execute;slots chan struct{}}
 func NewHandler(token string,blocked []netip.Prefix,parallel int)(http.Handler,error){
+ return NewHandlerWithResolver(token,blocked,parallel,net.DefaultResolver)
+}
+func NewHandlerWithResolver(token string,blocked []netip.Prefix,parallel int,resolver fetch.Resolver)(http.Handler,error){
+ if resolver==nil{return nil,ErrRPC}
  if len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n")||parallel<1||parallel>16{return nil,ErrRPC}
  blocked=append([]netip.Prefix(nil),blocked...)
  for _,p:=range blocked{if !p.IsValid(){return nil,ErrRPC}}
  run:=func(ctx context.Context,q request)(fetch.Result,error){
-  c,e:=fetch.NewClient(blocked,func(_ context.Context,u *url.URL)error{
+  c,e:=fetch.NewClientWithResolver(blocked,func(_ context.Context,u *url.URL)error{
    if u==nil||u.String()!=q.URL{return ErrRPC};return nil
-  });if e!=nil{return fetch.Result{},e}
+  },resolver);if e!=nil{return fetch.Result{},e}
   return c.GetKind(ctx,q.URL,"","",q.Kind)
  }
  return &handler{token,run,make(chan struct{},parallel)},nil

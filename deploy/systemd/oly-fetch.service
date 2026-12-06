@@ -1,7 +1,8 @@
 [Unit]
 Description=OLY isolated network fetch agent
 Requires=oly-fetch.socket
-After=oly-fetch.socket network-online.target
+BindsTo=oly-fetch-egress.service
+After=oly-fetch.socket oly-fetch-egress.service network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=3
 

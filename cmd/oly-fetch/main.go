@@ -33,7 +33,11 @@ func run(ctx context.Context,args []string)error{
  if e:=fs.Parse(args);e!=nil{return e};if fs.NArg()!=0{return errors.New("unexpected arguments")}
  cfg,blocked,e:=runtimecfg.LoadFetch(*path);if e!=nil{return e}
  token,e:=runtimecfg.ReadSecret(cfg.TokenFile);if e!=nil{return e}
- h,e:=fetchrpc.NewHandler(token,blocked,cfg.Parallel);if e!=nil{return e}
+ resolver:=&net.Resolver{PreferGo:true,StrictErrors:true,Dial:func(ctx context.Context,network,_ string)(net.Conn,error){
+  if network!="udp"&&network!="tcp"{return nil,errors.New("unsupported DNS transport")}
+  return (&net.Dialer{Timeout:2*time.Second}).DialContext(ctx,network,net.JoinHostPort(cfg.DNSResolver,"53"))
+ }}
+ h,e:=fetchrpc.NewHandlerWithResolver(token,blocked,cfg.Parallel,resolver);if e!=nil{return e}
  l,e:=activatedListener();if e!=nil{return e};defer l.Close()
  s:=&http.Server{Handler:h,ReadHeaderTimeout:2*time.Second,ReadTimeout:4*time.Second,WriteTimeout:20*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
  done:=make(chan error,1);go func(){done<-s.Serve(l)}()

@@ -1,5 +1,6 @@
 {
  "token_file":"/run/credentials/oly-fetch.service/fetch_token",
  "blocked_prefixes":[],
+ "dns_resolver":"127.0.0.53",
  "parallel":4
 }
