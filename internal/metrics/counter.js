@@ -1,4 +1,4 @@
-/* OLY Metrics: explicit page keys only, no cookies or browser storage. */
+/* AIONET Metrics: explicit page keys only, no cookies or browser storage. */
 (function () {
   "use strict";
   const script = document.currentScript;

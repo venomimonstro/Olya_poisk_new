@@ -1,0 +1,4 @@
+# ADR 001 — AIONET product identity
+Public name: AIONET (wordmark aionet). AIONET ID, AIONET Webmaster, AIONET Metrics, AIONET Business, AIONET AI and AIONET Maps describe the same ecosystem. Public domain, trademark registration and brand asset ownership are not established by this change. Do not invent a domain.
+Keep Git repository/module path, CLI names, database schema, cookies, OTP HMAC domain separator, crawler product token OLYBot, DNS proof prefix/path and existing JS API OLYMetrics unchanged for now. Renaming protocol identifiers without migration can invalidate sessions, ownership proof and robots rules. A future crawler identity migration must evaluate both old and new restrictive rules before any new user-agent is used.
+No destructive migrations or repository rename. This commit changes presentation, not security boundaries. Public release remains closed.
