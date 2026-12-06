@@ -1,0 +1,124 @@
+package identity
+
+import (
+ "bytes"
+ "context"
+ "crypto/subtle"
+ "errors"
+ "html/template"
+ "mime"
+ "net/http"
+ "net/url"
+ "strings"
+ "time"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/registry"
+)
+
+const sessionCookie="__Host-oly_session"
+const csrfCookie="__Host-oly_csrf"
+
+type Authenticator interface{
+ Request(context.Context,string,Mailer)(string,error)
+ Verify(context.Context,string,string)(Session,error)
+ Authenticate(context.Context,string)(string,error)
+ Logout(context.Context,string)error
+}
+type Handler struct{auth Authenticator;mail Mailer;origin string;slots chan struct{}}
+func NewHandler(a Authenticator,m Mailer,origin string,parallel int)(*Handler,error){
+ n,e:=registry.Normalize(origin)
+ if e!=nil||n!=origin+"/"||!strings.HasPrefix(origin,"https://")||a==nil||m==nil||parallel<1||parallel>16{return nil,ErrDenied}
+ u,e:=url.Parse(origin);if e!=nil||u.Hostname()==""||u.Port()!=""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""{return nil,ErrDenied}
+ return &Handler{a,m,origin,make(chan struct{},parallel)},nil
+}
+type page struct{CSRF,Challenge,Message,Account string}
+var tpl=template.Must(template.New("login").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>OLY ID</title><link rel="stylesheet" href="/auth.css"></head><body><main><h1>OLY ID</h1>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}{{if .Account}}<p>Идентификатор аккаунта: {{.Account}}</p>{{end}}{{if .Challenge}}<form method="post" action="/auth/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><label for="code">Код из письма</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required><button>Войти</button></form>{{else}}<form method="post" action="/auth/request"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="email">Почта @mail.ru</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required><button>Получить код</button></form>{{end}}<div class="actions"><form method="post" action="/auth/session"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Проверить сессию</button></form><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Выйти</button></form></div><a href="/">Начать заново</a></main></body></html>`))
+const css=`*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#20242b;font:16px/1.5 system-ui,sans-serif}main{max-width:460px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #e0e2e7;border-radius:16px}h1{font-size:30px;margin:0 0 24px}form{display:flex;flex-direction:column;gap:12px;margin:16px 0}input,button{padding:12px;border:1px solid #b8bdc6;border-radius:8px;font:inherit}button{background:#225dc5;color:white;cursor:pointer}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{background:#eef1f6;color:#24272b}a{color:#174ea6}@media(max-width:520px){main{margin:16px;padding:24px}}`
+
+func onlyCookie(r *http.Request,name string)(string,bool){
+ value:="";count:=0
+ for _,c:=range r.Cookies(){if c.Name==name{value=c.Value;count++}}
+ return value,count==1&&value!=""
+}
+func setCookie(w http.ResponseWriter,name,value string,seconds int){
+ http.SetCookie(w,&http.Cookie{Name:name,Value:value,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:seconds})
+}
+func csrf(w http.ResponseWriter,r *http.Request)(string,error){
+ if value,ok:=onlyCookie(r,csrfCookie);ok{if _,e:=SessionDigest(value);e==nil{return value,nil}}
+ token,_,e:=NewSession();if e!=nil{return "",e};setCookie(w,csrfCookie,token,3600);return token,nil
+}
+func form(r *http.Request,keys ...string)bool{
+ if len(r.PostForm)!=len(keys){return false}
+ for _,k:=range keys{if len(r.PostForm[k])!=1{return false}}
+ return true
+}
+func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
+ w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+ w.Header().Set("X-Content-Type-Options","nosniff")
+ w.Header().Set("Referrer-Policy","no-referrer")
+ if r.URL.RawQuery!=""||r.URL.ForceQuery{w.WriteHeader(400);return}
+ if r.Method==http.MethodGet{
+  switch r.URL.Path{
+  case "/auth.css":w.Header().Set("Content-Type","text/css; charset=utf-8");w.Write([]byte(css));return
+  case "/":
+   token,e:=csrf(w,r);if e!=nil{w.WriteHeader(503);return}
+   h.render(w,200,page{CSRF:token});return
+  default:http.NotFound(w,r);return
+  }
+ }
+ if r.Method!=http.MethodPost{w.WriteHeader(405);return}
+ if len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
+ media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"))
+ if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+ select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
+ r.Body=http.MaxBytesReader(w,r.Body,2048)
+ if e=r.ParseForm();e!=nil{w.WriteHeader(400);return}
+ token,ok:=onlyCookie(r,csrfCookie)
+ if !ok||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(token),[]byte(r.PostForm.Get("csrf")))!=1{w.WriteHeader(403);return}
+ if _,e=SessionDigest(token);e!=nil{w.WriteHeader(403);return}
+ p:=page{CSRF:token}
+ ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
+ session,_:=onlyCookie(r,sessionCookie)
+ switch r.URL.Path{
+ case "/auth/request":
+  if !form(r,"csrf","email"){w.WriteHeader(400);return}
+  email,e:=NormalizeEmail(r.PostForm.Get("email"));if e!=nil{p.Message="Используйте корректный адрес @mail.ru.";h.render(w,400,p);return}
+  id,e:=h.auth.Request(ctx,email,h.mail)
+  if e!=nil{
+   p.Message="Не удалось отправить код. Повторите попытку позднее."
+   status:=503;if errors.Is(e,ErrRate){status=429;w.Header().Set("Retry-After","60")}
+   h.render(w,status,p);return
+  }
+  if !noncePattern.MatchString(id){w.WriteHeader(503);return}
+  p.Challenge=id;p.Message="Введите восьмизначный код из письма.";h.render(w,200,p)
+ case "/auth/verify":
+  if !form(r,"csrf","challenge","code"){w.WriteHeader(400);return}
+  id,code:=r.PostForm.Get("challenge"),r.PostForm.Get("code")
+  if !noncePattern.MatchString(id)||!codePattern.MatchString(code){w.WriteHeader(400);return}
+  s,e:=h.auth.Verify(ctx,id,code)
+  if e!=nil{p.Message="Код недействителен или истёк.";p.Challenge=id;status:=403;if !errors.Is(e,ErrDenied){status=503};h.render(w,status,p);return}
+  if _,e=SessionDigest(s.Token);e!=nil||s.AccountID==""{w.WriteHeader(503);return}
+  // Rotate CSRF after login, and replace any previous browser session.
+  fresh,_,e:=NewSession();if e!=nil{w.WriteHeader(503);return}
+  if session!=""&&session!=s.Token{if e=h.auth.Logout(ctx,session);e!=nil&&!errors.Is(e,ErrDenied){w.WriteHeader(503);return}}
+  setCookie(w,sessionCookie,s.Token,86400);setCookie(w,csrfCookie,fresh,3600)
+  p.CSRF=fresh;p.Account=s.AccountID;p.Message="Вход выполнен.";h.render(w,200,p)
+ case "/auth/session":
+  if !form(r,"csrf"){w.WriteHeader(400);return}
+  account,e:=h.auth.Authenticate(ctx,session)
+  if e!=nil{p.Message="Войдите в аккаунт.";status:=401;if !errors.Is(e,ErrDenied){status=503};h.render(w,status,p);return}
+  p.Account=account;p.Message="Сессия активна.";h.render(w,200,p)
+ case "/auth/logout":
+  if !form(r,"csrf"){w.WriteHeader(400);return}
+  if session!=""{if e=h.auth.Logout(ctx,session);e!=nil&&!errors.Is(e,ErrDenied){w.WriteHeader(503);return}}
+  setCookie(w,sessionCookie,"",-1);setCookie(w,csrfCookie,"",-1)
+  http.Redirect(w,r,"/",http.StatusSeeOther)
+ default:http.NotFound(w,r)
+ }
+}
+func(h *Handler) render(w http.ResponseWriter,status int,p page){
+ var b bytes.Buffer
+ if e:=tpl.Execute(&b,p);e!=nil{w.WriteHeader(500);return}
+ w.Header().Set("Content-Type","text/html; charset=utf-8");w.WriteHeader(status);w.Write(b.Bytes())
+}
