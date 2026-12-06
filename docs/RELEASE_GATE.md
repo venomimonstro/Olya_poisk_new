@@ -14,7 +14,7 @@ No public production installation, commercial payment or AI spending is authoriz
 - S3–S6: source operator CLI and missing-outbox repair/replay implemented; source management UI, sitemap tree traversal, durable validators/304, graph extraction, engine reconciliation and stale row cleanup, resource benchmarks.
 - S7–S10: correction/expansion, language/quality calibration, complete SiteRank, Coverage, product UI and safe cache.
 - S12: Counter creation/key registration and scoped daily reports implemented in code. Key/counter disable UI, actual HTTPS collector setup, anti-abuse perimeter, SQL/HTTP/retention integration and measurement quality remain.
-- S13–S14: business import operations, Growth Engine, API runtime and key issuance, verified payment provider, webhook/idempotency/reconciliation.
+- S13–S14: business import operations, Growth Engine, API runtime/key issuance/manual plans now in code; actual runtime/SQL tests, verified payment provider, webhook/idempotency/reconciliation remain.
 - S15: Wordstat, generative answer quality beyond extractive mode, authenticated AI endpoint and per-user limits, provider billing caps and reconciliation.
 - S16: map interface, licensed tile provider, organization source import and spatial load tests.
 - S17–S19: capacity/security/fault/restore evidence, signed release, complete deployment rehearsal and production gate.
