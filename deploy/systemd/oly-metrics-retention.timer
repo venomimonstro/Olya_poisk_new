@@ -1,0 +1,10 @@
+[Unit]
+Description=OLY analytics retention schedule
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

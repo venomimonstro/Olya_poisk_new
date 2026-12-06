@@ -1,0 +1,6 @@
+{
+ "listen":"127.0.0.1:8082",
+ "postgres_role":"oly_metrics",
+ "postgres_dsn_file":"/run/credentials/oly-metrics.service/postgres_dsn",
+ "parallel":4
+}

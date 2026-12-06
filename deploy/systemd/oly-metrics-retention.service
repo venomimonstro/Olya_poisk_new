@@ -1,0 +1,29 @@
+[Unit]
+Description=OLY bounded analytics retention
+
+[Service]
+Type=oneshot
+User=oly-metrics-retention
+Group=oly-metrics-retention
+ExecStart=/opt/oly/bin/oly-metrics retain -config /etc/oly/metrics-retention.json
+LoadCredential=postgres_dsn:/etc/oly/secrets/metrics-retention/postgres_dsn
+TimeoutStartSec=150s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=32
+MemoryMax=128M
+CPUQuota=25%

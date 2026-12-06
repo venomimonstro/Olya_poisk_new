@@ -27,7 +27,7 @@ func(p Postgres)Collect(ctx context.Context,origin string,event Event)error{
  e=tx.QueryRowContext(ctx,`SELECT analytics.property_eligible($1::uuid,$2::uuid,$3)`,property,project,origin).Scan(&approved)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e};if !approved{return ErrRejected}
  var enabled bool
- e=tx.QueryRowContext(ctx,"SELECT active FROM analytics.keys WHERE counter_id=$1 AND kind=$2 AND key=$3 FOR SHARE",event.Counter,event.Kind,event.Key).Scan(&enabled)
+ e=tx.QueryRowContext(ctx,"SELECT analytics.key_enabled($1,$2,$3)",event.Counter,event.Kind,event.Key).Scan(&enabled)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e};if !enabled{return ErrRejected}
  var exists bool
  e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM analytics.events WHERE counter_id=$1 AND event_id=$2)",event.Counter,event.ID).Scan(&exists);if e!=nil{return e}

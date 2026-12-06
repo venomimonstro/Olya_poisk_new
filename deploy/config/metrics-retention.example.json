@@ -1,0 +1,4 @@
+{
+ "postgres_role":"oly_metrics_retention",
+ "postgres_dsn_file":"/run/credentials/oly-metrics-retention.service/postgres_dsn"
+}
