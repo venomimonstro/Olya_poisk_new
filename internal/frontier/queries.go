@@ -12,6 +12,8 @@ INSERT INTO crawl.jobs(origin_id,url,url_hash,priority,due_at)
 SELECT o.id,$2,$3,$4,$5
 FROM crawl.origins o CROSS JOIN crawl.capacity c
 WHERE o.id=$1 AND o.allowed AND o.index_approved
+AND (SELECT count(*) FROM crawl.jobs) < c.max_retained
+AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id) < o.discovery_limit
 AND (SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')) < c.max_pending
 AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')) < c.max_per_origin
 ON CONFLICT(origin_id,url_hash) DO NOTHING

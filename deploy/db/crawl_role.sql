@@ -17,4 +17,8 @@ GRANT USAGE ON SEQUENCE corpus.documents_id_seq,corpus.revisions_id_seq TO oly_c
 GRANT UPDATE(version) ON corpus.publication_clock TO oly_crawl;
 GRANT INSERT(version,document_id,revision_id) ON corpus.publication_events TO oly_crawl;
 GRANT SELECT,INSERT,UPDATE ON crawl.robots_cache TO oly_crawl;
+GRANT SELECT ON crawl.capacity TO oly_crawl;
+GRANT UPDATE(singleton) ON crawl.capacity TO oly_crawl;
+GRANT INSERT(origin_id,url,url_hash,priority,due_at) ON crawl.jobs TO oly_crawl;
+GRANT USAGE ON SEQUENCE crawl.jobs_id_seq TO oly_crawl;
 COMMIT;

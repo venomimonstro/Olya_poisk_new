@@ -10,6 +10,7 @@ import (
 )
 
 type Claimant interface{Claim(context.Context)(*crawlrun.Lease,error)}
+type Discoverer interface{Discover(context.Context,crawlrun.Lease,int64,int64,[]string)(int,error)}
 type Crawler interface{Run(context.Context,crawlrun.Lease,string,string)(crawlrun.Observation,error)}
 type Processor interface{ProcessTrusted(context.Context,ingest.Job,crawlrun.Observation)(ingest.ProcessResult,error)}
 
@@ -30,7 +31,12 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
    // Failed fetches must not manufacture a restriction or publish a body.
    o=crawlrun.Observation{Outcome:crawlrun.Retry,URL:l.URL}
   }
-  _,e=p.ProcessTrusted(ctx,j,o)
+  result,e:=p.ProcessTrusted(ctx,j,o)
+  if e==nil&&result.Receipt!=nil&&len(result.Links)>0{
+   if d,ok:=q.(Discoverer);ok{
+    _,e=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links)
+   }
+  }
   return true,errors.Join(runErr,e)
  }
 }
