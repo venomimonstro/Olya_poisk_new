@@ -15,4 +15,5 @@ GRANT EXECUTE ON FUNCTION workspace.request_recrawl(bytea,uuid,uuid,text) TO oly
 GRANT EXECUTE ON FUNCTION workspace.submit_url(bytea,uuid,uuid,text,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.list_sitemaps(bytea,uuid,uuid) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.request_sitemap_refresh(bytea,uuid,uuid,text) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.audit_url(bytea,uuid,uuid,text) TO oly_workspace;
 COMMIT;
