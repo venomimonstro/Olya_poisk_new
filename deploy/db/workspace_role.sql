@@ -13,4 +13,5 @@ GRANT EXECUTE ON FUNCTION workspace.reset_property_verification(bytea,uuid,uuid)
 GRANT EXECUTE ON FUNCTION workspace.inspect_url(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.request_recrawl(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.submit_url(bytea,uuid,uuid,text,text) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.list_sitemaps(bytea,uuid,uuid) TO oly_workspace;
 COMMIT;
