@@ -17,4 +17,5 @@ GRANT EXECUTE ON FUNCTION workspace.list_sitemaps(bytea,uuid,uuid) TO oly_worksp
 GRANT EXECUTE ON FUNCTION workspace.request_sitemap_refresh(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.audit_url(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.seo_duplicates(bytea,uuid,uuid,text) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.site_seo_summary(bytea,uuid,uuid) TO oly_workspace;
 COMMIT;
