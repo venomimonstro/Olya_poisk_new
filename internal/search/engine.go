@@ -49,27 +49,43 @@ func(e *Engine) SearchOrigin(ctx context.Context,raw,origin string)([]Hit,error)
 func(e *Engine) execute(ctx context.Context,p Plan,origin string)([]Hit,error){
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return nil,ErrBusy}
  ctx,cancel:=context.WithTimeout(ctx,500*time.Millisecond);defer cancel()
- merged:=map[Revision]scored{}
+ // Keep bounded retrieval order until the authoritative publication check.
+ // Stale, hidden and duplicate rows must not consume reciprocal-rank slots.
+ type branchHits struct{terms []Term;refs []Revision}
+ branches:=make([]branchHits,0,len(p.Branches))
+ records:=make(map[Revision]Hit)
+ refs:=make([]Revision,0,100*len(p.Branches))
  for _,branch:=range distinctBranches(p.Branches){
   bctx,stop:=context.WithTimeout(ctx,130*time.Millisecond)
   hits,err:=e.backend.Retrieve(bctx,branch,p.Excluded,p.Site,100);expired:=bctx.Err()!=nil;stop()
   if expired||err!=nil||len(hits)>100||ctx.Err()!=nil{return nil,ErrUnavailable}
   seen:=map[Revision]bool{}
-  for i,h:=range hits{
+  batch:=branchHits{terms:branch,refs:make([]Revision,0,len(hits))}
+  for _,h:=range hits{
    if h.DocumentID<=0||h.RevisionID<=0||h.SiteID<=0||!safeHit(h)||p.Site!=""&&h.Host!=p.Site{continue}
    if origin!=""{u,err:=url.Parse(h.URL);if err!=nil||u.Scheme+"://"+u.Host!=origin{continue}}
-   k:=Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID};if seen[k]{continue};seen[k]=true
-   v,exists:=merged[k];if exists&&v.hit!=h{return nil,ErrUnavailable}
-   v.hit=h;v.score+=qualityMultiplier(branch,h)/float64(61+i);merged[k]=v
+   k:=Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID}
+   if prior,ok:=records[k];ok{if prior!=h{return nil,ErrUnavailable}}else{records[k]=h;refs=append(refs,k)}
+   if seen[k]{continue};seen[k]=true;batch.refs=append(batch.refs,k)
+  }
+  branches=append(branches,batch)
+ }
+ allowed,err:=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
+ for i,k:=range refs{if !allowed[i]{delete(records,k)}}
+ merged:=make(map[Revision]scored,len(records))
+ for _,batch:=range branches{
+  rank:=0
+  for _,k:=range batch.refs{
+   h,ok:=records[k];if !ok{continue}
+   v:=merged[k];v.hit=h;v.score+=qualityMultiplier(batch.terms,h)/float64(61+rank);merged[k]=v;rank++
   }
  }
+ if ctx.Err()!=nil{return nil,ErrUnavailable}
  candidates:=make([]scored,0,len(merged));for _,v:=range merged{candidates=append(candidates,v)}
  sort.Slice(candidates,func(i,j int)bool{a,b:=candidates[i],candidates[j];if a.score==b.score{if a.hit.DocumentID==b.hit.DocumentID{return a.hit.RevisionID>b.hit.RevisionID};return a.hit.DocumentID<b.hit.DocumentID};return a.score>b.score})
- refs:=make([]Revision,len(candidates));for i,v:=range candidates{refs[i]=Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID}}
- allowed,err:=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
  out:=make([]Hit,0,10);deferred:=make([]Hit,0,10);sites:=map[int64]int{};hosts:=map[string]int{};docs:=map[int64]bool{}
- for i,v:=range candidates{
-  if !allowed[i]||docs[v.hit.DocumentID]{continue};docs[v.hit.DocumentID]=true
+ for _,v:=range candidates{
+  if docs[v.hit.DocumentID]{continue};docs[v.hit.DocumentID]=true
   if p.Site==""&&(sites[v.hit.SiteID]>=2||hosts[v.hit.Host]>=2){if len(deferred)<10{deferred=append(deferred,v.hit)};continue}
   out=append(out,v.hit);sites[v.hit.SiteID]++;hosts[v.hit.Host]++;if len(out)==10{break}
  }
