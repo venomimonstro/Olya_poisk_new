@@ -73,6 +73,9 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
  var title,body,headings strings.Builder
  var cms document.CMSDetector
+ var structured document.StructuredDetector
+ var ld bytes.Buffer
+ ldActive,ldOverflow:=false,false
  heading:=""
  seen:=map[string]bool{}
  inTitle,inBody:=false,false
@@ -85,6 +88,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    if z.Err()!=io.EOF{return Result{},z.Err()}
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
    out.Input.Title=title.String();out.Input.Body=body.String();out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
+   out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
    if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
    return out,nil
@@ -108,7 +112,10 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if tag==skip[len(skip)-1]&&kind==html.StartTagToken{if len(skip)>=64{return Result{},errors.New("HTML nesting limit")};skip=append(skip,tag)}
     continue
    }
-   if tag=="script"{cms.Asset(base,attr(t,"src"))}
+   if tag=="script"{
+    cms.Asset(base,attr(t,"src"))
+    if kind==html.StartTagToken&&strings.EqualFold(strings.TrimSpace(attr(t,"type")),"application/ld+json")&&attr(t,"src")==""{ldActive=true;ldOverflow=false;ld.Reset()}
+   }
    if tag=="link"&&hasWord(attr(t,"rel"),"stylesheet"){cms.Asset(base,attr(t,"href"))}
    switch tag{
    case "script","style","template","noscript","svg","iframe","textarea","select":
@@ -126,10 +133,16 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     }
    }
   case html.EndTagToken:
-   t:=z.Token();if len(skip)>0{if t.Data==skip[len(skip)-1]{skip=skip[:len(skip)-1]};continue}
+   t:=z.Token();if len(skip)>0{if t.Data==skip[len(skip)-1]{
+    if ldActive&&t.Data=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
+    skip=skip[:len(skip)-1]
+   };continue}
    if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{heading=""}
   case html.TextToken:
-   if len(skip)>0{continue}
+   if len(skip)>0{
+    if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
+    continue
+   }
    s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
   }
  }

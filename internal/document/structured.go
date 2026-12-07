@@ -102,3 +102,12 @@ func(d StructuredDetector) Result(origin string)(int,string){
  sum:=sha256.Sum256([]byte("aionet-product-v1\x00"+origin+"\x00"+d.sku))
  return d.mask,"product:"+hex.EncodeToString(sum[:])
 }
+
+var structuredProductKey=regexp.MustCompile(`^product:[a-f0-9]{64}$`)
+
+// ProductKey returns only a validated hash-shaped key, never a legacy raw
+// entity identifier. Database storage applies the same structural constraint.
+func(p Prepared) ProductKey()string{
+ if p.SchemaTypes&SchemaProduct!=0&&structuredProductKey.MatchString(p.EntityKey){return p.EntityKey}
+ return ""
+}
