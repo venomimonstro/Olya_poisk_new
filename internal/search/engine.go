@@ -47,6 +47,13 @@ func(e *Engine) SearchOrigin(ctx context.Context,raw,origin string)([]Hit,error)
  return e.execute(ctx,p,origin)
 }
 func(e *Engine) execute(ctx context.Context,p Plan,origin string)([]Hit,error){
+ return e.executeWindow(ctx,p,origin,PageSize)
+}
+
+// executeWindow shares the existing bounded retrieval and publication checks.
+// A larger output window never increases the per-branch retrieval limit.
+func(e *Engine) executeWindow(ctx context.Context,p Plan,origin string,limit int)([]Hit,error){
+ if limit<1||limit>PageSize*MaxPages{return nil,ErrQuery}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return nil,ErrBusy}
  ctx,cancel:=context.WithTimeout(ctx,500*time.Millisecond);defer cancel()
  // Keep bounded retrieval order until the authoritative publication check.
@@ -83,13 +90,13 @@ func(e *Engine) execute(ctx context.Context,p Plan,origin string)([]Hit,error){
  if ctx.Err()!=nil{return nil,ErrUnavailable}
  candidates:=make([]scored,0,len(merged));for _,v:=range merged{candidates=append(candidates,v)}
  sort.Slice(candidates,func(i,j int)bool{a,b:=candidates[i],candidates[j];if a.score==b.score{if a.hit.DocumentID==b.hit.DocumentID{return a.hit.RevisionID>b.hit.RevisionID};return a.hit.DocumentID<b.hit.DocumentID};return a.score>b.score})
- out:=make([]Hit,0,10);deferred:=make([]Hit,0,10);sites:=map[int64]int{};hosts:=map[string]int{};docs:=map[int64]bool{}
+ out:=make([]Hit,0,limit);deferred:=make([]Hit,0,limit);sites:=map[int64]int{};hosts:=map[string]int{};docs:=map[int64]bool{}
  for _,v:=range candidates{
   if docs[v.hit.DocumentID]{continue};docs[v.hit.DocumentID]=true
-  if p.Site==""&&(sites[v.hit.SiteID]>=2||hosts[v.hit.Host]>=2){if len(deferred)<10{deferred=append(deferred,v.hit)};continue}
-  out=append(out,v.hit);sites[v.hit.SiteID]++;hosts[v.hit.Host]++;if len(out)==10{break}
+  if p.Site==""&&(sites[v.hit.SiteID]>=2||hosts[v.hit.Host]>=2){if len(deferred)<limit{deferred=append(deferred,v.hit)};continue}
+  out=append(out,v.hit);sites[v.hit.SiteID]++;hosts[v.hit.Host]++;if len(out)==limit{break}
  }
- for _,h:=range deferred{if len(out)==10{break};out=append(out,h)}
+ for _,h:=range deferred{if len(out)==limit{break};out=append(out,h)}
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
  allowed,err=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
  final:=out[:0];for i,h:=range out{if allowed[i]{final=append(final,h)}}

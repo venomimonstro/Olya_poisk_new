@@ -25,7 +25,7 @@
     {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}
     {{if .Results}}
     <section aria-label="Результаты поиска">
-      <p class="count">Показано документов: {{len .Results}}</p>
+      <p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}</p>
       {{range .Results}}
       <article>
         <p class="host">{{.Host}}</p>
@@ -34,6 +34,13 @@
       </article>
       {{end}}
     </section>
+    {{end}}
+    {{if or .Previous .Next}}
+    <nav class="pagination" aria-label="Страницы результатов">
+      {{if .Previous}}<a href="{{.Previous}}" rel="prev">Назад</a>{{end}}
+      <span aria-current="page">Страница {{.Number}}</span>
+      {{if .Next}}<a href="{{.Next}}" rel="next">Далее</a>{{end}}
+    </nav>
     {{end}}
   </main>
 </body>

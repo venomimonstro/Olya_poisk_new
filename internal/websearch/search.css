@@ -26,3 +26,7 @@ mark { color: inherit; background: transparent; font-weight: 650; }
   header, .results { padding: 16px; }
   button { padding: 10px; }
 }
+
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 28px 0; }
+.pagination a { padding: 8px 14px; border: 1px solid #b8bdc6; border-radius: 8px; color: #174ea6; text-decoration: none; }
+.pagination span { color: #505760; font-size: 14px; }
