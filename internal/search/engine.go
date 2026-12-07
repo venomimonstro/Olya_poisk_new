@@ -7,6 +7,7 @@ import (
  "sort"
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
+ "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
 )
 
 type Hit struct {
@@ -21,12 +22,17 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Profile }
 var ErrBusy=errors.New("search overloaded")
 var ErrUnavailable=errors.New("search unavailable")
 func New(backend Backend,policy Policy,concurrency int)(*Engine,error){
+ return NewWithProfile(backend,policy,concurrency,nil)
+}
+
+// NewWithProfile opts into a bounded public ranking hint, never a policy.
+func NewWithProfile(backend Backend,policy Policy,concurrency int,authority *rankprofile.Profile)(*Engine,error){
  if backend==nil||policy==nil||concurrency<1||concurrency>32{return nil,ErrUnavailable}
- return &Engine{backend:backend,policy:policy,slots:make(chan struct{},concurrency),cache:newCandidateCache()},nil
+ return &Engine{backend:backend,policy:policy,slots:make(chan struct{},concurrency),cache:newCandidateCache(),authority:authority},nil
 }
 type scored struct{hit Hit; score float64}
 // Search uses bounded lexical reranking of distinct RRF branches, not a calibrated relevance model.
@@ -103,7 +109,17 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   }
  }
  if ctx.Err()!=nil{return nil,ErrUnavailable}
- candidates:=make([]scored,0,len(merged));for _,v:=range merged{candidates=append(candidates,v)}
+ var authority *rankprofile.Profile
+ if useCache&&e.authority!=nil{
+  if versions,ok:=e.policy.(interface{RankVersion()(int64,bool)});ok{
+   if version,fresh:=versions.RankVersion();fresh&&e.authority.Active(version,time.Now()){authority=e.authority}
+  }
+ }
+ candidates:=make([]scored,0,len(merged))
+ for _,v:=range merged{
+  if authority!=nil{v.score*=authority.Multiplier(v.hit.Host)}
+  candidates=append(candidates,v)
+ }
  sort.Slice(candidates,func(i,j int)bool{a,b:=candidates[i],candidates[j];if a.score==b.score{if a.hit.DocumentID==b.hit.DocumentID{return a.hit.RevisionID>b.hit.RevisionID};return a.hit.DocumentID<b.hit.DocumentID};return a.score>b.score})
  out:=make([]Hit,0,limit);deferred:=make([]Hit,0,limit);sites:=map[int64]int{};hosts:=map[string]int{};docs:=map[int64]bool{}
  for _,v:=range candidates{

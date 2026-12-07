@@ -16,6 +16,7 @@ import (
 func runSiteRank(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("siterank", flag.ContinueOnError)
 	file := fs.String("dsn-file", "", "absolute private PostgreSQL credential file")
+	profile := fs.Bool("profile", false, "emit a reviewable rank profile instead of the diagnostic")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -44,6 +45,13 @@ func runSiteRank(ctx context.Context, args []string) error {
 	report, err := siterank.Evaluate(ctx, snapshot)
 	if err != nil {
 		return errors.New("SiteRank calculation incomplete")
+	}
+	if *profile {
+		doc, err := siterank.RankingDocument(report)
+		if err != nil {
+			return errors.New("SiteRank profile validation failed")
+		}
+		return json.NewEncoder(os.Stdout).Encode(doc)
 	}
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Schema     int                 `json:"schema"`

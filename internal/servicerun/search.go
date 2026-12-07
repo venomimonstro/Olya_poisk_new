@@ -9,6 +9,7 @@ import(
  "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
+ "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
  "github.com/venomimonstro/Olya_poisk_new/internal/search"
  "github.com/venomimonstro/Olya_poisk_new/internal/websearch"
 )
@@ -16,6 +17,7 @@ import(
 type SearchConfig struct{
  Listen,IndexEndpoint,IndexUser,IndexPassword string
  RegistryLimit,Concurrency int
+ Authority *rankprofile.Profile
 }
 
 // RunSearch wires the real read adapters, policy synchronization, search
@@ -30,7 +32,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  r,err:=publication.New(cfg.RegistryLimit);if err!=nil{return err}
  syncer,err:=publication.NewSynchronizer(r,publication.PostgresSource{DB:db});if err!=nil{return err}
  backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
- engine,err:=search.New(backend,r,cfg.Concurrency);if err!=nil{return err}
+ engine,err:=search.NewWithProfile(backend,r,cfg.Concurrency,cfg.Authority);if err!=nil{return err}
  handler,err:=websearch.New(engine);if err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}
