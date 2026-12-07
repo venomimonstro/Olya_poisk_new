@@ -1,0 +1,8 @@
+{
+ "index_endpoint":"http://127.0.0.1:9308",
+ "index_user":"oly_index_reconcile",
+ "index_password_file":"/etc/oly/secrets/index-check/index_password",
+ "postgres_dsn_file":"/etc/oly/secrets/index-check/postgres_dsn",
+ "postgres_role":"oly_index_reconcile",
+ "compression_level":3
+}

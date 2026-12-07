@@ -15,7 +15,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VERSION = re.compile(r'(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})')
 PART = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
-BINARIES = ('olyctl', 'oly-lab', 'oly-service', 'oly-fetch', 'oly-metrics', 'oly-id', 'oly-workspace', 'oly-seed', 'oly-source', 'oly-replay')
+BINARIES = ('olyctl', 'oly-lab', 'oly-service', 'oly-fetch', 'oly-metrics', 'oly-id', 'oly-workspace', 'oly-seed', 'oly-source', 'oly-replay', 'oly-index-check')
 EXTENSIONS = {'.sql', '.json', '.md', '.conf', '.inc', '.service', '.socket', '.timer', '.py', '.sh', '.txt'}
 MAX_ENTRY = 256 << 20
 MAX_TOTAL = 2 << 30

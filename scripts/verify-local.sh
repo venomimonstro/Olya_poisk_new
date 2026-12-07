@@ -17,7 +17,7 @@ go vet -tags olyzstd ./...
 node --test internal/metrics/counter.test.cjs
 output="$(mktemp -d)"
 trap 'rm -rf "$output"' EXIT
-for target in olyctl oly-lab oly-service oly-fetch oly-metrics oly-seed oly-id oly-workspace oly-source oly-replay; do
+for target in olyctl oly-lab oly-service oly-fetch oly-metrics oly-seed oly-id oly-workspace oly-source oly-replay oly-index-check; do
   go build -trimpath -tags olyzstd -o "$output/$target" "./cmd/$target"
 done
 echo "LOCAL BUILD AND TESTS PASSED. This is not a production or live integration gate."
