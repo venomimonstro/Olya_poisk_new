@@ -67,7 +67,7 @@ func(s Store) CommitApprovedWithLinks(ctx context.Context,j Job,in document.Inpu
   // Verify length of the existing deduplicated block; full hash is checked on decode.
   var size int
   if e=tx.QueryRowContext(ctx,"SELECT raw_size FROM corpus.contents WHERE hash=$1",p.ContentHash[:]).Scan(&size);e!=nil{return Receipt{},e};if size!=len(p.Body){return Receipt{},errors.New("content hash collision or corruption")}
-  e=tx.QueryRowContext(ctx,`INSERT INTO corpus.revisions(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,out.DocumentID,p.ContentHash[:],p.RevisionHash[:],policy,originPolicy,p.Title,p.Description,p.Snippet,p.Headings,p.CMS,p.CMSConfidence,p.SchemaTypes,p.ProductKey()).Scan(&out.RevisionID);if e!=nil{return Receipt{},e}
+  e=tx.QueryRowContext(ctx,`INSERT INTO corpus.revisions(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key,heading_profile) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,out.DocumentID,p.ContentHash[:],p.RevisionHash[:],policy,originPolicy,p.Title,p.Description,p.Snippet,p.Headings,p.CMS,p.CMSConfidence,p.SchemaTypes,p.ProductKey(),p.HeadingProfile).Scan(&out.RevisionID);if e!=nil{return Receipt{},e}
   if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET latest_revision_id=$1 WHERE id=$2",out.RevisionID,out.DocumentID);e!=nil{return Receipt{},e}
  }
  // Only a trusted fresh, approved HTTP 200 can clear a crawl hide. The

@@ -8,9 +8,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/venomimonstro/Olya_poisk_new/internal/identity"
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
 )
 
 type SEOAudit struct {
+ HeadingStructure document.HeadingProfile
 	URL, Title, Description, CMS string
 	Available, Published         bool
 	HeadingChars, BodyBytes      int
@@ -43,6 +45,10 @@ func (a SEOAudit) Suggestions() []string {
 	case n > 170:
 		out = append(out, "Проверьте, можно ли сократить длинное Description.")
 	}
+	if a.HeadingStructure.Observed {
+  if a.HeadingStructure.Counts[0]==0{out=append(out,"Проверьте наличие основного заголовка H1.")}
+  if a.HeadingStructure.Skips>0{out=append(out,"Проверьте переходы между уровнями заголовков: обнаружены пропуски уровней.")}
+ }
 	if a.HeadingChars == 0 {
 		out = append(out, "Проверьте заголовки страницы: в сохранённой ревизии их текст отсутствует.")
 	}
@@ -61,7 +67,8 @@ func (s Store) AuditURL(ctx context.Context, session, project, property, raw str
 		return SEOAudit{}, err
 	}
 	a := SEOAudit{URL: normalized}
-	err = s.DB.QueryRowContext(ctx, `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published FROM workspace.audit_url($1,$2::uuid,$3::uuid,$4)`, digest[:], project, property, normalized).Scan(&a.Title, &a.Description, &a.HeadingChars, &a.BodyBytes, &a.CMS, &a.CMSConfidence, &a.SchemaTypes, &a.RevisionAt, &a.Published)
+ var headingProfile string
+	err = s.DB.QueryRowContext(ctx, `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published,heading_profile FROM workspace.audit_url_v2($1,$2::uuid,$3::uuid,$4)`, digest[:], project, property, normalized).Scan(&a.Title, &a.Description, &a.HeadingChars, &a.BodyBytes, &a.CMS, &a.CMSConfidence, &a.SchemaTypes, &a.RevisionAt, &a.Published, &headingProfile)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SEOAudit{URL: normalized}, nil
 	}
@@ -83,6 +90,8 @@ func (s Store) AuditURL(ctx context.Context, session, project, property, raw str
 	default:
 		return SEOAudit{}, ErrProof
 	}
+ a.HeadingStructure,err=document.ParseHeadingProfile(headingProfile)
+ if err!=nil{return SEOAudit{},ErrProof}
 	a.Available = true
 	return a, nil
 }

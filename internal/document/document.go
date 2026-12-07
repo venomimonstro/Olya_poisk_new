@@ -13,6 +13,7 @@ import(
 )
 const MaxBody=128<<10
 type Input struct{
+ HeadingStructure HeadingProfile
  Title,Description,Body string
  // EntityKey is populated only from validated structured observations.
  // A different nonempty key prevents near-duplicate suppression.
@@ -22,6 +23,7 @@ type Input struct{
  SchemaTypes int
 }
 type Prepared struct{
+ HeadingProfile string
  Title,Description,Body,EntityKey,Snippet string
  Headings,CMS string
  CMSConfidence int
@@ -54,12 +56,14 @@ func Prepare(in Input)(Prepared,error){
  if in.SchemaTypes<0||in.SchemaTypes & ^SchemaMask!=0{return p,errors.New("invalid schema evidence")}
  if in.SchemaTypes!=0&&p.EntityKey!=""&&(in.SchemaTypes&SchemaProduct==0||!structuredProductKey.MatchString(p.EntityKey)){return p,errors.New("invalid product evidence")}
  p.SchemaTypes=in.SchemaTypes
+ if p.HeadingProfile,e=in.HeadingStructure.Encode();e!=nil{return p,e}
  if p.Body==""{return p,errors.New("empty document body")}
  p.ContentHash=sha256.Sum256([]byte(p.Body))
  h:=sha256.New()
  fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey}
  if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
+ if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
  for _,s:=range fields{
   var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(s)));h.Write(n[:]);h.Write([]byte(s))
  }

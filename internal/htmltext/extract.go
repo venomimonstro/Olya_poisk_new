@@ -72,6 +72,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
  var title,body,headings strings.Builder
+ out.Input.HeadingStructure.Observed=true
  var cms document.CMSDetector
  var structured document.StructuredDetector
  var ld bytes.Buffer
@@ -123,7 +124,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     continue
    case "title":inTitle=true
    case "body":inBody=true
-   case "h1","h2","h3","h4","h5","h6":if inBody&&kind==html.StartTagToken{heading=tag}
+   case "h1","h2","h3","h4","h5","h6":if inBody&&kind==html.StartTagToken{heading=tag;out.Input.HeadingStructure.Add(int(tag[1]-'0'))}
    case "link":
     if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
    case "a":
