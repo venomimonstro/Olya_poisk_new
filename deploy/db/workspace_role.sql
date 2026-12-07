@@ -12,4 +12,5 @@ GRANT EXECUTE ON FUNCTION workspace.api_plans(bytea,uuid),workspace.api_keys(byt
 GRANT EXECUTE ON FUNCTION workspace.reset_property_verification(bytea,uuid,uuid) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.inspect_url(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.request_recrawl(bytea,uuid,uuid,text) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.submit_url(bytea,uuid,uuid,text,text) TO oly_workspace;
 COMMIT;
