@@ -23,19 +23,12 @@ type Inspection struct {
 // The database independently derives the authorized origin from the session.
 func (s Store) InspectURL(ctx context.Context, session, project, property, raw string) (Inspection, error) {
 	digest, e := identity.SessionDigest(session)
-	if e != nil || s.DB == nil || !uuidPattern.MatchString(project) || !uuidPattern.MatchString(property) || len(raw) > 1024 || strings.Contains(raw, "#") {
+	if e != nil || s.DB == nil || !uuidPattern.MatchString(project) || !uuidPattern.MatchString(property) {
 		return Inspection{}, ErrProof
 	}
-	normalized, e := registry.Normalize(raw)
-	if e != nil || len(normalized) > 1024 {
-		return Inspection{}, ErrProof
-	}
-	u, e := url.Parse(normalized)
+	normalized, e := normalizePageURL(raw)
 	if e != nil {
-		return Inspection{}, ErrProof
-	}
-	if _, e = ParseScope(u.Scheme + "://" + u.Host); e != nil {
-		return Inspection{}, ErrProof
+		return Inspection{}, e
 	}
 	out := Inspection{URL: normalized}
 	e = s.DB.QueryRowContext(ctx, `SELECT status,queue_state,attempts,last_checked,due_at FROM workspace.inspect_url($1,$2::uuid,$3::uuid,$4)`, digest[:], project, property, normalized).Scan(&out.Status, &out.Queue, &out.Attempts, &out.LastChecked, &out.DueAt)
@@ -102,4 +95,24 @@ func (i Inspection) QueueLabel() string {
 	default:
 		return "Нет задания обхода страницы"
 	}
+}
+
+// normalizePageURL is shared by inspection and recrawl requests. The SQL
+// gate still checks the exact verified origin independently.
+func normalizePageURL(raw string) (string, error) {
+	if len(raw) > 1024 || strings.Contains(raw, "#") {
+		return "", ErrProof
+	}
+	normalized, e := registry.Normalize(raw)
+	if e != nil || len(normalized) > 1024 {
+		return "", ErrProof
+	}
+	u, e := url.Parse(normalized)
+	if e != nil {
+		return "", ErrProof
+	}
+	if _, e = ParseScope(u.Scheme + "://" + u.Host); e != nil {
+		return "", ErrProof
+	}
+	return normalized, nil
 }
