@@ -16,6 +16,10 @@ type Committer interface{
  CompleteObservation(context.Context,Job,string)error
 }
 
+type LinkCommitter interface{
+ CommitApprovedWithLinks(context.Context,Job,document.Input,string,[]string)(Receipt,error)
+}
+
 type ConditionalCommitter interface{
  CommitApprovedWithETag(context.Context,Job,document.Input,string)(Receipt,error)
  ConfirmNotModified(context.Context,Job,string,http.Header)error
@@ -69,7 +73,7 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
  if _,e=document.Prepare(extracted.Input);e!=nil{return ProcessResult{},e}
  if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
  var receipt Receipt
- if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
+ if c,ok:=p.Store.(LinkCommitter);ok{receipt,e=c.CommitApprovedWithLinks(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links)}else if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
  if e!=nil{return ProcessResult{},e}
  result.Receipt=&receipt
  result.Links=extracted.Links

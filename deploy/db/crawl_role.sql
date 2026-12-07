@@ -13,6 +13,7 @@ GRANT UPDATE(latest_revision_id,published_revision_id,crawl_hidden,policy_versio
 GRANT INSERT(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key) ON corpus.revisions TO oly_crawl;
 GRANT INSERT(hash,codec,raw_size,payload) ON corpus.contents TO oly_crawl;
 GRANT INSERT(revision_id) ON corpus.index_outbox TO oly_crawl;
+GRANT SELECT,INSERT,UPDATE ON corpus.link_observations TO oly_crawl;
 GRANT USAGE ON SEQUENCE corpus.documents_id_seq,corpus.revisions_id_seq TO oly_crawl;
 GRANT UPDATE(version) ON corpus.publication_clock TO oly_crawl;
 GRANT INSERT(version,document_id,revision_id) ON corpus.publication_events TO oly_crawl;

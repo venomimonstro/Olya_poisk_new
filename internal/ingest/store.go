@@ -14,6 +14,7 @@ import(
  "github.com/venomimonstro/Olya_poisk_new/internal/document"
  "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
  "github.com/venomimonstro/Olya_poisk_new/internal/registry"
+ "github.com/venomimonstro/Olya_poisk_new/internal/siterank"
 )
 var ErrRejected=errors.New("crawl result no longer admissible")
 var uuid=regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -31,6 +32,11 @@ func(s Store) CommitApproved(ctx context.Context,j Job,in document.Input)(Receip
  return s.CommitApprovedWithETag(ctx,j,in,"")
 }
 func(s Store) CommitApprovedWithETag(ctx context.Context,j Job,in document.Input,etag string)(Receipt,error){
+ return s.CommitApprovedWithLinks(ctx,j,in,etag,nil)
+}
+
+// CommitApprovedWithLinks stores only trusted-extractor observations within the lease transaction.
+func(s Store) CommitApprovedWithLinks(ctx context.Context,j Job,in document.Input,etag string,links []string)(Receipt,error){
  var out Receipt
  if etag!=""&&!fetch.StrongETag(etag){return out,ErrRejected}
  origin,e:=validate(j);if e!=nil{return out,e}
@@ -70,6 +76,7 @@ func(s Store) CommitApprovedWithETag(ctx context.Context,j Job,in document.Input
  if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET crawl_hidden=false,last_checked_at=clock_timestamp() WHERE id=$1",out.DocumentID);e!=nil{return Receipt{},e}
  // An already published revision may be re-enqueued; writer must be idempotent.
  if _,e=tx.ExecContext(ctx,`INSERT INTO corpus.index_outbox(revision_id) SELECT r.id FROM corpus.revisions r JOIN corpus.documents d ON d.id=r.document_id WHERE r.id=$1 AND (r.indexed_at IS NULL OR d.published_revision_id IS DISTINCT FROM r.id) ON CONFLICT(revision_id) DO NOTHING`,out.RevisionID);e!=nil{return Receipt{},e}
+ if e=siterank.WriteObservation(ctx,tx,out.DocumentID,out.RevisionID,j.URL,links);e!=nil{return Receipt{},e}
  // Check expiry again after all writes; rollback everything if lease was lost.
  interval:=crawlpolicy.NextSuccessfulRefresh(time.Duration(previousSeconds)*time.Second,latest.Valid,out.Reused)
  e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',attempts=0,due_at=clock_timestamp()+(CASE WHEN $5::text<>'' THEN least($4::bigint,2592000) ELSE $4::bigint END*interval '1 second'),refresh_interval_seconds=$4,lease_token=NULL,lease_until=NULL,etag_v1=$5,etag_revision_id=CASE WHEN $5::text<>'' THEN $6::bigint ELSE NULL END,etag_full_at=CASE WHEN $5::text<>'' THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,int64(interval/time.Second),etag,out.RevisionID).Scan(&jobID)
