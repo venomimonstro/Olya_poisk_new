@@ -50,7 +50,7 @@ func TestSearchPages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if calls != 1+MaxPages {
+	if calls != 2 {
 		t.Fatal("unexpected retrieval count", calls)
 	}
 }

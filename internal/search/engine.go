@@ -21,12 +21,12 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{} }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache }
 var ErrBusy=errors.New("search overloaded")
 var ErrUnavailable=errors.New("search unavailable")
 func New(backend Backend,policy Policy,concurrency int)(*Engine,error){
  if backend==nil||policy==nil||concurrency<1||concurrency>32{return nil,ErrUnavailable}
- return &Engine{backend,policy,make(chan struct{},concurrency)},nil
+ return &Engine{backend:backend,policy:policy,slots:make(chan struct{},concurrency),cache:newCandidateCache()},nil
 }
 type scored struct{hit Hit; score float64}
 // Search uses bounded lexical reranking of distinct RRF branches, not a calibrated relevance model.
@@ -53,7 +53,11 @@ func(e *Engine) execute(ctx context.Context,p Plan,origin string)([]Hit,error){
 // executeWindow shares the existing bounded retrieval and publication checks.
 // A larger output window never increases the per-branch retrieval limit.
 func(e *Engine) executeWindow(ctx context.Context,p Plan,origin string,limit int)([]Hit,error){
- if limit<1||limit>PageSize*MaxPages{return nil,ErrQuery}
+ return e.executeWithCache(ctx,p,origin,limit,false)
+}
+
+func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit int,useCache bool)([]Hit,error){
+ if limit<1||limit>PageSize*MaxPages||useCache&&origin!=""{return nil,ErrQuery}
  select{case e.slots<-struct{}{}:defer func(){<-e.slots}();default:return nil,ErrBusy}
  ctx,cancel:=context.WithTimeout(ctx,500*time.Millisecond);defer cancel()
  // Keep bounded retrieval order until the authoritative publication check.
@@ -62,10 +66,21 @@ func(e *Engine) executeWindow(ctx context.Context,p Plan,origin string,limit int
  branches:=make([]branchHits,0,len(p.Branches))
  records:=make(map[Revision]Hit)
  refs:=make([]Revision,0,100*len(p.Branches))
- for _,branch:=range distinctBranches(p.Branches){
-  bctx,stop:=context.WithTimeout(ctx,130*time.Millisecond)
-  hits,err:=e.backend.Retrieve(bctx,branch,p.Excluded,p.Site,100);expired:=bctx.Err()!=nil;stop()
-  if expired||err!=nil||len(hits)>100||ctx.Err()!=nil{return nil,ErrUnavailable}
+ distinct:=distinctBranches(p.Branches)
+ started:=time.Now();var key cacheKey;var batches [][]Hit;cached:=false
+ if useCache&&e.cache!=nil{key=candidateKey(p);batches,cached=e.cache.get(key,started)}
+ if !cached{
+  batches=make([][]Hit,0,len(distinct))
+  for _,branch:=range distinct{
+   bctx,stop:=context.WithTimeout(ctx,130*time.Millisecond)
+   hits,err:=e.backend.Retrieve(bctx,branch,p.Excluded,p.Site,100);expired:=bctx.Err()!=nil;stop()
+   if expired||err!=nil||len(hits)>100||ctx.Err()!=nil{return nil,ErrUnavailable}
+   batches=append(batches,hits)
+  }
+ }
+ if len(batches)!=len(distinct)||ctx.Err()!=nil{return nil,ErrUnavailable}
+ for i,branch:=range distinct{
+  hits:=batches[i]
   seen:=map[Revision]bool{}
   batch:=branchHits{terms:branch,refs:make([]Revision,0,len(hits))}
   for _,h:=range hits{
@@ -100,6 +115,8 @@ func(e *Engine) executeWindow(ctx context.Context,p Plan,origin string,limit int
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
  allowed,err=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
  final:=out[:0];for i,h:=range out{if allowed[i]{final=append(final,h)}}
+ if useCache&&!cached&&e.cache!=nil&&len(final)>0{e.cache.put(key,batches,started,time.Now())}
+ if ctx.Err()!=nil{return nil,ErrUnavailable}
  return final,nil
 }
 func safeHit(h Hit)bool{

@@ -17,6 +17,7 @@ type PageResult struct {
 // SearchPage is an anonymous web-search API. Existing exact and property-
 // scoped API calls retain their ten-hit contract. Every page recomputes the
 // same bounded ranking and checks the current publication snapshot again.
+// The short-lived cache saves only retrieval batches, not ranked results.
 func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResult, error) {
 	if page < 1 || page > MaxPages {
 		return PageResult{}, ErrQuery
@@ -26,7 +27,7 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 		if err != nil {
 			return nil, err
 		}
-		return e.executeWindow(ctx, p, "", PageSize*MaxPages)
+		return e.executeWithCache(ctx, p, "", PageSize*MaxPages, true)
 	}
 	var result SearchResult
 	var err error
