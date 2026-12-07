@@ -1,0 +1,40 @@
+{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>AIONET — поиск</title>
+  <link rel="stylesheet" href="/assets/search.css">
+</head>
+<body>
+  <header><a class="brand" href="/">aionet</a></header>
+  <main class="{{if .Searched}}results{{else}}home{{end}}">
+    <form action="/search" method="get" role="search">
+      <label for="q">Поиск в интернете</label>
+      <div class="bar">
+        <input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off">
+        <button type="submit">Найти</button>
+      </div>
+    </form>
+    <details class="help">
+      <summary>Как искать</summary>
+      <p>Точная фраза — <code>"ремонт квартиры"</code>. Введите <code>ремонт -доставка</code>, чтобы исключить слово, <code>ремонт OR отделка</code> для альтернатив или <code>ремонт site:example.org</code> для поиска по сайту.</p>
+    </details>
+    {{if .Message}}<p role="status" class="notice">{{.Message}}</p>{{end}}
+    {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}
+    {{if .Results}}
+    <section aria-label="Результаты поиска">
+      <p class="count">Показано документов: {{len .Results}}</p>
+      {{range .Results}}
+      <article>
+        <p class="host">{{.Host}}</p>
+        <h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>
+        {{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}
+      </article>
+      {{end}}
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>

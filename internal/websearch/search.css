@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #24272b; background: #fff; font: 16px/1.5 system-ui, sans-serif; }
+header { padding: 20px 24px; border-bottom: 1px solid #e8e9eb; }
+.brand { font-size: 30px; font-weight: 800; letter-spacing: -.06em; color: #20242a; text-decoration: none; }
+.home { max-width: 680px; margin: 17vh auto; padding: 24px; }
+.results { max-width: 780px; padding: 24px; margin: 0 auto; }
+label { display: block; color: #575c64; margin-bottom: 8px; }
+.bar { display: flex; gap: 8px; }
+input { min-width: 0; flex: 1; padding: 13px; border: 1px solid #b8bdc6; border-radius: 10px; font: inherit; }
+button { padding: 12px 20px; background: #225dc5; color: white; border: 0; border-radius: 10px; font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #739eff; outline-offset: 3px; }
+article { margin: 24px 0; }
+article p { margin: 5px 0; }
+.host { font-size: 14px; color: #505760; overflow-wrap: anywhere; }
+h2 { font-size: 20px; font-weight: 550; margin: 3px 0; }
+h2 a { color: #174ea6; overflow-wrap: anywhere; }
+.notice { margin: 24px 0; color: #575c64; }
+.help { font-size: 14px; color: #505760; margin: 12px 0; }
+.help summary { cursor: pointer; }
+.help code { overflow-wrap: anywhere; }
+.count { font-size: 14px; color: #505760; margin-top: 24px; }
+.snippet { overflow-wrap: anywhere; }
+mark { color: inherit; background: transparent; font-weight: 650; }
+@media (max-width: 480px) {
+  .home { margin: 10vh auto; }
+  header, .results { padding: 16px; }
+  button { padding: 10px; }
+}
