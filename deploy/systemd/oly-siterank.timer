@@ -1,0 +1,11 @@
+[Unit]
+Description=AIONET optional SiteRank refresh timer
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=30s
+Unit=oly-siterank.service
+
+[Install]
+WantedBy=timers.target

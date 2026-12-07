@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
+	"github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
 	"github.com/venomimonstro/Olya_poisk_new/internal/siterank"
 )
 
@@ -17,10 +18,11 @@ func runSiteRank(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("siterank", flag.ContinueOnError)
 	file := fs.String("dsn-file", "", "absolute private PostgreSQL credential file")
 	profile := fs.Bool("profile", false, "emit a reviewable rank profile instead of the diagnostic")
+	output := fs.String("output", "", "optional absolute profile destination")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *file == "" {
+	if fs.NArg() != 0 || *file == "" || *output != "" && !*profile {
 		return errors.New("absolute -dsn-file required")
 	}
 	dsn, err := runtimecfg.ReadSecret(*file)
@@ -50,6 +52,12 @@ func runSiteRank(ctx context.Context, args []string) error {
 		doc, err := siterank.RankingDocument(report)
 		if err != nil {
 			return errors.New("SiteRank profile validation failed")
+		}
+		if *output != "" {
+			if err := rankprofile.Install(*output, doc); err != nil {
+				return errors.New("SiteRank profile installation failed")
+			}
+			return nil
 		}
 		return json.NewEncoder(os.Stdout).Encode(doc)
 	}

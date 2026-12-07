@@ -34,7 +34,8 @@ func run(ctx context.Context,args []string)error{
  if fs.NArg()!=0{return errors.New("unexpected arguments")}
  if *profilePath!=""&&mode!="search"{return errors.New("rank profile only supported by search")}
  var authority *rankprofile.Profile
- if *profilePath!=""{p,err:=runtimecfg.ReadRankProfile(*profilePath);if err!=nil{return errors.New("SiteRank profile unavailable or invalid")};authority=p}
+ var reloadAuthority func()(*rankprofile.Profile,error)
+ if *profilePath!=""{p,err:=runtimecfg.ReadRankProfile(*profilePath);if err!=nil{return errors.New("SiteRank profile unavailable or invalid")};authority=p;reloadAuthority=func()(*rankprofile.Profile,error){return runtimecfg.ReadRankProfile(*profilePath)}}
  c,e:=runtimecfg.Load(*config,mode);if e!=nil{return e}
  dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
  var password string
@@ -42,7 +43,7 @@ func run(ctx context.Context,args []string)error{
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
  switch mode{
  case "search":
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority})
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

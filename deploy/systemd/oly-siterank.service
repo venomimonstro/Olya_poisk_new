@@ -1,0 +1,36 @@
+[Unit]
+Description=AIONET optional SiteRank profile generation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=oly-siterank
+Group=oly-search
+LoadCredential=postgres_dsn:/etc/oly/secrets/siterank/postgres_dsn
+ExecStart=/opt/oly/bin/oly-service siterank -dsn-file %d/postgres_dsn -profile -output /var/lib/oly-siterank/profile.json
+TimeoutStartSec=45s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/var/lib/oly-siterank
+CPUQuota=50%
+MemoryHigh=128M
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=128

@@ -4,6 +4,7 @@ import(
  "context"
  "database/sql"
  "errors"
+ "log"
  "net"
  "net/http"
  "time"
@@ -18,6 +19,7 @@ type SearchConfig struct{
  Listen,IndexEndpoint,IndexUser,IndexPassword string
  RegistryLimit,Concurrency int
  Authority *rankprofile.Profile
+ ReloadAuthority func()(*rankprofile.Profile,error)
 }
 
 // RunSearch wires the real read adapters, policy synchronization, search
@@ -32,7 +34,8 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  r,err:=publication.New(cfg.RegistryLimit);if err!=nil{return err}
  syncer,err:=publication.NewSynchronizer(r,publication.PostgresSource{DB:db});if err!=nil{return err}
  backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
- engine,err:=search.NewWithProfile(backend,r,cfg.Concurrency,cfg.Authority);if err!=nil{return err}
+ authority:=rankprofile.NewStore(cfg.Authority)
+ engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
  handler,err:=websearch.New(engine);if err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}
@@ -48,7 +51,9 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  })
  mux.Handle("/",handler)
  server:=&http.Server{Handler:mux,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
- return together(ctx,loop.Run,func(c context.Context)error{return serve(c,server,listener)})
+ services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return serve(c,server,listener)}}
+ if cfg.ReloadAuthority!=nil{services=append(services,func(c context.Context)error{return authority.RunRefresh(c,cfg.ReloadAuthority,func(failed bool){if failed{log.Print("SiteRank profile reload failed; neutral ranking")}else{log.Print("SiteRank profile loaded")}})})}
+ return together(ctx,services...)
 }
 
 func serve(ctx context.Context,server *http.Server,listener net.Listener)error{

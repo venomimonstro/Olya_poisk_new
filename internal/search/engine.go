@@ -22,7 +22,7 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Profile }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store }
 var ErrBusy=errors.New("search overloaded")
 var ErrUnavailable=errors.New("search unavailable")
 func New(backend Backend,policy Policy,concurrency int)(*Engine,error){
@@ -31,6 +31,11 @@ func New(backend Backend,policy Policy,concurrency int)(*Engine,error){
 
 // NewWithProfile opts into a bounded public ranking hint, never a policy.
 func NewWithProfile(backend Backend,policy Policy,concurrency int,authority *rankprofile.Profile)(*Engine,error){
+ return NewWithProfileStore(backend,policy,concurrency,rankprofile.NewStore(authority))
+}
+
+// NewWithProfileStore allows a supervised loader to swap immutable hints.
+func NewWithProfileStore(backend Backend,policy Policy,concurrency int,authority *rankprofile.Store)(*Engine,error){
  if backend==nil||policy==nil||concurrency<1||concurrency>32{return nil,ErrUnavailable}
  return &Engine{backend:backend,policy:policy,slots:make(chan struct{},concurrency),cache:newCandidateCache(),authority:authority},nil
 }
@@ -110,9 +115,10 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  }
  if ctx.Err()!=nil{return nil,ErrUnavailable}
  var authority *rankprofile.Profile
- if useCache&&e.authority!=nil{
+ if useCache{
+  profile:=e.authority.Current()
   if versions,ok:=e.policy.(interface{RankVersion()(int64,bool)});ok{
-   if version,fresh:=versions.RankVersion();fresh&&e.authority.Active(version,time.Now()){authority=e.authority}
+   if version,fresh:=versions.RankVersion();fresh&&profile.Active(version,time.Now()){authority=profile}
   }
  }
  candidates:=make([]scored,0,len(merged))
