@@ -71,7 +71,9 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  base,e:=url.Parse(n);if e!=nil{return out,e}
  for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
- var title,body strings.Builder
+ var title,body,headings strings.Builder
+ var cms document.CMSDetector
+ heading:=""
  seen:=map[string]bool{}
  inTitle,inBody:=false,false
  // Skip raw text and hidden semantic containers. For malformed nesting
@@ -82,7 +84,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
   if kind==html.ErrorToken{
    if z.Err()!=io.EOF{return Result{},z.Err()}
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
-   out.Input.Title=title.String();out.Input.Body=body.String()
+   out.Input.Title=title.String();out.Input.Body=body.String();out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
    return out,nil
@@ -97,6 +99,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if name=="robots"||name=="olybot"||name=="googlebot"||name=="yandex"{
      r,f:=directives(attr(t,"content"));out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f
     }
+    if name=="generator"&&len(skip)==0&&!inBody{cms.Generator(attr(t,"content"))}
     if name=="description"&&out.Input.Description==""{var b strings.Builder;appendText(&b,attr(t,"content"),8192);out.Input.Description=b.String()}
     cs:=strings.ToLower(strings.TrimSpace(attr(t,"charset")))
     if cs!=""&&cs!="utf-8"&&cs!="utf8"&&cs!="us-ascii"{return Result{},errors.New("unsupported meta charset")}
@@ -105,12 +108,15 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if tag==skip[len(skip)-1]&&kind==html.StartTagToken{if len(skip)>=64{return Result{},errors.New("HTML nesting limit")};skip=append(skip,tag)}
     continue
    }
+   if tag=="script"{cms.Asset(base,attr(t,"src"))}
+   if tag=="link"&&hasWord(attr(t,"rel"),"stylesheet"){cms.Asset(base,attr(t,"href"))}
    switch tag{
    case "script","style","template","noscript","svg","iframe","textarea","select":
     if kind==html.StartTagToken{skip=append(skip,tag)}
     continue
    case "title":inTitle=true
    case "body":inBody=true
+   case "h1","h2","h3","h4","h5","h6":if inBody&&kind==html.StartTagToken{heading=tag}
    case "link":
     if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
    case "a":
@@ -121,10 +127,10 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    }
   case html.EndTagToken:
    t:=z.Token();if len(skip)>0{if t.Data==skip[len(skip)-1]{skip=skip[:len(skip)-1]};continue}
-   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false}
+   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{heading=""}
   case html.TextToken:
    if len(skip)>0{continue}
-   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody)}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
   }
  }
  return Result{},errors.New("HTML token budget exceeded")

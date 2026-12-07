@@ -22,7 +22,7 @@ var ErrLeaseLost=errors.New("index lease lost")
 
 type Job struct {
  RevisionID,DocumentID,OriginID int64
- Token,URL,Title,Snippet string
+ Token,URL,Title,Snippet,Headings string
  ContentHash,RevisionHash,Frame []byte
  RawSize,Attempts int
  Eligible bool
@@ -30,7 +30,7 @@ type Job struct {
 
 type Record struct {
  RevisionID,DocumentID,SiteID int64
- Host,URL,Title,Snippet,Body,Digest string
+ Host,URL,Title,Snippet,Body,Digest,Headings string
 }
 
 type Queue interface {
@@ -50,15 +50,15 @@ func token()(string,error){
  return fmt.Sprintf("%x-%x-%x-%x-%x",b[:4],b[4:6],b[6:8],b[8:10],b[10:]),nil
 }
 func record(j Job,codec contentcodec.Codec)(Record,error){
- if j.RevisionID<=0||j.DocumentID<=0||j.OriginID<=0||len(j.ContentHash)!=32||len(j.RevisionHash)!=32||j.RawSize<1||j.RawSize>contentcodec.MaxRaw||len(j.Frame)<1||len(j.Frame)>contentcodec.MaxEncoded||len(j.Title)>8192||len(j.Snippet)>2048{return Record{},errors.New("invalid stored revision")}
+ if j.RevisionID<=0||j.DocumentID<=0||j.OriginID<=0||len(j.ContentHash)!=32||len(j.RevisionHash)!=32||j.RawSize<1||j.RawSize>contentcodec.MaxRaw||len(j.Frame)<1||len(j.Frame)>contentcodec.MaxEncoded||len(j.Title)>8192||len(j.Snippet)>2048||len(j.Headings)>8192{return Record{},errors.New("invalid stored revision")}
  n,e:=registry.Normalize(j.URL);if e!=nil||n!=j.URL{return Record{},errors.New("invalid stored URL")}
  u,e:=url.Parse(n);if e!=nil{return Record{},e}
  body,e:=codec.Decode(j.Frame,j.RawSize);if e!=nil{return Record{},e}
  sum:=sha256.Sum256(body)
- if len(body)!=j.RawSize||!utf8.Valid(body)||!utf8.ValidString(j.Title)||!utf8.ValidString(j.Snippet)||hex.EncodeToString(sum[:])!=hex.EncodeToString(j.ContentHash){return Record{},errors.New("content integrity check failed")}
+ if len(body)!=j.RawSize||!utf8.Valid(body)||!utf8.ValidString(j.Title)||!utf8.ValidString(j.Snippet)||!utf8.ValidString(j.Headings)||hex.EncodeToString(sum[:])!=hex.EncodeToString(j.ContentHash){return Record{},errors.New("content integrity check failed")}
  // SiteID currently uses the origin ID. Replace with explicit verified site
  // grouping when the site registry is implemented; no cross-origin merge.
- return Record{j.RevisionID,j.DocumentID,j.OriginID,u.Hostname(),j.URL,j.Title,j.Snippet,string(body),hex.EncodeToString(j.RevisionHash)},nil
+ return Record{j.RevisionID,j.DocumentID,j.OriginID,u.Hostname(),j.URL,j.Title,j.Snippet,string(body),hex.EncodeToString(j.RevisionHash),j.Headings},nil
 }
 
 // Step performs one bounded attempt. An ambiguous write is safe to retry

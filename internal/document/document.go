@@ -16,9 +16,13 @@ type Input struct{
  // EntityKey is populated only from validated structured observations.
  // A different nonempty key prevents near-duplicate suppression.
  EntityKey string
+ Headings,CMS string
+ CMSConfidence int
 }
 type Prepared struct{
  Title,Description,Body,EntityKey,Snippet string
+ Headings,CMS string
+ CMSConfidence int
  ContentHash [32]byte
  RevisionHash [32]byte
  SimHash uint64
@@ -41,10 +45,15 @@ func Prepare(in Input)(Prepared,error){
  if p.Description,e=clean(in.Description,8192);e!=nil{return p,e}
  if p.Body,e=clean(in.Body,MaxBody);e!=nil{return p,e}
  if p.EntityKey,e=clean(in.EntityKey,512);e!=nil{return p,e}
+ if p.Headings,e=clean(in.Headings,MaxHeadings);e!=nil{return p,e}
+ if !ValidCMS(in.CMS,in.CMSConfidence){return p,errors.New("invalid CMS evidence")}
+ p.CMS,p.CMSConfidence=in.CMS,in.CMSConfidence
  if p.Body==""{return p,errors.New("empty document body")}
  p.ContentHash=sha256.Sum256([]byte(p.Body))
  h:=sha256.New()
- for _,s:=range []string{p.Title,p.Description,p.Body,p.EntityKey}{
+ fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey}
+ if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
+ for _,s:=range fields{
   var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(s)));h.Write(n[:]);h.Write([]byte(s))
  }
  copy(p.RevisionHash[:],h.Sum(nil))

@@ -33,8 +33,8 @@ func(m *Manticore) request(ctx context.Context,path string,payload any,out any)e
 }
 func bad(v json.RawMessage)bool{s:=strings.TrimSpace(string(v));return s!=""&&s!="null"&&s!="\"\""&&s!="false"}
 func(m *Manticore) WriteVerified(ctx context.Context,r Record)error{
- if r.RevisionID<=0||r.DocumentID<=0||r.SiteID<=0||len(r.Digest)!=64||len(r.Body)==0||len(r.Body)>128<<10||len(r.Title)>8192||len(r.Snippet)>2048||len(r.URL)>4096{return errors.New("invalid index record")}
- doc:=map[string]any{"document_id":r.DocumentID,"site_id":r.SiteID,"host":r.Host,"active_hint":1,"revision_digest":r.Digest,"title":r.Title,"headings":"","body":r.Body,"url":r.URL,"snippet":r.Snippet}
+ if r.RevisionID<=0||r.DocumentID<=0||r.SiteID<=0||len(r.Digest)!=64||len(r.Body)==0||len(r.Body)>128<<10||len(r.Title)>8192||len(r.Snippet)>2048||len(r.Headings)>8192||len(r.URL)>4096{return errors.New("invalid index record")}
+ doc:=map[string]any{"document_id":r.DocumentID,"site_id":r.SiteID,"host":r.Host,"active_hint":1,"revision_digest":r.Digest,"title":r.Title,"headings":r.Headings,"body":r.Body,"url":r.URL,"snippet":r.Snippet}
  var ack struct{Table string `json:"table"`; ID int64 `json:"id"`; Result string `json:"result"`; Error json.RawMessage `json:"error"`; Warning json.RawMessage `json:"warning"`}
  if e:=m.request(ctx,"/replace",map[string]any{"table":"oly_web","id":r.RevisionID,"doc":doc},&ack);e!=nil{return e}
  if bad(ack.Error)||bad(ack.Warning)||ack.Table!="oly_web"||ack.ID!=r.RevisionID||(ack.Result!="created"&&ack.Result!="updated"){return errors.New("index write not acknowledged")}

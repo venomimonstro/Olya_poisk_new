@@ -25,12 +25,12 @@ func(p Postgres) Claim(ctx context.Context,token string)(*Job,error){
   lease_until=clock_timestamp()+interval '30 seconds',attempts=attempts+1
   FROM candidate c WHERE q.revision_id=c.revision_id RETURNING q.revision_id,q.attempts
  )
- SELECT r.id,d.id,o.id,d.url,r.title,r.snippet,r.content_hash,r.revision_hash,c.payload,c.raw_size,l.attempts,
+ SELECT r.id,d.id,o.id,d.url,r.title,r.snippet,r.headings,r.content_hash,r.revision_hash,c.payload,c.raw_size,l.attempts,
  coalesce(d.allowed AND NOT d.crawl_hidden AND o.allowed AND o.index_approved AND d.latest_revision_id=r.id AND d.policy_version=r.policy_version AND o.policy_version=r.origin_policy_version,false)
  FROM leased l JOIN corpus.revisions r ON r.id=l.revision_id
  JOIN corpus.documents d ON d.id=r.document_id JOIN crawl.origins o ON o.id=d.origin_id
  JOIN corpus.contents c ON c.hash=r.content_hash
- `,token).Scan(&j.RevisionID,&j.DocumentID,&j.OriginID,&j.URL,&j.Title,&j.Snippet,&j.ContentHash,&j.RevisionHash,&j.Frame,&j.RawSize,&j.Attempts,&j.Eligible)
+ `,token).Scan(&j.RevisionID,&j.DocumentID,&j.OriginID,&j.URL,&j.Title,&j.Snippet,&j.Headings,&j.ContentHash,&j.RevisionHash,&j.Frame,&j.RawSize,&j.Attempts,&j.Eligible)
  if errors.Is(e,sql.ErrNoRows){return nil,nil};if e!=nil{return nil,e};return &j,nil
 }
 func(p Postgres) Finish(ctx context.Context,j Job,written bool)error{
