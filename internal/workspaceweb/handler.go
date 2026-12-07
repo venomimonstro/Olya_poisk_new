@@ -31,6 +31,7 @@ type Backend interface{
  Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
  Verify(context.Context,string,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
 }
+type SitemapRefresher interface{RequestSitemapRefresh(context.Context,string,string,string,string)(string,error)}
 type SitemapReporter interface{Sitemaps(context.Context,string,string,string)([]webmaster.SitemapRow,error)}
 type URLSubmitter interface{SubmitURL(context.Context,string,string,string,string,string)(string,error)}
 type RecrawlRequester interface{RequestRecrawl(context.Context,string,string,string,string)(string,error)}
@@ -71,7 +72,7 @@ type view struct{
  APIToken string
  Members []webmaster.Member
  Invitation string
- SitemapAllowed,SitemapPage bool
+ SitemapAllowed,SitemapPage,MapRefreshAllowed bool
  SitemapOrigin string
  Sitemaps []webmaster.SitemapRow
  SubmitAllowed bool
@@ -91,7 +92,7 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 <main><aside><h2>Проекты</h2>{{range .Projects}}<a class="project" href="/workspace?project={{.ID}}">{{.Name}}<small>{{.Role}}</small></a>{{else}}<p>Создайте первый проект.</p>{{end}}<form method="post" action="/workspace/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="name">Название проекта</label><input id="name" name="name" maxlength="160" required><button>Создать проект</button></form>{{if .TeamSetup}}<form method="post" action="/workspace/join"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="invite_token">Приглашение в проект</label><input id="invite_token" name="token" maxlength="43" autocomplete="off" required><button>Присоединиться</button></form>{{end}}</aside>
 <section><h1>Управление сайтами</h1>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{if $.SitemapAllowed}}<a href="/workspace/sitemaps?project={{$.Project}}&amp;property={{.ID}}">Sitemap</a>{{end}}{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}{{if and $.Owner $.PropertyReset}}<form method="post" action="/workspace/reset-verification"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{.ID}}"><label><input type="checkbox" name="confirm" value="yes" required> Приостановить права на сайт и аннулировать ранее выданные токены</label><button class="secondary">Сбросить подтверждение</button><small>Потребуется новый DNS-токен. Сайт не удаляется из поиска.</small></form>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
-{{if .SitemapPage}}<div class="panel"><h2>Карты сайта</h2><p><strong>{{.SitemapOrigin}}</strong> · Сохранённые задания: {{len .Sitemaps}} / 16</p><p>Текущий статус очереди и данные последнего успешного разбора показываются отдельно. Число записей может включать дочерние карты, повторы и пропущенные адреса; это не количество проиндексированных страниц.</p>{{range .Sitemaps}}<article><div><strong><code>{{.URL}}</code></strong><small>Уровень: {{.Depth}} · Попытки: {{.Attempts}}</small><p>Очередь: {{.QueueLabel}} · {{.ResultLabel}}</p>{{if .CheckedAt}}<small>Записей при последнем разборе: {{.Entries}} · {{.CheckedAt.Format "02.01.2006 15:04 MST"}}</small>{{end}}<small>Плановая дата: {{.DueAt.Format "02.01.2006 15:04 MST"}} (не гарантирует срок обхода)</small>{{if .SubmittedAt}}<small>Подано вручную: {{.SubmittedAt.Format "02.01.2006 15:04 MST"}}</small>{{else}}<small>Нет отметки ручной подачи</small>{{end}}</div></article>{{else}}<p>Сохранённых карт сайта пока нет.</p>{{end}}</div>{{end}}
+{{if .SitemapPage}}<div class="panel"><h2>Карты сайта</h2><p><strong>{{.SitemapOrigin}}</strong> · Сохранённые задания: {{len .Sitemaps}} / 16</p><p>Текущий статус очереди и данные последнего успешного разбора показываются отдельно. Число записей может включать дочерние карты, повторы и пропущенные адреса; это не количество проиндексированных страниц.</p>{{range .Sitemaps}}<article><div><strong><code>{{.URL}}</code></strong><small>Уровень: {{.Depth}} · Попытки: {{.Attempts}}</small><p>Очередь: {{.QueueLabel}} · {{.ResultLabel}}</p>{{if .CheckedAt}}<small>Записей при последнем разборе: {{.Entries}} · {{.CheckedAt.Format "02.01.2006 15:04 MST"}}</small>{{end}}<small>Плановая дата: {{.DueAt.Format "02.01.2006 15:04 MST"}} (не гарантирует срок обхода)</small>{{if .SubmittedAt}}<small>Подано вручную: {{.SubmittedAt.Format "02.01.2006 15:04 MST"}}</small>{{else}}<small>Нет отметки ручной подачи</small>{{end}}{{if and $.Owner $.MapRefreshAllowed (eq .Queue "done")}}<form method="post" action="/workspace/sitemap-refresh"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{$.Property}}"><input type="hidden" name="url" value="{{.URL}}"><button class="secondary">Запросить повторный обход Sitemap</button><small>Общий лимит с переобходом HTML: 5 на сайт за 24 часа, 1 на URL. Срок не гарантируется.</small></form>{{end}}</div></article>{{else}}<p>Сохранённых карт сайта пока нет.</p>{{end}}</div>{{end}}
 {{if and .SubmitAllowed .Owner}}<div class="panel"><h2>Добавить страницу или Sitemap</h2><p>Для подтверждённых и допущенных к обходу сайтов. Простые ASCII-адреса без параметров; XML-карты без сжатия.</p><form method="post" action="/workspace/submit"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="submit_property">Сайт</label><select id="submit_property" name="property" required><option value="">Выберите сайт</option>{{range .Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><label for="submit_kind">Тип задания</label><select id="submit_kind" name="kind"><option value="page">HTML-страница</option><option value="sitemap">Sitemap XML</option></select><label for="submit_url">Полный HTTPS-адрес</label><input id="submit_url" type="url" name="url" maxlength="1024" autocomplete="off" required><small>До 5 новых заданий на сайт за 24 часа. Постановка в очередь не гарантирует индексацию.</small><button>Добавить в очередь</button></form></div>{{end}}
 {{if and .InspectAllowed .ReportAllowed}}<div class="panel"><h2>Проверка URL</h2><p>Проверка сохранённого состояния обхода и публикации, без нового сетевого запроса.</p><form method="post" action="/workspace/inspect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="inspect_property">Подтверждённый сайт</label><select id="inspect_property" name="property" required><option value="">Выберите сайт</option>{{range .Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><label for="inspect_url">Полный HTTPS-адрес страницы</label><input id="inspect_url" type="url" name="url" maxlength="1024" autocomplete="off" required><small>Не вводите URL с секретными параметрами.</small><button>Проверить URL</button>{{if and .Owner .RecrawlAllowed}}<button class="secondary" formaction="/workspace/recrawl">Запросить переобход</button><small>Только для ранее завершённых заданий. До 5 запросов на сайт за 24 часа, не чаще одного на URL за 24 часа. Действует общий лимит; срок обхода не гарантируется.</small>{{end}}</form>{{with .Inspection}}<dl><dt>Адрес</dt><dd><code>{{.URL}}</code></dd><dt>Публикация</dt><dd>{{.StatusLabel}}</dd><dt>Очередь обхода</dt><dd>{{.QueueLabel}}</dd><dt>Попытки в текущем цикле</dt><dd>{{.Attempts}}</dd>{{if .LastChecked}}<dt>Последняя сохранённая проверка</dt><dd>{{.LastChecked.Format "02.01.2006 15:04 MST"}}</dd>{{end}}{{if .DueAt}}<dt>Плановая дата в очереди</dt><dd>{{.DueAt.Format "02.01.2006 15:04 MST"}}</dd>{{end}}</dl><p>Это состояние в базе, а не проверка фактического присутствия в выдаче. Точная причина скрытия не всегда известна.</p>{{end}}</div>{{end}}
 {{if .Report}}<div class="panel"><h2>Индексация</h2>{{if not .Report.Coverage.Registered}}<p>Сайт ещё не зарегистрирован в системе обхода.</p>{{else}}{{if not .Report.Coverage.Approved}}<p>Источник не допущен к индексации.</p>{{end}}<div class="stats"><div><small>Известные URL</small><strong>{{.Report.Coverage.Known}}</strong></div><div><small>Опубликовано</small><strong>{{.Report.Coverage.Published}}</strong></div><div><small>В очереди</small><strong>{{.Report.Coverage.Queued}}</strong></div><div><small>Ошибки обхода</small><strong>{{.Report.Coverage.Failed}}</strong></div></div><p>Обрабатывается: {{.Report.Coverage.Leased}} · Приостановлено: {{.Report.Coverage.Paused}} · Завершено: {{.Report.Coverage.Done}} · Документов: {{.Report.Coverage.Documents}} · Скрыто: {{.Report.Coverage.Hidden}}</p>{{if .Report.Coverage.LastChecked}}<p>Последняя проверка: {{.Report.Coverage.LastChecked.Format "02.01.2006 15:04 MST"}}</p>{{end}}<small>Приостановленные задания исключены из активной очереди, но остаются в числе известных URL. Данные реестра публикаций PostgreSQL, не независимая сверка поискового индекса.</small>{{end}}</div>
@@ -163,6 +164,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if p.Project!=""&&!idPattern.MatchString(p.Project){w.WriteHeader(400);return}
  }
  projects,e:=h.store.Projects(ctx,session);if e!=nil{w.WriteHeader(403);return};p.Projects=projects
+ mapRefresh,hasMapRefresh:=h.store.(SitemapRefresher);p.MapRefreshAllowed=hasMapRefresh
  sitemapReporter,hasSitemaps:=h.store.(SitemapReporter);p.SitemapAllowed=hasSitemaps
  submitter,hasSubmit:=h.store.(URLSubmitter);p.SubmitAllowed=hasSubmit
  recrawl,hasRecrawl:=h.store.(RecrawlRequester);p.RecrawlAllowed=hasRecrawl
@@ -225,6 +227,24 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    }
    if e!=nil{w.WriteHeader(409);return}
    http.Redirect(w,r,"/workspace/report?project="+p.Project+"&property="+property+"&days=30",303);return
+  case "/workspace/sitemap-refresh":
+   property:=r.PostForm.Get("property")
+   if !hasMapRefresh||!hasSitemaps||!p.Owner||!fields(r,"csrf","project","property","url")||!idPattern.MatchString(property){w.WriteHeader(403);return}
+   props,e:=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}
+   verified:=false;for _,prop:=range props{if prop.ID==property&&prop.Verified{verified=true;break}}
+   if !verified{w.WriteHeader(403);return}
+   status,e:=mapRefresh.RequestSitemapRefresh(ctx,session,p.Project,property,r.PostForm.Get("url"))
+   if e!=nil{p.Message="Не удалось запросить повторный обход карты."}else{
+    switch status{
+    case "scheduled":p.Message="Запрос на повторный обход Sitemap принят."
+    case "already_due":p.Message="Карта уже ожидает планового переобхода."
+    case "not_eligible":p.Message="Требуется ранее завершённое разрешённое XML-задание."
+    case "cooldown":p.Message="Повторный запрос доступен не ранее чем через 24 часа."
+    case "quota":p.Message="Общий лимит переобхода исчерпан."
+    default:w.WriteHeader(503);return
+    }
+   }
+   p.Property=property;p.SitemapPage=true
   case "/workspace/submit":
    property,kind:=r.PostForm.Get("property"),r.PostForm.Get("kind")
    if !hasSubmit||!p.Owner||!fields(r,"csrf","project","property","url","kind")||!idPattern.MatchString(property)||kind!="page"&&kind!="sitemap"{w.WriteHeader(403);return}
