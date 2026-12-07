@@ -1,0 +1,3 @@
+# S11 — exact duplicate diagnostics
+
+Read-only report for a verified HTTPS property. Exact case-sensitive nonempty title/description and normalized body SHA-256 comparisons against latest eligible revisions among first 2000 retained documents by ID. At most 50 matches with a 51st-row overflow indicator. Not a complete crawl or near-duplicate detector; no ranking or publication changes. Existing report_scope and SSR CSRF checks. Migration 0049 adds origin/id index and narrow EXECUTE grant. Adapter regression added; local execution, live DDL, plans, full build and browser acceptance pending. Production gate CLOSED.
