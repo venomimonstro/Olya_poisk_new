@@ -42,6 +42,10 @@ type OriginScore struct {
 }
 
 type Diagnostic struct {
+	Algorithm       string        `json:"algorithm"`
+	EvidenceSHA256  string        `json:"evidence_sha256"`
+	RawHostEdges    int           `json:"raw_unique_host_edges"`
+	ReciprocalEdges int           `json:"excluded_reciprocal_edges"`
 	Version         int64         `json:"publication_version"`
 	ObservedAt      time.Time     `json:"observed_at"`
 	Hosts           int           `json:"hosts"`
@@ -129,7 +133,7 @@ func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 	if err := ctx.Err(); err != nil {
 		return Diagnostic{}, err
 	}
-	out := Diagnostic{Version: s.Version, ObservedAt: s.ObservedAt, Scores: []OriginScore{}}
+	out := Diagnostic{Algorithm: DiagnosticAlgorithm, Version: s.Version, ObservedAt: s.ObservedAt, Scores: []OriginScore{}}
 	nodes := append([]OriginNode(nil), s.Origins...)
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
 	byHost := map[string]int64{}
@@ -187,6 +191,16 @@ func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 			edges = append(edges, Edge{From: from, To: to})
 		}
 	}
+	var err error
+	out.EvidenceSHA256, err = evidenceDigest(nodes, s.Edges)
+	if err != nil {
+		return Diagnostic{}, err
+	}
+	edges, out.ReciprocalEdges, err = independentEdges(ctx, edges)
+	if err != nil {
+		return Diagnostic{}, err
+	}
+	out.RawHostEdges = len(edges) + out.ReciprocalEdges
 	out.Hosts = len(graph)
 	if len(graph) == 0 {
 		return out, nil

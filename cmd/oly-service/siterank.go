@@ -49,5 +49,5 @@ func runSiteRank(ctx context.Context, args []string) error {
 		Schema     int                 `json:"schema"`
 		Diagnostic siterank.Diagnostic `json:"diagnostic"`
 		Published  bool                `json:"published"`
-	}{Schema: 1, Diagnostic: report, Published: false})
+	}{Schema: 2, Diagnostic: report, Published: false})
 }
