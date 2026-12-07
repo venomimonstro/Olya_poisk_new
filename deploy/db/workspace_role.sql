@@ -10,4 +10,5 @@ GRANT EXECUTE ON FUNCTION workspace.create_counter(bytea,uuid,uuid,text),workspa
 GRANT EXECUTE ON FUNCTION workspace.invite_member(bytea,uuid,text,text,bytea),workspace.accept_invitation(bytea,bytea),workspace.list_team(bytea,uuid),workspace.change_member(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.api_plans(bytea,uuid),workspace.api_keys(bytea,uuid),workspace.issue_api_key(bytea,uuid,text,uuid,text,bytea),workspace.revoke_api_key(bytea,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.reset_property_verification(bytea,uuid,uuid) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.inspect_url(bytea,uuid,uuid,text) TO oly_workspace;
 COMMIT;
