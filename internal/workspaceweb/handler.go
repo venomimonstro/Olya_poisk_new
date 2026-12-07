@@ -31,6 +31,7 @@ type Backend interface{
  Issue(context.Context,string,string,string,webmaster.Method)(webmaster.Issued,error)
  Verify(context.Context,string,string,string,webmaster.TXTResolver,webmaster.FileGetter)(string,error)
 }
+type PropertyReset interface{ResetVerification(context.Context,string,string,string)error}
 type APISetup interface{
  APISettings(context.Context,string,string)(webmaster.APISettings,error)
  IssueAPIKey(context.Context,string,string,string,string)(string,error)
@@ -66,6 +67,7 @@ type view struct{
  APIToken string
  Members []webmaster.Member
  Invitation string
+ PropertyReset bool
  ReportAllowed bool
  Owner bool
  Projects []webmaster.Project
@@ -77,7 +79,7 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 <body><header><a class="brand" href="/workspace">aionet<span> / Webmaster</span></a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Выйти</button></form></header>
 <main><aside><h2>Проекты</h2>{{range .Projects}}<a class="project" href="/workspace?project={{.ID}}">{{.Name}}<small>{{.Role}}</small></a>{{else}}<p>Создайте первый проект.</p>{{end}}<form method="post" action="/workspace/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="name">Название проекта</label><input id="name" name="name" maxlength="160" required><button>Создать проект</button></form>{{if .TeamSetup}}<form method="post" action="/workspace/join"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="invite_token">Приглашение в проект</label><input id="invite_token" name="token" maxlength="43" autocomplete="off" required><button>Присоединиться</button></form>{{end}}</aside>
 <section><h1>Управление сайтами</h1>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
-{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}{{if and $.Owner $.PropertyReset}}<form method="post" action="/workspace/reset-verification"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{.ID}}"><label><input type="checkbox" name="confirm" value="yes" required> Приостановить права на сайт и аннулировать ранее выданные токены</label><button class="secondary">Сбросить подтверждение</button><small>Потребуется новый DNS-токен. Сайт не удаляется из поиска.</small></form>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
 {{if .Report}}<div class="panel"><h2>Индексация</h2>{{if not .Report.Coverage.Registered}}<p>Сайт ещё не зарегистрирован в системе обхода.</p>{{else}}{{if not .Report.Coverage.Approved}}<p>Источник не допущен к индексации.</p>{{end}}<div class="stats"><div><small>Известные URL</small><strong>{{.Report.Coverage.Known}}</strong></div><div><small>Опубликовано</small><strong>{{.Report.Coverage.Published}}</strong></div><div><small>В очереди</small><strong>{{.Report.Coverage.Queued}}</strong></div><div><small>Ошибки обхода</small><strong>{{.Report.Coverage.Failed}}</strong></div></div><p>Обрабатывается: {{.Report.Coverage.Leased}} · Приостановлено: {{.Report.Coverage.Paused}} · Завершено: {{.Report.Coverage.Done}} · Документов: {{.Report.Coverage.Documents}} · Скрыто: {{.Report.Coverage.Hidden}}</p>{{if .Report.Coverage.LastChecked}}<p>Последняя проверка: {{.Report.Coverage.LastChecked.Format "02.01.2006 15:04 MST"}}</p>{{end}}<small>Приостановленные задания исключены из активной очереди, но остаются в числе известных URL. Данные реестра публикаций PostgreSQL, не независимая сверка поискового индекса.</small>{{end}}</div>
 <div class="panel"><h2>AIONET Metrics</h2>{{if .CounterSetup}}{{if .Counter}}<p>Идентификатор счётчика: <code>{{.Counter.ID}}</code> ({{if .Counter.Active}}активен{{else}}отключён{{end}})</p><p>Для установки требуется адрес отдельного HTTPS-коллектора, заданный оператором. После установки вызовите <code>OLYMetrics.pageview("home")</code> или <code>OLYMetrics.goal("lead")</code> для зарегистрированной цели.</p><p>Зарегистрированные ключи:</p><ul>{{range .Counter.Keys}}<li><code>{{.Kind}} / {{.Key}}</code>{{if not .Active}} (отключён){{end}}</li>{{end}}</ul>{{if and .Owner .Counter.Active}}<form method="post" action="/workspace/key"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><label for="kind">Тип события</label><select id="kind" name="kind"><option value="pageview">Просмотр</option><option value="goal">Цель</option></select><label for="key">Ключ (без персональных данных)</label><input id="key" name="key" pattern="[a-z][a-z0-9_-]{0,47}" maxlength="48" required><button>Добавить ключ</button></form>{{end}}{{else}}<p>Счётчик ещё не создан.</p>{{if .Owner}}<form method="post" action="/workspace/counter"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><button>Создать счётчик</button></form>{{end}}{{end}}{{end}}<nav aria-label="Период отчёта"><a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=7">7 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=30">30 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=90">90 дней</a></nav><p>Период: {{.Period}} дней, UTC. Сегодняшние данные неполные.</p><div class="stats"><div><small>Просмотры</small><strong>{{.Report.Pageviews}}</strong></div><div><small>Цели</small><strong>{{.Report.Goals}}</strong></div></div><small>Количество зарегистрированных событий, не уникальные посетители. Нулевые значения могут означать отсутствие установленного счётчика.</small><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Просмотры</th><th>Цели</th></tr></thead><tbody>{{range .Report.Days}}<tr><td>{{.Date}}</td><td>{{.Pageviews}}</td><td>{{.Goals}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if and .Owner .APISetup}}<div class="panel"><h2>AIONET API</h2><p>Ключи для серверной интеграции. Не размещайте секрет в браузере или публичном коде.</p>{{range .API.Plans}}<article><div><strong>{{.Product}}</strong><small>{{if .Active}}Активен{{else}}Недоступен{{end}} · Использовано: {{.Used}} / {{.Limit}} за месяц UTC</small><small>До {{.Until.Format "02.01.2006"}}</small></div></article>{{else}}<p>Нет подключённых тарифов API.</p>{{end}}
@@ -144,6 +146,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if p.Project!=""&&!idPattern.MatchString(p.Project){w.WriteHeader(400);return}
  }
  projects,e:=h.store.Projects(ctx,session);if e!=nil{w.WriteHeader(403);return};p.Projects=projects
+ reset,hasReset:=h.store.(PropertyReset);p.PropertyReset=hasReset
  team,hasTeam:=h.store.(TeamSetup);p.TeamSetup=hasTeam
  api,hasAPI:=h.store.(APISetup);p.APISetup=hasAPI
  if p.Project!=""{
@@ -201,6 +204,11 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    }
    if e!=nil{w.WriteHeader(409);return}
    http.Redirect(w,r,"/workspace/report?project="+p.Project+"&property="+property+"&days=30",303);return
+  case "/workspace/reset-verification":
+   property:=r.PostForm.Get("property")
+   if !hasReset||!p.Owner||!fields(r,"csrf","project","property","confirm")||!idPattern.MatchString(property)||r.PostForm.Get("confirm")!="yes"{w.WriteHeader(403);return}
+   if e:=reset.ResetVerification(ctx,session,p.Project,property);e!=nil{w.WriteHeader(409);return}
+   http.Redirect(w,r,"/workspace?project="+p.Project,303);return
   case "/workspace/verify":
    if !p.Owner||!fields(r,"csrf","project","challenge")||!idPattern.MatchString(r.PostForm.Get("challenge")){w.WriteHeader(403);return}
    _,e:=h.store.Verify(ctx,session,p.Project,r.PostForm.Get("challenge"),h.dns,nil)
