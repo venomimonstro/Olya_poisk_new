@@ -21,9 +21,9 @@ import (
 )
 
 func run(ctx context.Context,args []string)error{
- if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review|import|seed|queue|serve [options]")}
+ if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review|import|seed|queue|archive-plan|archive-import|archive-withdraw|serve [options]")}
  action:=args[0]
- if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="seed"&&action!="queue"&&action!="serve"{return errors.New("invalid source command")}
+ if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="seed"&&action!="queue"&&action!="serve"&&action!="archive-plan"&&action!="archive-import"&&action!="archive-withdraw"{return errors.New("invalid source command")}
  fs:=flag.NewFlagSet(action,flag.ContinueOnError)
  dsnFile:=fs.String("dsn-file","","private absolute DSN file")
  origin:=fs.String("origin","","exact source origin")
@@ -32,13 +32,23 @@ func run(ctx context.Context,args []string)error{
  reason:=fs.String("reason","","review reference, no secrets")
  limit:=fs.Int("limit",50,"discovery cap (policy) or page size (list)")
  after:=fs.Int64("after",0,"list cursor")
- input:=fs.String("input","","bounded text file of origins")
+ input:=fs.String("input","","bounded text file of origins or CDX JSONL")
+ archiveHash:=fs.String("archive-sha256","","reviewed archive plan SHA256")
  target:=fs.String("url","","normalized seed URL")
  kind:=fs.String("kind","page","page or sitemap")
  listen:=fs.String("listen","127.0.0.1:8090","private operator UI")
  secretFile:=fs.String("secret-file","","private UI password file")
  if e:=fs.Parse(args[1:]);e!=nil{return e}
- if fs.NArg()!=0||*dsnFile==""{return errors.New("invalid options")}
+ if fs.NArg()!=0{return errors.New("invalid options")}
+ var archive sourceadmin.ArchivePlan
+ if action=="archive-plan"||action=="archive-import"{
+  f,err:=os.Open(*input);if err!=nil{return errors.New("archive input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>1<<20{return errors.New("bounded CDX JSONL file required")}
+  archive,err=sourceadmin.ParseCDX(f,*origin,time.Now().UTC());if err!=nil{return errors.New("invalid or empty archive plan")}
+  if action=="archive-plan"{return json.NewEncoder(os.Stdout).Encode(archive)}
+  if os.Getenv("AIONET_ARCHIVE_CONFIRM")!="REVIEWED_ARCHIVE_RIGHTS_OPT_OUT_AND_PLAN"||*id<1||*expected<1||*archiveHash!=archive.SHA256{return errors.New("explicit archive rights and exact plan review required")}
+ }
+ if action=="archive-withdraw"&&os.Getenv("AIONET_ARCHIVE_WITHDRAW")!="REVIEWED_UNCLAIMED_ARCHIVE_JOBS_ONLY"{return errors.New("explicit archive withdrawal review required")}
+ if *dsnFile==""{return errors.New("missing DSN")}
  if action=="approve"&&os.Getenv("AIONET_SOURCE_APPROVAL")!="REVIEWED_CRAWL_AND_REUSE_RIGHTS"{return errors.New("explicit rights review required")}
  dsn,e:=runtimecfg.ReadSecret(*dsnFile);if e!=nil{return e}
  db,e:=runtimecfg.OpenDB(ctx,dsn,"oly_source_admin",false);if e!=nil{return e};defer db.Close()
@@ -57,6 +67,8 @@ func run(ctx context.Context,args []string)error{
  case "list":output,e=s.List(ctx,*after,*limit)
  case "import":
   f,err:=os.Open(*input);if err!=nil{return errors.New("source input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>64<<10{return errors.New("bounded regular file required")};raw,err:=io.ReadAll(io.LimitReader(f,(64<<10)+1));if err!=nil{return errors.New("source input unavailable")};output,e=s.Import(ctx,string(raw),*reason)
+ case "archive-import":output,e=s.ImportArchive(ctx,*id,*expected,archive,*reason)
+ case "archive-withdraw":var n int;n,e=s.WithdrawArchive(ctx,*id,*expected,*archiveHash,*reason);output=map[string]int{"withdrawn":n}
  case "seed":output,e=s.Seed(ctx,*id,*expected,*target,*kind,*reason)
  case "queue":output,e=s.Queue(ctx,*id)
  case "reviews":output,e=s.PendingReviews(ctx,*after,*limit)

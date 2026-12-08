@@ -37,7 +37,7 @@
 | A2 SmartCrawler transport | IMPLEMENTED_PENDING_ACCEPTANCE | Optional pinned HTTP/1.1 pool, adaptive claim admission, RSS/Atom XML discovery, bounded validator header hints; baseline remains default, measured A1/canary acceptance pending. |
 | A3 Predictive scheduling | IMPLEMENTED_PENDING_ACCEPTANCE | Persisted bounded page/origin-type prediction, shadow/apply, reviewed demand hints, automatic trap filters and template diagnostics; A/B acceptance pending. |
 | A4 AIONET Sync | IMPLEMENTED_PENDING_ACCEPTANCE | Scoped native event API, preregistered IndexNow-compatible input, lifecycle, bounded quota/replay and fenced queue admission; integration acceptance pending. |
-| A5 CMS & Common Crawl | PLANNED | CMS integration и selective import |
+| A5 CMS & Common Crawl | IMPLEMENTED_PENDING_ACCEPTANCE | PHP Sync client and CMS adapters, selective local CDX URL import with transactional provenance; live CMS/SQL acceptance pending. |
 | A6 Compact storage | IN_PROGRESS | CAS lifecycle и измерения codecs |
 | A7 Engine abstraction | IN_PROGRESS | Manticore/Tantivy/PISA comparison |
 | A8 Ranking & sharding | PLANNED | LTR/merge/quality |
@@ -175,3 +175,11 @@ A3 offline dense daily trace replay and regression tests added; product deadline
 0066 scoped Sync credentials, owner-only UI, native idempotent event receipts, local preregistered IndexNow GET/POST subset, shared daily caps and per-job cooldown, safe update/delete verification via existing crawler, retention and optional TLS routes. No official IndexNow membership or automated file-proof lookup, no live activation. docs/A4_HANDOFF.md.
 
 A4 final initial handoff: 19 implemented pending acceptance, 14 remain. Regression tests added, execution not claimed. Capacity failures consume quota but leave jobs unchanged. Exact property/credential identity rechecked after lock.
+
+## A5 initial implementation handoff
+
+0067 atomic reviewed Common Crawl CDX URL hints, provenance and exact source policy, offline preview; PHP local queue and WordPress/Bitrix adapters, generic CMSMarketCore integration contract. No archived body import or external CMS repository edits. docs/A5_HANDOFF.md. Initial implementation pending acceptance.
+
+A5 adds exact reviewed file hash requirement, bounded pre-claim withdrawal with retained provenance, explicit CMSMarketCore bridge and regression fixtures. 20 implemented pending acceptance; 13 remain. Live CMS/SQL and full build pending.
+
+PHP 8.4.24 CLI: PASS php -l for Client.php, CMSMarketCore.php and test.php; PASS local queue/bridge fixture. Exact Git blob SHA1 matches: 710557cf8477f856ab606bcdd518198e83bae06b, d043739cf9d6eee89e7eb62089dc7866bf88ea7b, bf5a6907124dc5875c12051a65571af825f667aa. No network or actual CMS used. Go parser fixture added, not executed; full build and real SQL/WordPress/Bitrix/CMSMarketCore installation remain pending.

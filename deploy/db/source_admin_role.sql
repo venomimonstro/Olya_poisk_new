@@ -9,4 +9,5 @@ GRANT USAGE ON SCHEMA workspace TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION workspace.pending_source_reviews(bigint,integer),workspace.decide_source_review(bigint,text,text) TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.import_sources(text[],text),crawl.source_queue(bigint),crawl.seed_source(bigint,bigint,text,text,text) TO oly_source_admin;
 GRANT SELECT ON crawl.seed_audit TO oly_source_admin;
+GRANT EXECUTE ON FUNCTION crawl.import_archive(bigint,bigint,text,text,jsonb,text),crawl.withdraw_archive(bigint,bigint,text,text) TO oly_source_admin;
 COMMIT;

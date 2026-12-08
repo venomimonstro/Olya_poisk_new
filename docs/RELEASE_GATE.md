@@ -29,3 +29,5 @@ A2 implementation is available as a disabled-by-default private transport/contro
 A3 initial predictive profiles, shadow/apply scheduling, reviewed demand and template/trap diagnostics implemented; live chronological A/B and false-exclusion/SQL acceptance pending. See docs/A3_HANDOFF.md.
 
 A4 initial scoped Sync/native idempotency and preregistered local IndexNow-format adapter implemented, disabled by default. Live SQL/negative auth/quotas/latency and actual corpus acceptance pending. No official IndexNow federation.
+
+A5: selective reviewed CDX URL admission and CMS Sync adapters available; actual external CMS installation, lawful corpus/SQL and delivery acceptance pending. No WARC body import or public launch.
