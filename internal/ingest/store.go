@@ -46,8 +46,6 @@ func(s Store) CommitProfiled(ctx context.Context,j Job,in document.Input,etag st
  origin,e:=validate(j);if e!=nil{return out,e}
  if s.DB==nil||s.Codec==nil{return out,errors.New("ingestion unavailable")}
  p,e:=document.Prepare(in);if e!=nil{return out,e}
- frame,e:=s.Codec.Encode([]byte(p.Body));if e!=nil{return out,e}
- decoded,e:=s.Codec.Decode(frame,len(p.Body));if e!=nil||sha256.Sum256(decoded)!=p.ContentHash{return out,errors.New("content frame verification failed")}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return out,e};defer tx.Rollback()
  // Serialize against policy updates and lease selection before locking the job.
  var actualOrigin string;var allowed bool;var originPolicy int64
@@ -66,11 +64,8 @@ func(s Store) CommitProfiled(ctx context.Context,j Job,in document.Input,etag st
   e=tx.QueryRowContext(ctx,`SELECT id FROM corpus.revisions WHERE id=$1 AND document_id=$2 AND revision_hash=$3 AND policy_version=$4 AND origin_policy_version=$5`,latest.Int64,out.DocumentID,p.RevisionHash[:],policy,originPolicy).Scan(&rev)
   if e==nil{out.RevisionID=rev;out.Reused=true}else if !errors.Is(e,sql.ErrNoRows){return Receipt{},e}
  }
+ if e=ensureContent(ctx,tx,s.Codec,[]byte(p.Body),p.ContentHash,!out.Reused);e!=nil{return Receipt{},e}
  if !out.Reused{
-  if _,e=tx.ExecContext(ctx,`INSERT INTO corpus.contents(hash,codec,raw_size,payload) VALUES($1,'zstd',$2,$3) ON CONFLICT(hash) DO NOTHING`,p.ContentHash[:],len(p.Body),frame);e!=nil{return Receipt{},e}
-  // Verify length of the existing deduplicated block; full hash is checked on decode.
-  var size int
-  if e=tx.QueryRowContext(ctx,"SELECT raw_size FROM corpus.contents WHERE hash=$1",p.ContentHash[:]).Scan(&size);e!=nil{return Receipt{},e};if size!=len(p.Body){return Receipt{},errors.New("content hash collision or corruption")}
   e=tx.QueryRowContext(ctx,`INSERT INTO corpus.revisions(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key,heading_profile,profile_version,page_kind,script_group,quality_flags,token_count,simhash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,1,$15,$16,$17,$18,$19) RETURNING id`,out.DocumentID,p.ContentHash[:],p.RevisionHash[:],policy,originPolicy,p.Title,p.Description,p.Snippet,p.Headings,p.CMS,p.CMSConfidence,p.SchemaTypes,p.ProductKey(),p.HeadingProfile,p.Profile.Kind,p.Profile.Language,p.Profile.Flags,p.TokenCount,int64(p.SimHash)).Scan(&out.RevisionID);if e!=nil{return Receipt{},e}
   if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET latest_revision_id=$1 WHERE id=$2",out.RevisionID,out.DocumentID);e!=nil{return Receipt{},e}
  }

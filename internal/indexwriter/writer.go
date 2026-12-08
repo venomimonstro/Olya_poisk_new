@@ -6,7 +6,6 @@ package indexwriter
 import (
  "context"
  "crypto/rand"
- "crypto/sha256"
  "encoding/hex"
  "errors"
  "fmt"
@@ -53,9 +52,8 @@ func record(j Job,codec contentcodec.Codec)(Record,error){
  if j.RevisionID<=0||j.DocumentID<=0||j.OriginID<=0||len(j.ContentHash)!=32||len(j.RevisionHash)!=32||j.RawSize<1||j.RawSize>contentcodec.MaxRaw||len(j.Frame)<1||len(j.Frame)>contentcodec.MaxEncoded||len(j.Title)>8192||len(j.Snippet)>2048||len(j.Headings)>8192{return Record{},errors.New("invalid stored revision")}
  n,e:=registry.Normalize(j.URL);if e!=nil||n!=j.URL{return Record{},errors.New("invalid stored URL")}
  u,e:=url.Parse(n);if e!=nil{return Record{},e}
- body,e:=codec.Decode(j.Frame,j.RawSize);if e!=nil{return Record{},e}
- sum:=sha256.Sum256(body)
- if len(body)!=j.RawSize||!utf8.Valid(body)||!utf8.ValidString(j.Title)||!utf8.ValidString(j.Snippet)||!utf8.ValidString(j.Headings)||hex.EncodeToString(sum[:])!=hex.EncodeToString(j.ContentHash){return Record{},errors.New("content integrity check failed")}
+ body,e:=contentcodec.Verify(codec,j.Frame,j.RawSize,j.ContentHash);if e!=nil{return Record{},e}
+ if !utf8.ValidString(j.Title)||!utf8.ValidString(j.Snippet)||!utf8.ValidString(j.Headings){return Record{},errors.New("revision metadata integrity failed")}
  // SiteID currently uses the origin ID. Replace with explicit verified site
  // grouping when the site registry is implemented; no cross-origin merge.
  return Record{j.RevisionID,j.DocumentID,j.OriginID,u.Hostname(),j.URL,j.Title,j.Snippet,string(body),hex.EncodeToString(j.RevisionHash),j.Headings},nil

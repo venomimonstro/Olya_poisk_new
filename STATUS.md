@@ -38,7 +38,7 @@
 | A3 Predictive scheduling | IMPLEMENTED_PENDING_ACCEPTANCE | Persisted bounded page/origin-type prediction, shadow/apply, reviewed demand hints, automatic trap filters and template diagnostics; A/B acceptance pending. |
 | A4 AIONET Sync | IMPLEMENTED_PENDING_ACCEPTANCE | Scoped native event API, preregistered IndexNow-compatible input, lifecycle, bounded quota/replay and fenced queue admission; integration acceptance pending. |
 | A5 CMS & Common Crawl | IMPLEMENTED_PENDING_ACCEPTANCE | PHP Sync client and CMS adapters, selective local CDX URL import with transactional provenance; live CMS/SQL acceptance pending. |
-| A6 Compact storage | IN_PROGRESS | CAS lifecycle и измерения codecs |
+| A6 Compact storage | IMPLEMENTED_PENDING_ACCEPTANCE | Verified CAS reuse, scrub, storage accounting and codec lab; physical corpus/engine acceptance pending. |
 | A7 Engine abstraction | IN_PROGRESS | Manticore/Tantivy/PISA comparison |
 | A8 Ranking & sharding | PLANNED | LTR/merge/quality |
 | A9 Frontier | IN_PROGRESS | Durable compact queue |
@@ -183,3 +183,11 @@ A4 final initial handoff: 19 implemented pending acceptance, 14 remain. Regressi
 A5 adds exact reviewed file hash requirement, bounded pre-claim withdrawal with retained provenance, explicit CMSMarketCore bridge and regression fixtures. 20 implemented pending acceptance; 13 remain. Live CMS/SQL and full build pending.
 
 PHP 8.4.24 CLI: PASS php -l for Client.php, CMSMarketCore.php and test.php; PASS local queue/bridge fixture. Exact Git blob SHA1 matches: 710557cf8477f856ab606bcdd518198e83bae06b, d043739cf9d6eee89e7eb62089dc7866bf88ea7b, bf5a6907124dc5875c12051a65571af825f667aa. No network or actual CMS used. Go parser fixture added, not executed; full build and real SQL/WordPress/Bitrix/CMSMarketCore installation remain pending.
+
+## A6 initial implementation handoff
+
+0068 read-only storage accounting and bounded CAS scrub, verified deduplicated block reuse before compression, common integrity check on index read. Initial scope pending acceptance; no measured production corpus bytes or automatic near-duplicate merge. docs/A6_HANDOFF.md.
+
+A6: codec level/dictionary holdout comparison, physical directory inventory, scrub regression and integrity regression added. Initial scope 21 implemented pending acceptance; 12 remain. No real corpus benchmarks, storage tier migration, automatic recompression or production gate approval.
+
+Local exact-blob verification: Go 1.23.2 GO111MODULE=off go test -race -count=1 PASS TestVerifyContent (codec.go 5215e3468a18ce62fe11a53d69aa825ad41ac11e, integrity.go f6f24181faa7b3dce755330f6094be886fbb612d, integrity_test.go 9b311079809f1370c1e1d0f600c3a6af23b9c481). Python 3.13.5/libzstd 1.5.7 unittest PASS TestRoundtripAndLeakage fixture (storage_codec_lab.py acd028448460ea0eb90a54270d87986cb2e82923 and test_storage_codec_lab.py 0ae3304e8d5d5800e3c597c0b0eac453136ca189); 6 profiles roundtripped on 32 synthetic holdout bodies, group and exact content leakage rejected. No empirical real corpus compression ratio. Storage-files and scrub regression tests added, not executed. Full build and live SQL pending.

@@ -31,3 +31,5 @@ A3 initial predictive profiles, shadow/apply scheduling, reviewed demand and tem
 A4 initial scoped Sync/native idempotency and preregistered local IndexNow-format adapter implemented, disabled by default. Live SQL/negative auth/quotas/latency and actual corpus acceptance pending. No official IndexNow federation.
 
 A5: selective reviewed CDX URL admission and CMS Sync adapters available; actual external CMS installation, lawful corpus/SQL and delivery acceptance pending. No WARC body import or public launch.
+
+A6 initial verified CAS reuse and read-only storage audit/scrub; actual full-corpus disk, load, fault recovery and codec acceptance pending. No automatic deletion or experimental codec activation.
