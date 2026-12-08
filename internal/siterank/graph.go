@@ -56,6 +56,11 @@ func Calculate(ctx context.Context,sites []Site,edges []Edge)(Report,error){
   if residual<=1e-8{report.Converged=true;break}
  }
  report.UniqueEdges=len(distinct)
+ return scoreRanks(ctx,nodes,rank,in,report)
+}
+
+func scoreRanks(ctx context.Context,nodes []Site,rank []float64,in []int,report Report)(Report,error){
+ n:=len(nodes)
  // Percentile ties get their midpoint. Unknown/weakly observed sites stay
  // near neutral instead of receiving an arbitrary zero or top score.
  order:=make([]int,n);for i:=range order{order[i]=i}

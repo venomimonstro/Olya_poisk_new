@@ -42,7 +42,7 @@
 | A7 Engine abstraction | IMPLEMENTED_PENDING_ACCEPTANCE | Versioned baseline capability contract and isolated same-snapshot Manticore/Tantivy/PISA runners; live engine comparison pending. |
 | A8 Ranking & sharding | IMPLEMENTED_PENDING_ACCEPTANCE | Bounded shard adapters, routing/rebalance plan, policy-first rank fusion and private CPU LTR; production distribution and acceptance pending. |
 | A9 Frontier | IMPLEMENTED_PENDING_ACCEPTANCE | Durable due indexes, bounded batch refresh/discovery, shared empty-claim coalescing; DB/load/restart acceptance pending. |
-| A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
+| A10 Incremental SiteRank | IMPLEMENTED_PENDING_ACCEPTANCE | Compact CSR, versioned checkpoint, bounded residual propagation and periodic full reference; private diagnostic only, real corpus acceptance pending. |
 | A11 Governor | IN_PROGRESS | Adaptive resource control и workers |
 | A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
 | A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
@@ -212,3 +212,9 @@ Local exact-blob Go 1.23.2 verification: GO111MODULE=off go test -race -count=1 
 
 Local exact-blob Go 1.23.2: GO111MODULE=off go test -race -count=1 -v . PASS TestConcurrentEmptyPoll and TestErrorsAndCancellation; go vet PASS. gate.go 0bf0478f2009e3e1421485ba5d122b7bf8bbfa08, gate_test.go c7091ad90ca387d044616fbb07990b5690d69774. Eight simultaneous empty polls -> one synthetic claim callback; successful callbacks not cached, DB errors not suppressed, cancelled request rejected. Not a real PostgreSQL throughput measurement. Frontier invalid-input tests added, not executed. Full project build and real concurrent SQL acceptance pending (no psql here).
 24 initial implementations pending acceptance; 9 remain. No active optimized profile or measured DB savings.
+
+A10 initial private incremental solver implementation; checkpoint/delta/reference, existing serving timer unchanged. Real graph and full build pending. docs/A10_HANDOFF.md.
+
+A10 adds regression fixtures, exclusive checkpoint lock before snapshot, explicit clock/version rollback rejection. 25 initial implementations pending acceptance; 8 remain. Live corpus and full build pending.
+
+Local Go 1.23.2 linux/amd64, exact Git blobs: graph.go b6aac7eaf66db43ff98adcf7949c4ef96b0de33e, delta.go 689800d03ddddafa82aa71f5a93e0c15c8875d3e, delta_state.go 4df901bd2d6439f4d0f5cf7291e800c9de3f1116, delta_test.go 3dbfa7d8547ee06ba6a6565a155bdf9068b6303f. GO111MODULE=off go test -race -count=1 -v . PASS (3 tests: TestIncrementalReferenceAndDelta, TestRankStateRecovery, TestInvalidCheckpointAndCancel), go vet PASS. Synthetic 40 nodes/80 edges, reference comparison, metadata-only updates, periodic reconciliation, rollback rejection, stale/large-delta fallback, invalid checkpoint, concurrent lock and symlink rejection. Full project build not executed: local Go 1.23.2 and GitHub DNS unavailable; real DB snapshot and graph quality/CPU/RSS acceptance pending.

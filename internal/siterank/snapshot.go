@@ -126,6 +126,10 @@ func LoadSnapshot(ctx context.Context, db *sql.DB) (Snapshot, error) {
 // Evaluate collapses scheme aliases and PSL registrable groups. Private PSL
 // suffixes remain tenant boundaries. Grouping is not proof of common ownership.
 func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
+ return evaluateWith(ctx,s,Calculate)
+}
+
+func evaluateWith(ctx context.Context,s Snapshot,calculate func(context.Context,[]Site,[]Edge)(Report,error))(Diagnostic,error){
 	if len(s.Origins) > SnapshotMaxOrigins || len(s.Edges) > SnapshotMaxEdges {
 		return Diagnostic{}, ErrSnapshotCapacity
 	}
@@ -212,7 +216,7 @@ func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 	if len(graph) == 0 {
 		return out, nil
 	}
-	r, err := Calculate(ctx, graph, edges)
+	r, err := calculate(ctx, graph, edges)
 	if err != nil {
 		return Diagnostic{}, err
 	}

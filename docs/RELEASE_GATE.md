@@ -39,3 +39,5 @@ A7 initial versioned baseline capabilities and isolated comparable research runn
 A8 initial routing and ranking implementations are private experiments; independent holdout, real multi-shard fault/recovery and full build pending. No live layout switch or external neural rerank.
 
 A9 bounded batch and durable indexed due calendar with optional local coalescing implemented; actual concurrency/SQL/WAL/coverage/clock/restart acceptance pending. No distributed queue authority change.
+
+A10 private numerical incremental graph diagnostic implemented; complete current policy-filtered evidence read, periodic full reference, no serving activation. Real graph quality/resource/recovery acceptance pending.

@@ -20,13 +20,16 @@ func runSiteRank(ctx context.Context, args []string) error {
 	profile := fs.Bool("profile", false, "emit a reviewable rank profile instead of the diagnostic")
 	output := fs.String("output", "", "optional absolute profile destination")
 	writer := fs.String("writer-dsn-file","","optional dedicated diagnostic writer credential")
+ incremental := fs.String("incremental-state","","private experimental checkpoint JSON")
+ compare := fs.Bool("incremental-compare",false,"compare incremental result against full reference")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *file == "" || *output != "" && !*profile {
+	if fs.NArg() != 0 || *file == "" || *output != "" && !*profile || *compare && *incremental=="" || *incremental!=""&&(*profile||*writer!=""){
 		return errors.New("absolute -dsn-file required")
 	}
-	dsn, err := runtimecfg.ReadSecret(*file)
+	if *incremental!=""&&os.Getenv("AIONET_RANK_DELTA_CONFIRM")!="REVIEWED_PRIVATE_RANK_LAB"{return errors.New("incremental lab not confirmed")}
+ dsn, err := runtimecfg.ReadSecret(*file)
 	if err != nil {
 		return err
 	}
@@ -38,6 +41,8 @@ func runSiteRank(ctx context.Context, args []string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+ var state *siterank.StateFile;var prior *siterank.Checkpoint
+ if *incremental!=""{state,err=siterank.OpenState(*incremental);if err!=nil{return errors.New("private rank state unavailable")};defer state.Close();prior,err=state.Load();if err!=nil{return errors.New("private rank state rejected")}}
 	snapshot, err := siterank.LoadSnapshot(ctx, db)
 	if errors.Is(err, siterank.ErrSnapshotCapacity) {
 		return err
@@ -45,7 +50,12 @@ func runSiteRank(ctx context.Context, args []string) error {
 	if err != nil {
 		return errors.New("SiteRank snapshot unavailable; inspect protected diagnostics")
 	}
-	report, err := siterank.Evaluate(ctx, snapshot)
+	if *incremental!=""{
+  report,next,stats,e:=siterank.EvaluateIncremental(ctx,snapshot,prior,*compare);if e!=nil{return errors.New("incremental rank calculation incomplete")}
+  if e=state.Save(next);e!=nil{return errors.New("rank checkpoint persistence failed")}
+  return json.NewEncoder(os.Stdout).Encode(map[string]any{"schema":3,"diagnostic":report,"incremental":stats,"published":false,"production_approved":false})
+ }
+ report, err := siterank.Evaluate(ctx, snapshot)
 	if err != nil {
 		return errors.New("SiteRank calculation incomplete")
 	}
