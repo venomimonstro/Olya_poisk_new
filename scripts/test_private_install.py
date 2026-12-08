@@ -15,9 +15,18 @@ class InstallPlanTests(unittest.TestCase):
         def run(p,stage):
             seen.append(stage[0])
             if stage[0]=='manticore_setup.py':raise ValueError('failed')
+            return {
+                ('bootstrap.py','setup'):dict(units_installed=19,services_started=False,schema_migrated=False,production_ready=False),
+                ('postgres_cluster.py','setup'):dict(cluster='aionet',tls_verified=True,public_access_enabled=False),
+                ('provision.py','db-init'):dict(applied=True,services_started=False,migrations=69,roles_created=20,runtime_credentials=14),
+                ('provision.py','core-config'):dict(core_configs=4,fetch_token_created=True,services_started=False),
+            }[(stage[0],stage[1][0])]
         with self.assertRaises(ValueError):private_install.execute(pathlib.Path('/opt/fake'),'17',run)
         self.assertEqual(seen[-1],'manticore_setup.py')
         self.assertNotIn('core_start.py',seen)
+    def test_false_success_receipt_stops_chain(self):
+        with self.assertRaises(ValueError):
+            private_install.execute(pathlib.Path('/opt/fake'),'17',lambda *_: {})
     def test_password(self):
         p=manticore_setup.password()
         self.assertRegex(p,r'^Aa1![a-f0-9]{64}$')

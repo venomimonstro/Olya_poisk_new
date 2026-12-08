@@ -3,7 +3,6 @@
 No live services are stopped/started. No credentials in arguments or output.
 """
 import argparse
-import configparser
 import datetime as dt
 import hashlib
 import json
@@ -17,6 +16,10 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from host_safety import private_path, sync_directories
+from migration_safety import target_details
+
 FILES = ('database.age', 'roles.age')
 GIB = 1 << 30
 TIMEOUT = 7200
@@ -25,32 +28,13 @@ NAME = re.compile(r'[a-zA-Z0-9_-]{1,63}')
 
 
 def private(path, directory=False):
-    p = pathlib.Path(path)
-    if not p.is_absolute() or p.is_symlink() or p.stat().st_mode & 0o077:
-        raise ValueError('private absolute path required')
-    if not (p.is_dir() if directory else p.is_file()):
-        raise ValueError('unexpected path type')
-    return p
+    return private_path(path, directory)
 
 
 def profile():
-    name = os.environ.get('PGSERVICE', '')
-    if not NAME.fullmatch(name):
-        raise ValueError('PGSERVICE required')
-    conf = private(os.environ.get('PGSERVICEFILE', ''))
-    if any(k.startswith('PG') and k not in ('PGSERVICE', 'PGSERVICEFILE', 'PGPASSFILE') for k in os.environ):
-        raise ValueError('ambient PostgreSQL options prohibited')
-    if os.environ.get('PGPASSFILE'):
-        private(os.environ['PGPASSFILE'])
-    cfg = configparser.ConfigParser(interpolation=None)
-    with conf.open() as f:
-        cfg.read_file(f)
-    if name not in cfg:
-        raise ValueError('service profile missing')
-    s = cfg[name]
-    db = s.get('dbname', '')
-    if not NAME.fullmatch(db) or not s.get('host') or ',' in s['host'] or not s.get('user') or s.get('sslmode') != 'verify-full' or s.get('service'):
-        raise ValueError('explicit database, host, user and verified TLS required')
+    name, db = target_details(os.environ)
+    if not NAME.fullmatch(db):
+        raise ValueError('invalid backup database name')
     return 'service=' + name, db
 
 
@@ -129,6 +113,7 @@ def backup(parent, recipients, limit):
             f.write(raw)
             f.flush()
             os.fsync(f.fileno())
+        sync_directories(root, parent)
         done = True
         return {'directory': str(root), 'manifest_sha256': hashlib.sha256(raw).hexdigest(), 'offsite_verified': False}
     finally:

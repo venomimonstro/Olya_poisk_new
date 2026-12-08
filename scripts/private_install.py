@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
+from host_safety import require_stage_result
 
 def stages(version):
     if not re.fullmatch(r'[1-9][0-9]?',version):
@@ -43,7 +44,7 @@ def run_stage(payload,stage):
 def execute(payload,version,run=run_stage):
     completed=[]
     for stage in stages(version):
-        run(payload,stage)
+        require_stage_result(stage, run(payload,stage))
         completed.append(stage[0]+':'+stage[1][0])
     return {'completed':completed,'private_core_started':True,'tls_prepared':True,
         'public_access_enabled':False,'production_ready':False}

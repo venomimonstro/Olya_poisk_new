@@ -8,6 +8,7 @@ import subprocess
 import sys
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
+from host_safety import verify_tls_pair
 
 def main():
     os.umask(0o077)
@@ -46,6 +47,7 @@ server {{
                 '-keyout',str(key),'-out',str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
         bootstrap.read(cert);bootstrap.read(key)
         if key.stat().st_mode&0o077:raise ValueError('private key not protected')
+        verify_tls_pair(cert,key)
         subprocess.run(['/usr/bin/openssl','x509','-in',str(cert),'-checkend','86400','-noout'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
         if dest.exists() or dest.is_symlink():
             if bootstrap.read(dest)!=raw:raise ValueError('unmanaged TLS configuration')

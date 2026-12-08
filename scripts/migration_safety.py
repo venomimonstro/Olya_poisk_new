@@ -21,7 +21,7 @@ def private_file(raw):
     return p
 
 
-def target(env):
+def target_details(env):
     name = env.get('PGSERVICE', '')
     if not NAME.fullmatch(name):
         raise ValueError('explicit PGSERVICE required')
@@ -56,7 +56,11 @@ def target(env):
     ca = pathlib.Path(p['sslrootcert'])
     if not ca.is_absolute() or not ca.is_file():
         raise ValueError('explicit TLS root certificate required')
-    return name
+    return name, p['dbname']
+
+
+def target(env):
+    return target_details(env)[0]
 
 
 def ledger_guard(module):

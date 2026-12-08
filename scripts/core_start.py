@@ -14,7 +14,7 @@ import time
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
-CORE=('oly-fetch-egress.service','oly-fetch.socket','oly-worker.service','oly-crawl.service','oly-search.service')
+from host_safety import CORE, rollback_core
 def unit(action,name):
     return bootstrap.command('/usr/bin/systemctl',action,name)
 def request(port,path,body=None,credential=None):
@@ -68,12 +68,12 @@ def start():
             except (OSError,http.client.HTTPException,ValueError):pass
             time.sleep(1)
         raise ValueError('search readiness failed')
-    except BaseException:
-        # Keep the nftables boundary in place even after failed startup.
-        for name in reversed((*started,'oly-fetch.service')):
-            if name=='oly-fetch-egress.service':continue
-            try:unit('stop',name)
-            except (OSError,subprocess.SubprocessError):pass
+    except BaseException as cause:
+        # Keep nftables rules and stop the socket before the activated agent.
+        failed=rollback_core(started,unit)
+        if failed:
+            print('Core cleanup failed for: '+', '.join(failed),file=sys.stderr)
+            raise ValueError('core cleanup incomplete; inspect service states') from cause
         raise
 def main():
     os.umask(0o077)
