@@ -8,3 +8,5 @@ Storage lab measures independent frames, levels 1/3/6, compression/decompression
 
 ## A1–A13 capacity and quality programme
 Follow [RESOURCE_EFFICIENT_SEARCH.md, sections 9–10](RESOURCE_EFFICIENT_SEARCH.md): 100k, 500k, 1m, 5m, 10m, 20m useful searchable documents, stop at a failed resource or quality gate. Same lawful corpus and independent holdout, physical total and peak storage, CPU/RAM/IO/network, concurrent query/ingestion, freshness, p50/p95/p99 and errors, NDCG@10 and pooled recall@100, restore and cost. Existing 500k/20 QPS/P95 <=300ms API S17 gate remains; experimental P95 <=500ms at agreed larger profiles does not weaken it. No extrapolation from smoke fixtures. Record failed and unrun scenarios explicitly.
+
+A1 local footprint tool: [docs/A1_BASELINE.md](A1_BASELINE.md). Use scripts/storage_baseline.py only on explicitly selected quiescent staging paths with an independently reconciled useful-document count. It measures selected allocated bytes, not an engine benchmark or proof of total capacity.

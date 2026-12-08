@@ -33,7 +33,7 @@
 
 | Спринт | Статус | Следующий результат |
 |---|---|---|
-| A1 Baseline | PLANNED | Следующий: реальный аудит, полный build/staging, 100k/500k baseline; известные блокеры Go 1.26/go.sum и live SQL |
+| A1 Baseline | IN_PROGRESS | Добавлен read-only storage_baseline.py: allocated/apparent bytes, hardlink dedup, bounded scan; 3 Python tests PASS, py_compile PASS; exact blobs verified before main update. Go 1.23.2 vs 1.26, no go.sum/psql/searchd, direct git DNS failure. Full build/staging/100k/500k pending. docs/A1_BASELINE.md |
 | A2 SmartCrawler transport | PLANNED | Transport/RSS/validators |
 | A3 Predictive scheduling | PLANNED | Профили, traps, templates |
 | A4 AIONET Sync | PLANNED | Scoped API/IndexNow |
