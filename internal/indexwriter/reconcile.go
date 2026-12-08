@@ -38,6 +38,9 @@ type IndexState struct {
 type ReconcileResult struct {
  LastRevision int64 `json:"last_revision"`
  Checked int `json:"checked"`
+ PublishedChecked int `json:"published_checked"`
+ PublishedMatched int `json:"published_matched"`
+ ObsoleteChecked int `json:"obsolete_checked"`
  Missing int `json:"missing"`
  Mismatched int `json:"mismatched"`
  ObsoletePresent int `json:"obsolete_present"`
@@ -70,7 +73,6 @@ func ReconcilePage(ctx context.Context,s ReconcileSource,i ReconcileIndex,after 
   if r.Published{
    missing:=!state.Found
    mismatch:=state.Found&&(state.DocumentID!=r.DocumentID||state.Digest!=r.Digest||state.Active!=1)
-   if missing{out.Missing++};if mismatch{out.Mismatched++}
    if apply&&(missing||mismatch){
     record,err:=s.ReloadPublished(ctx,r)
     if errors.Is(err,ErrReconcileChanged){out.Changed++}else if err!=nil{return out,err}else{
@@ -78,12 +80,18 @@ func ReconcilePage(ctx context.Context,s ReconcileSource,i ReconcileIndex,after 
      if e=i.WriteVerified(ctx,record);e!=nil{return out,e};out.Repaired++
     }
    }
-  }else if state.Found{
-   out.ObsoletePresent++
-   if apply{
-    ok,err:=s.Obsolete(ctx,r);if err!=nil{return out,err}
-    if !ok{out.Changed++}else{if e=i.DeleteVerified(ctx,r.RevisionID);e!=nil{return out,e};out.Removed++}
+   // Count only fully processed candidates. Match means before any repair.
+   out.PublishedChecked++
+   if missing{out.Missing++}else if mismatch{out.Mismatched++}else{out.PublishedMatched++}
+  }else{
+   if state.Found{
+    if apply{
+     ok,err:=s.Obsolete(ctx,r);if err!=nil{return out,err}
+     if !ok{out.Changed++}else{if e=i.DeleteVerified(ctx,r.RevisionID);e!=nil{return out,e};out.Removed++}
+    }
+    out.ObsoletePresent++
    }
+   out.ObsoleteChecked++
   }
   out.Checked++;out.LastRevision=r.RevisionID
  }

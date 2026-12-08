@@ -20,3 +20,6 @@ Local Python 3.13.5: python3 -m unittest -v (3 tests PASS; 4 named subtest cases
 
 ## Resource snapshot tool
 Implemented bounded cgroup v2 diagnostics; see [A1_RESOURCE_BASELINE.md](A1_RESOURCE_BASELINE.md). No actual AIONET service workload measured; count reconciliation and staging remain pending.
+
+## Index count evidence
+Existing reconciliation now reports classified fully processed candidate counts; see [A1_INDEX_COUNTS.md](A1_INDEX_COUNTS.md). No live index denominator confirmed.
