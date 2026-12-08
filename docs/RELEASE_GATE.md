@@ -53,3 +53,5 @@ S17 follow-up: scripts/load_api_multi.py supplies a legitimate multi-project pri
 S18 follow-up: local listener inventory audit and freshness fence for deny-only exclusion replay implemented; external reachability, live ASVS/role/fault/recovery evidence and clean-host restore still mandatory. See docs/S18_HANDOFF.md. Local audit does not prove firewall, VPN, reverse proxy, container or remote network isolation. No launch authorization.
 
 S19 initial offline release evidence review (docs/S19_HANDOFF.md) binds candidate reports to commit and artifact, rejects missing/failed/stale evidence, and includes first-month zero-revenue cash scenario. It does not verify the truth of evidence, establish cryptographic source provenance, verify the detached signature or activate a deployment. Full build, independent signature verification, all live acceptance and explicit release decision remain mandatory. Gate CLOSED.
+
+S0 initial comparison tooling implemented; no real Manticore experiment, lawful corpus/independent judgment, resource/concurrency evidence or final stack selection. See docs/SPRINT_00.md. Production gate remains CLOSED.
