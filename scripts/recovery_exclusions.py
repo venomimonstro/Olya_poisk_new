@@ -14,6 +14,7 @@ import tempfile
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import backup
+from recovery_freshness import require_current
 MAX=64<<20
 MAX_ORIGINS=100000
 MAX_DOCS=500000
@@ -106,6 +107,7 @@ def replay(path,expected,apply):
     if hashlib.sha256(raw).hexdigest()!=expected:raise ValueError('snapshot digest mismatch')
     m=validate(raw)
     if apply:
+        require_current(m['observed_at'])
         if os.environ.get('AIONET_EXCLUSION_REPLAY')!='REVIEWED_CURRENT_SNAPSHOT_ISOLATED_STOPPED_RESTORE':raise ValueError('explicit recovery confirmation required')
         service,db=backup.profile()
         if not db.startswith('aionet_restore_'):raise ValueError('isolated restored database required')
@@ -113,6 +115,7 @@ def replay(path,expected,apply):
         with tempfile.TemporaryFile() as sql:
             for line in replay_sql(m):sql.write(line.encode()+b'\n')
             sql.seek(0)
+            require_current(m['observed_at'])
             subprocess.run(['psql','-X','--no-password','--single-transaction','-v','ON_ERROR_STOP=1','--dbname='+service,'--file=-'],
                 stdin=sql,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=1800)
     return {'approved_snapshot_count':len(m['approved']),'excluded':len(m['excluded']),'applied':apply,'production_ready':False}
