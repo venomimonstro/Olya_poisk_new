@@ -4,7 +4,6 @@ import (
  "context"
  "errors"
  "net/url"
- "sort"
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
  "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
@@ -22,7 +21,9 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource }
+// SetQualitySource configures the optional profile once before startup.
+func(e *Engine) SetQualitySource(s QualitySource){e.quality=s}
 // SetLexicon is used once during bootstrap, before serving requests.
 func(e *Engine) SetLexicon(l *Lexicon){e.lexicon=l}
 var ErrBusy=errors.New("search overloaded")
@@ -128,14 +129,13 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   if authority!=nil{v.score*=authority.Multiplier(v.hit.Host)}
   candidates=append(candidates,v)
  }
- sort.Slice(candidates,func(i,j int)bool{a,b:=candidates[i],candidates[j];if a.score==b.score{if a.hit.DocumentID==b.hit.DocumentID{return a.hit.RevisionID>b.hit.RevisionID};return a.hit.DocumentID<b.hit.DocumentID};return a.score>b.score})
- out:=make([]Hit,0,limit);deferred:=make([]Hit,0,limit);sites:=map[int64]int{};hosts:=map[string]int{};docs:=map[int64]bool{}
- for _,v:=range candidates{
-  if docs[v.hit.DocumentID]{continue};docs[v.hit.DocumentID]=true
-  if p.Site==""&&(sites[v.hit.SiteID]>=2||hosts[v.hit.Host]>=2){if len(deferred)<limit{deferred=append(deferred,v.hit)};continue}
-  out=append(out,v.hit);sites[v.hit.SiteID]++;hosts[v.hit.Host]++;if len(out)==limit{break}
- }
- for _,h:=range deferred{if len(out)==limit{break};out=append(out,h)}
+ // Only public web ranking opts in. Exact API/property semantics remain unchanged.
+ if useCache&&e.quality!=nil{
+  qrefs:=make([]Revision,0,len(candidates))
+  for _,v:=range candidates{qrefs=append(qrefs,Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID})}
+  rerankContent(candidates,loadContentSignals(ctx,e.quality,qrefs))
+ }else{sortScores(candidates)}
+ out:=selectCandidates(candidates,p.Site,limit)
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
  allowed,err=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
  final:=out[:0];for i,h:=range out{if allowed[i]{final=append(final,h)}}

@@ -58,7 +58,7 @@ func run(ctx context.Context,args []string)error{
   if c.MapsDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.MapsDSNFile);if err!=nil{return err};mapsDB,err=runtimecfg.OpenDB(ctx,d,"oly_maps_reader",true);if err!=nil{return err};defer mapsDB.Close();mapsDB.SetMaxOpenConns(2);mapsDB.SetMaxIdleConns(1)}
   var businessDB *sql.DB
   if c.BusinessDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.BusinessDSNFile);if err!=nil{return err};businessDB,err=runtimecfg.OpenDB(ctx,d,"oly_business_public",true);if err!=nil{return err};defer businessDB.Close();businessDB.SetMaxOpenConns(2);businessDB.SetMaxIdleConns(1)}
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex})
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex,QualityRerank:c.QualityRerank})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

@@ -16,6 +16,7 @@ GRANT SELECT(id,document_id,policy_version,origin_policy_version)
  ON corpus.revisions TO oly_search,oly_api_search;
 GRANT SELECT(id,allowed,index_approved,policy_version) ON crawl.origins TO oly_search,oly_api_search;
 GRANT SELECT ON corpus.publication_clock,corpus.publication_events TO oly_search,oly_api_search;
+GRANT EXECUTE ON FUNCTION corpus.search_quality(bigint[]) TO oly_search;
 
 -- Maintenance and index writer only. No account, billing, property, secrets,
 -- origin admission, admin policy or content insertion privilege.

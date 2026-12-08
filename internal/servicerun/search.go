@@ -30,6 +30,7 @@ type SearchConfig struct{
  AIOrigin string
  GrowthOrigin string
  Lexicon *search.Lexicon
+ QualityRerank bool
  Authority *rankprofile.Profile
  ReloadAuthority func()(*rankprofile.Profile,error)
 }
@@ -49,6 +50,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  authority:=rankprofile.NewStore(cfg.Authority)
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
  engine.SetLexicon(cfg.Lexicon)
+ if cfg.QualityRerank{engine.SetQualitySource(search.PostgresQuality{DB:db})}
  handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}
