@@ -32,6 +32,7 @@ type Prepared struct{
  RevisionHash [32]byte
  SimHash uint64
  TokenCount int
+ Profile ContentProfile
 }
 func clean(s string,limit int)(string,error){
  if !utf8.ValidString(s)||len(s)>limit{return "",errors.New("invalid text or size")}
@@ -60,7 +61,7 @@ func Prepare(in Input)(Prepared,error){
  if p.Body==""{return p,errors.New("empty document body")}
  p.ContentHash=sha256.Sum256([]byte(p.Body))
  h:=sha256.New()
- fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey}
+ fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey,"aionet-content-profile-v1"}
  if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
  if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
@@ -82,6 +83,7 @@ func Prepare(in Input)(Prepared,error){
   for i:=0;i<64;i++{if v&(uint64(1)<<i)!=0{weights[i]++}else{weights[i]--}}
  }
  for i,w:=range weights{if w>0{p.SimHash|=uint64(1)<<i}}
+ p.Profile=classify(p,words,len(seen))
  return p,nil
 }
 // NearCandidate is a review signal only; it cannot merge documents or policies.

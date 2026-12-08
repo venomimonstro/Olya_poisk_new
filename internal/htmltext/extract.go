@@ -58,20 +58,21 @@ func resolve(base *url.URL,raw string)string{
  n,e:=registry.Normalize(base.ResolveReference(u).String());if e!=nil{return ""};return n
 }
 
-// Extract accepts UTF-8 only initially; legacy character sets require
-// a separately bounded decoder. It scans the entire response even after
+// Extract accepts UTF-8, ASCII and explicitly declared Windows-1251. It scans the entire response even after
 // the text buffer is full so late restrictive metadata is not skipped.
 func Extract(raw []byte,headers http.Header,source string)(Result,error){
  var out Result
- if len(raw)==0||len(raw)>MaxHTML||!utf8.Valid(raw){return out,errors.New("invalid or oversized UTF-8 HTML")}
+ if len(raw)==0||len(raw)>MaxHTML{return out,errors.New("invalid or oversized HTML")}
  media,params,e:=mime.ParseMediaType(headers.Get("Content-Type"))
  if e!=nil||(media!="text/html"&&media!="application/xhtml+xml"){return out,errors.New("invalid HTML media type")}
- if cs:=strings.ToLower(params["charset"]);cs!=""&&cs!="utf-8"&&cs!="utf8"&&cs!="us-ascii"{return out,errors.New("unsupported charset")}
+ cs:=charsetName(params["charset"]);raw,e=decodeHTML(raw,cs);if e!=nil{return out,e}
  n,e:=registry.Normalize(source);if e!=nil||n!=source{return out,errors.New("invalid source URL")}
  base,e:=url.Parse(n);if e!=nil{return out,e}
  for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
- var title,body,headings strings.Builder
+ var title,body,headings,focused strings.Builder
+ mainDepth,chromeDepth:=0,0
+ balanced:=true
  out.Input.HeadingStructure.Observed=true
  var cms document.CMSDetector
  var structured document.StructuredDetector
@@ -88,7 +89,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
   if kind==html.ErrorToken{
    if z.Err()!=io.EOF{return Result{},z.Err()}
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
-   out.Input.Title=title.String();out.Input.Body=body.String();out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
+   out.Input.Title=title.String();out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
    if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
@@ -106,8 +107,12 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     }
     if name=="generator"&&len(skip)==0&&!inBody{cms.Generator(attr(t,"content"))}
     if name=="description"&&out.Input.Description==""{var b strings.Builder;appendText(&b,attr(t,"content"),8192);out.Input.Description=b.String()}
-    cs:=strings.ToLower(strings.TrimSpace(attr(t,"charset")))
-    if cs!=""&&cs!="utf-8"&&cs!="utf8"&&cs!="us-ascii"{return Result{},errors.New("unsupported meta charset")}
+    declared:=strings.TrimSpace(attr(t,"charset"))
+    if strings.EqualFold(strings.TrimSpace(attr(t,"http-equiv")),"content-type"){
+     _,p,err:=mime.ParseMediaType(attr(t,"content"));if err!=nil{return Result{},errors.New("invalid meta content type")}
+     if v:=p["charset"];v!=""{if declared!=""&&charsetName(declared)!=charsetName(v){return Result{},errors.New("conflicting meta charset")};declared=v}
+    }
+    if declared!=""&&charsetName(declared)!=cs{return Result{},errors.New("conflicting or unsupported meta charset")}
    }
    if len(skip)>0{
     if tag==skip[len(skip)-1]&&kind==html.StartTagToken{if len(skip)>=64{return Result{},errors.New("HTML nesting limit")};skip=append(skip,tag)}
@@ -124,6 +129,8 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     continue
    case "title":inTitle=true
    case "body":inBody=true
+   case "main","article":if inBody&&kind==html.StartTagToken{mainDepth++;if mainDepth>64{return Result{},errors.New("semantic nesting limit")}}
+   case "nav","header","footer","aside":if inBody&&kind==html.StartTagToken{chromeDepth++;if chromeDepth>64{return Result{},errors.New("semantic nesting limit")}}
    case "h1","h2","h3","h4","h5","h6":if inBody&&kind==html.StartTagToken{heading=tag;out.Input.HeadingStructure.Add(int(tag[1]-'0'))}
    case "link":
     if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
@@ -138,13 +145,14 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if ldActive&&t.Data=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
     skip=skip[:len(skip)-1]
    };continue}
+   if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "nav","header","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
    if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{heading=""}
   case html.TextToken:
    if len(skip)>0{
     if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
     continue
    }
-   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if mainDepth>0&&chromeDepth==0{appendText(&focused,s,document.MaxBody)};if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
   }
  }
  return Result{},errors.New("HTML token budget exceeded")

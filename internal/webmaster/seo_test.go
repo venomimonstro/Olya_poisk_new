@@ -16,7 +16,7 @@ import (
 type auditRow struct{ values []driver.Value }
 
 func (*auditRow) Columns() []string {
-	return []string{"title", "description", "heading_chars", "body_bytes", "cms", "cms_confidence", "schema_types", "revision_at", "published", "heading_profile"}
+	return []string{"title", "description", "heading_chars", "body_bytes", "cms", "cms_confidence", "schema_types", "revision_at", "published", "heading_profile","profile_version","page_kind","script_group","quality_flags","token_count"}
 }
 func (*auditRow) Close() error { return nil }
 func (r *auditRow) Next(dst []driver.Value) error {
@@ -34,13 +34,13 @@ func TestAuditURL(t *testing.T) {
 		t.Fatal(e)
 	}
 	now := time.Now()
-	base := []driver.Value{"Ремонт квартир", "", int64(0), int64(1024), "wordpress", int64(2), int64(8), now, false, ""}
+	base := []driver.Value{"Ремонт квартир", "", int64(0), int64(1024), "wordpress", int64(2), int64(8), now, false, "",int64(0),"unknown","unknown",int64(0),int64(0)}
 	values := base
 	calls := 0
 	var failure error
 	db := sql.OpenDB(reportConnector{func(q string, args []driver.NamedValue) (driver.Rows, error) {
 		calls++
-		if q != `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published,heading_profile FROM workspace.audit_url_v2($1,$2::uuid,$3::uuid,$4)` || len(args) != 4 || string(args[0].Value.([]byte)) != string(digest[:]) || args[1].Value != reportProject || args[2].Value != reportProperty || args[3].Value != "https://example.org/a?b=1&a=2" {
+		if q != `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published,heading_profile,profile_version,page_kind,script_group,quality_flags,token_count FROM workspace.audit_url_v3($1,$2::uuid,$3::uuid,$4)` || len(args) != 4 || string(args[0].Value.([]byte)) != string(digest[:]) || args[1].Value != reportProject || args[2].Value != reportProperty || args[3].Value != "https://example.org/a?b=1&a=2" {
 			t.Fatal(q, args)
 		}
 		if failure != nil {

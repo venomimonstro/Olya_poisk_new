@@ -13,6 +13,8 @@ import (
 
 type SEOAudit struct {
  HeadingStructure document.HeadingProfile
+ Profile document.ContentProfile
+ ProfileVersion,TokenCount int
 	URL, Title, Description, CMS string
 	Available, Published         bool
 	HeadingChars, BodyBytes      int
@@ -52,7 +54,12 @@ func (a SEOAudit) Suggestions() []string {
 	if a.HeadingChars == 0 {
 		out = append(out, "Проверьте заголовки страницы: в сохранённой ревизии их текст отсутствует.")
 	}
-	return out
+	if a.ProfileVersion==1 {
+ if a.Profile.Flags&document.QualityShort!=0{out=append(out,"Проверьте полноту основного текста: менее 30 токенов.")}
+ if a.Profile.Flags&document.QualityRepetitive!=0{out=append(out,"Проверьте чрезмерное повторение слов.")}
+ if a.Profile.Flags&document.QualitySparseLetters!=0{out=append(out,"Проверьте извлечение содержательного текста: низкая доля букв.")}
+ }
+ return out
 }
 
 // AuditURL exposes only metadata from the latest currently eligible revision.
@@ -68,7 +75,7 @@ func (s Store) AuditURL(ctx context.Context, session, project, property, raw str
 	}
 	a := SEOAudit{URL: normalized}
  var headingProfile string
-	err = s.DB.QueryRowContext(ctx, `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published,heading_profile FROM workspace.audit_url_v2($1,$2::uuid,$3::uuid,$4)`, digest[:], project, property, normalized).Scan(&a.Title, &a.Description, &a.HeadingChars, &a.BodyBytes, &a.CMS, &a.CMSConfidence, &a.SchemaTypes, &a.RevisionAt, &a.Published, &headingProfile)
+	err = s.DB.QueryRowContext(ctx, `SELECT title,description,heading_chars,body_bytes,cms,cms_confidence,schema_types,revision_at,published,heading_profile,profile_version,page_kind,script_group,quality_flags,token_count FROM workspace.audit_url_v3($1,$2::uuid,$3::uuid,$4)`, digest[:], project, property, normalized).Scan(&a.Title, &a.Description, &a.HeadingChars, &a.BodyBytes, &a.CMS, &a.CMSConfidence, &a.SchemaTypes, &a.RevisionAt, &a.Published, &headingProfile,&a.ProfileVersion,&a.Profile.Kind,&a.Profile.Language,&a.Profile.Flags,&a.TokenCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SEOAudit{URL: normalized}, nil
 	}
@@ -90,6 +97,7 @@ func (s Store) AuditURL(ctx context.Context, session, project, property, raw str
 	default:
 		return SEOAudit{}, ErrProof
 	}
+ if a.ProfileVersion<0||a.ProfileVersion>1||!a.Profile.Valid()||a.TokenCount<0||a.TokenCount>131072{return SEOAudit{},ErrProof}
  a.HeadingStructure,err=document.ParseHeadingProfile(headingProfile)
  if err!=nil{return SEOAudit{},ErrProof}
 	a.Available = true
