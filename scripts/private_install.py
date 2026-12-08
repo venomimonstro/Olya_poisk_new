@@ -11,15 +11,17 @@ import sys
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
 from host_safety import require_stage_result
+from install_profile import network_args
 
-def stages(version):
+def stages(version,prefixes,resolver):
     if not re.fullmatch(r'[1-9][0-9]?',version):
         raise ValueError('explicit PostgreSQL major required')
+    net=network_args(prefixes,resolver)
     return (
         ('bootstrap.py',('setup',),'AIONET_BOOTSTRAP','REVIEWED_SIGNED_RELEASE_STOPPED_SERVICES',120),
         ('postgres_cluster.py',('setup','--version',version),'AIONET_PROVISION','REVIEWED_DEDICATED_POSTGRES_CLUSTER',600),
         ('provision.py',('db-init','--service-file','/etc/oly/secrets/postgres-admin.conf'),'AIONET_PROVISION','REVIEWED_EMPTY_DEDICATED_TLS_DATABASE',2100),
-        ('provision.py',('core-config',),'AIONET_PROVISION','REVIEWED_PRIVATE_CORE_CONFIG',120),
+        ('provision.py',('core-config',*net),'AIONET_PROVISION','REVIEWED_PRIVATE_CORE_CONFIG',120),
         ('manticore_setup.py',('setup',),'AIONET_PROVISION','REVIEWED_EMPTY_LOCAL_AUTHENTICATED_INDEX',300),
         ('private_tls.py',('setup',),'AIONET_TLS','REVIEWED_LOOPBACK_PRIVATE_TLS',120),
         ('core_start.py',('start',),'AIONET_CORE_START','REVIEWED_PRIVATE_DB_INDEX_FIREWALL_AND_CONFIG',300),
@@ -41,23 +43,25 @@ def run_stage(payload,stage):
     if not isinstance(response,dict):raise ValueError('invalid stage result')
     return response
 
-def execute(payload,version,run=run_stage):
+def execute(payload,version,prefixes,resolver,run=run_stage):
     completed=[]
-    for stage in stages(version):
+    for stage in stages(version,prefixes,resolver):
         require_stage_result(stage, run(payload,stage))
         completed.append(stage[0]+':'+stage[1][0])
     return {'completed':completed,'private_core_started':True,'tls_prepared':True,
-        'public_access_enabled':False,'production_ready':False}
+        'admin_ready':True,'search_preview_ready':True,'public_access_enabled':False,'production_ready':False}
 
 def main():
     os.umask(0o077)
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument('mode',choices=('plan','install'))
     a.add_argument('--postgres-version',required=True)
+    a.add_argument('--blocked-prefix',action='append',required=True)
+    a.add_argument('--dns-resolver',required=True)
     args=a.parse_args()
     if os.geteuid()!=0:raise ValueError('root required')
     p=bootstrap.payload()
-    plan=stages(args.postgres_version)
+    plan=stages(args.postgres_version,args.blocked_prefix,args.dns_resolver)
     if args.mode=='plan':
         print(json.dumps({'stages':[{'script':x[0],'arguments':x[1]} for x in plan],
             'prerequisites':'reviewed packages installed, fresh dedicated host, independent firewall and signed release',
@@ -74,7 +78,7 @@ def main():
     try:
         bootstrap.fcntl.flock(fd,bootstrap.fcntl.LOCK_EX|bootstrap.fcntl.LOCK_NB)
         bootstrap.stopped()
-        print(json.dumps(execute(p,args.postgres_version)))
+        print(json.dumps(execute(p,args.postgres_version,args.blocked_prefix,args.dns_resolver)))
     finally:os.close(fd)
 
 if __name__=='__main__':

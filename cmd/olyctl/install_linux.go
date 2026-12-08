@@ -20,7 +20,7 @@ var managedUnits=[]string{
  "oly-search.service","oly-worker.service","oly-crawl.service","oly-fetch.socket","oly-fetch.service","oly-fetch-egress.service",
  "oly-id.service","oly-id-retention.timer","oly-id-retention.service","oly-workspace.service",
  "oly-metrics.service","oly-metrics-retention.timer","oly-metrics-retention.service","oly-api.service",
- "oly-billing.service","oly-siterank.service","oly-siterank.timer","oly-coverage.service","oly-coverage.timer",
+ "oly-billing.service","oly-siterank.service","oly-siterank.timer","oly-coverage.service","oly-coverage.timer","oly-source-admin.service",
 }
 
 func stoppedUnits()error{

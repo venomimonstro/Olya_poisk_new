@@ -112,10 +112,11 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  for i,k:=range refs{if !allowed[i]{delete(records,k)}}
  merged:=make(map[Revision]scored,len(records))
  for _,batch:=range branches{
+  profile:=prepareQuality(batch.terms)
   rank:=0
   for _,k:=range batch.refs{
    h,ok:=records[k];if !ok{continue}
-   v:=merged[k];v.hit=h;v.score+=qualityMultiplier(batch.terms,h)/float64(61+rank);merged[k]=v;rank++
+   v:=merged[k];v.hit=h;v.score+=profile.score(h)/float64(61+rank);merged[k]=v;rank++
   }
  }
  if ctx.Err()!=nil{return nil,ErrUnavailable}

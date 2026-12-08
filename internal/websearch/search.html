@@ -7,7 +7,7 @@
  <title>{{if eq .Info "/help"}}Помощь{{else if eq .Info "/about"}}О проекте{{else if eq .Info "/privacy"}}Данные и приватность{{else}}Поиск{{end}} — AIONET</title>
  <link rel="stylesheet" href="/assets/search.css">
 </head>
-<body>
+<body{{if .Searched}} class="search-page"{{end}}>
  <a class="skip" href="#main">К основному содержанию</a>
  <header class="topbar">
   <a class="brand" href="/" aria-label="AIONET — главная">aionet<span class="brand-dot">.</span></a>

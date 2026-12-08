@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 ROOT=pathlib.Path('/opt/oly')
-UNITS=('oly-search.service','oly-worker.service','oly-crawl.service','oly-fetch.socket','oly-fetch.service','oly-fetch-egress.service','oly-id.service','oly-id-retention.service','oly-id-retention.timer','oly-workspace.service','oly-metrics.service','oly-metrics-retention.service','oly-metrics-retention.timer','oly-api.service','oly-billing.service','oly-siterank.service','oly-siterank.timer','oly-coverage.service','oly-coverage.timer')
+UNITS=('oly-search.service','oly-worker.service','oly-crawl.service','oly-fetch.socket','oly-fetch.service','oly-fetch-egress.service','oly-id.service','oly-id-retention.service','oly-id-retention.timer','oly-workspace.service','oly-metrics.service','oly-metrics-retention.service','oly-metrics-retention.timer','oly-api.service','oly-billing.service','oly-siterank.service','oly-siterank.timer','oly-coverage.service','oly-coverage.timer','oly-source-admin.service')
 NAME=re.compile(r'oly-[a-z-]{1,32}')
 STATE=pathlib.Path('/etc/oly/bootstrap-state.json')
 UNITDIR=pathlib.Path('/etc/systemd/system')

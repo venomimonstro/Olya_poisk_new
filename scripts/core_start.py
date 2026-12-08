@@ -43,6 +43,22 @@ def index_guard():
     for credential in (None,'oly_search:invalid-probe-password'):
         code,_=request(9308,'/search',q,credential)
         if code not in (401,403):raise ValueError('engine authentication not enforced')
+def preview_guard():
+    path=pathlib.Path('/etc/oly/secrets/source-admin/ui_password')
+    raw=bootstrap.read(path,256)
+    if path.stat().st_mode&0o077 or not __import__('re').fullmatch(rb'[a-f0-9]{64}\n',raw):
+        raise ValueError('invalid private administrator credential')
+    password=raw.decode().strip()
+    for credential in (None,'operator:invalid-probe-password'):
+        code,_=request(8090,'/',credential=credential)
+        if code!=401:raise ValueError('administrator authentication not enforced')
+    code,body=request(8090,'/',credential='operator:'+password)
+    if code!=200 or b'AIONET / Discovery' not in body:raise ValueError('administrator interface not ready')
+    for path,marker in (('/',b'AIONET'),('/search?q=aionet',b'AIONET'),('/assets/search.css',b'--bg')):
+        code,body=request(8080,path)
+        if code!=200 or marker not in body:raise ValueError('search preview not ready')
+
+
 def start():
     bootstrap.stopped()
     for n in ('search','worker','crawl','fetch'):
@@ -64,7 +80,8 @@ def start():
             try:
                 code,_=request(8080,'/readyz')
                 if code==200:
-                    return {'core_started':list(CORE),'search_ready':True,'production_ready':False}
+                    preview_guard()
+                    return {'core_started':list(CORE),'search_ready':True,'admin_ready':True,'search_preview_ready':True,'production_ready':False}
             except (OSError,http.client.HTTPException,ValueError):pass
             time.sleep(1)
         raise ValueError('search readiness failed')

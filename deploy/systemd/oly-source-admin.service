@@ -1,0 +1,43 @@
+[Unit]
+Description=AIONET private operator console
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=oly-source-admin
+Group=oly-source-admin
+ExecStart=/opt/oly/bin/oly-source serve -listen 127.0.0.1:8090 -dsn-file /run/credentials/oly-source-admin.service/postgres_dsn -secret-file /run/credentials/oly-source-admin.service/ui_password -ops-dashboard
+LoadCredential=postgres_dsn:/etc/oly/secrets/source-admin/postgres_dsn
+LoadCredential=ui_password:/etc/oly/secrets/source-admin/ui_password
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+InaccessiblePaths=/etc/oly/secrets
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryHigh=96M
+MemoryMax=192M
+TasksMax=48
+LimitNOFILE=512
+
+[Install]
+WantedBy=multi-user.target

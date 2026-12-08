@@ -6,7 +6,7 @@ import subprocess
 
 
 CORE = ('oly-fetch-egress.service', 'oly-fetch.socket', 'oly-worker.service',
-        'oly-crawl.service', 'oly-search.service')
+        'oly-crawl.service', 'oly-search.service', 'oly-source-admin.service')
 
 
 def private_path(raw, directory=False):
@@ -37,10 +37,10 @@ def require_stage_result(stage, result):
         ('bootstrap.py', 'setup'): {'services_started': False, 'schema_migrated': False, 'production_ready': False},
         ('postgres_cluster.py', 'setup'): {'cluster': 'aionet', 'tls_verified': True, 'public_access_enabled': False},
         ('provision.py', 'db-init'): {'applied': True, 'services_started': False},
-        ('provision.py', 'core-config'): {'core_configs': 4, 'fetch_token_created': True, 'services_started': False},
+        ('provision.py', 'core-config'): {'core_configs': 4, 'fetch_token_created': True, 'admin_password_created': True, 'services_started': False},
         ('manticore_setup.py', 'setup'): {'authenticated': True, 'reader_write_denied': True, 'index_started': True, 'public_access_enabled': False},
         ('private_tls.py', 'setup'): {'mode': 'setup', 'public_access_enabled': False, 'nginx_reloaded': False},
-        ('core_start.py', 'start'): {'core_started': list(CORE), 'search_ready': True, 'production_ready': False},
+        ('core_start.py', 'start'): {'core_started': list(CORE), 'search_ready': True, 'admin_ready': True, 'search_preview_ready': True, 'production_ready': False},
     }
     if not isinstance(result, dict) or key not in expected:
         raise ValueError('invalid stage receipt')

@@ -45,7 +45,7 @@ class HostSafetyTests(unittest.TestCase):
 
     def test_receipts(self):
         stage = ('core_start.py', ('start',))
-        valid = {'core_started': list(CORE), 'search_ready': True, 'production_ready': False}
+        valid = {'core_started': list(CORE), 'search_ready': True, 'admin_ready': True, 'search_preview_ready': True, 'production_ready': False}
         require_stage_result(stage, valid)
         for obj in ({}, None, dict(valid, search_ready=1), dict(valid, production_ready=True),
                     dict(valid, core_started=[]), dict(valid, search_ready=False)):
@@ -83,7 +83,7 @@ class HostSafetyTests(unittest.TestCase):
             if name == 'oly-crawl.service':
                 raise subprocess.CalledProcessError(1, 'systemctl')
         self.assertEqual(rollback_core(CORE, unit), ['oly-crawl.service'])
-        self.assertEqual([name for _, name in calls], ['oly-search.service', 'oly-crawl.service',
+        self.assertEqual([name for _, name in calls], ['oly-source-admin.service', 'oly-search.service', 'oly-crawl.service',
                           'oly-worker.service', 'oly-fetch.socket', 'oly-fetch.service'])
         self.assertTrue(all(action == 'stop' for action, _ in calls))
         calls.clear()

@@ -6,10 +6,10 @@ import manticore_setup
 
 class InstallPlanTests(unittest.TestCase):
     def test_plan_and_order(self):
-        stages=private_install.stages('17')
+        stages=private_install.stages('17',['192.0.2.10/32'],'127.0.0.53')
         self.assertEqual([x[0] for x in stages],['bootstrap.py','postgres_cluster.py','provision.py','provision.py','manticore_setup.py','private_tls.py','core_start.py'])
         self.assertEqual(stages[1][1],('setup','--version','17'))
-        with self.assertRaises(ValueError):private_install.stages('17; rm')
+        with self.assertRaises(ValueError):private_install.stages('17; rm',['192.0.2.10/32'],'127.0.0.53')
     def test_failure_stops_chain(self):
         seen=[]
         def run(p,stage):
@@ -19,14 +19,14 @@ class InstallPlanTests(unittest.TestCase):
                 ('bootstrap.py','setup'):dict(units_installed=19,services_started=False,schema_migrated=False,production_ready=False),
                 ('postgres_cluster.py','setup'):dict(cluster='aionet',tls_verified=True,public_access_enabled=False),
                 ('provision.py','db-init'):dict(applied=True,services_started=False,migrations=69,roles_created=20,runtime_credentials=14),
-                ('provision.py','core-config'):dict(core_configs=4,fetch_token_created=True,services_started=False),
+                ('provision.py','core-config'):dict(core_configs=4,fetch_token_created=True,admin_password_created=True,services_started=False),
             }[(stage[0],stage[1][0])]
-        with self.assertRaises(ValueError):private_install.execute(pathlib.Path('/opt/fake'),'17',run)
+        with self.assertRaises(ValueError):private_install.execute(pathlib.Path('/opt/fake'),'17',['192.0.2.10/32'],'127.0.0.53',run)
         self.assertEqual(seen[-1],'manticore_setup.py')
         self.assertNotIn('core_start.py',seen)
     def test_false_success_receipt_stops_chain(self):
         with self.assertRaises(ValueError):
-            private_install.execute(pathlib.Path('/opt/fake'),'17',lambda *_: {})
+            private_install.execute(pathlib.Path('/opt/fake'),'17',['192.0.2.10/32'],'127.0.0.53',lambda *_: {})
     def test_password(self):
         p=manticore_setup.password()
         self.assertRegex(p,r'^Aa1![a-f0-9]{64}$')

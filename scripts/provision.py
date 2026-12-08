@@ -18,6 +18,7 @@ import urllib.parse
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
 import migrate
+from install_profile import fetch_config
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROLES = (
@@ -35,6 +36,7 @@ PACKAGES = ('ca-certificates','openssl','python3','postgresql','postgresql-clien
 # require their own provider secrets; operator roles stay NOLOGIN by default.
 CREDENTIALS = {
     'search/postgres_dsn':'oly_search',
+    'source-admin/postgres_dsn':'oly_source_admin',
     'worker/postgres_dsn':'oly_worker',
     'crawl/postgres_dsn':'oly_crawl',
     'id/postgres_dsn':'oly_identity',
@@ -180,13 +182,14 @@ def database(args):
     script=guard+'\n'+migrate.build_script(core,maps)+'\n'+roles_sql+'\n'+'\n'.join(changes)+'\n'
     run(cmd,data=script.encode(),timeout=1800,env=env)
     return {'migrations':len(core),'roles_created':len(roles),'runtime_credentials':len(passwords),'applied':True,'services_started':False}
-def templates():
+def templates(args):
     confirm('REVIEWED_PRIVATE_CORE_CONFIG')
     bootstrap.stopped()
+    fetch_raw=fetch_config(bootstrap.read(ROOT/'deploy/config/fetch.example.json'),args.blocked_prefix,args.dns_resolver)
     # Only the four core services have no external provider/domain settings.
     for name in ('search','worker','crawl','fetch'):
         dest=pathlib.Path('/etc/oly')/(name+'.json')
-        raw=bootstrap.read(ROOT/'deploy/config'/(name+'.example.json'))
+        raw=fetch_raw if name=='fetch' else bootstrap.read(ROOT/'deploy/config'/(name+'.example.json'))
         if dest.exists() or dest.is_symlink():
             if bootstrap.read(dest)!=raw:raise ValueError('existing config must be reviewed manually')
         else:bootstrap.atomic(dest,raw,0o644)
@@ -195,7 +198,11 @@ def templates():
     raw=bootstrap.read(f,256) if f.exists() or f.is_symlink() else (secrets.token_hex(32)+'\n').encode()
     if not re.fullmatch(rb'[a-f0-9]{64}\n',raw):raise ValueError('invalid generated fetch token')
     private_secret(f,raw);private_secret(c,raw)
-    return {'core_configs':4,'fetch_token_created':True,'index_credentials_required':True,'services_started':False}
+    admin=root/'source-admin/ui_password'
+    password=bootstrap.read(admin,256) if admin.exists() or admin.is_symlink() else (secrets.token_hex(32)+'\n').encode()
+    if not re.fullmatch(rb'[a-f0-9]{64}\n',password):raise ValueError('invalid private administrator password')
+    private_secret(admin,password)
+    return {'core_configs':4,'fetch_token_created':True,'admin_password_created':True,'index_credentials_required':True,'services_started':False}
 def main():
     os.umask(0o077)
     if os.geteuid()!=0 or bootstrap.payload()!=ROOT:raise ValueError('signed installed root required')
@@ -204,6 +211,8 @@ def main():
     a.add_argument('--service-file')
     a.add_argument('--service',default='aionet_admin')
     a.add_argument('--maps',action='store_true')
+    a.add_argument('--blocked-prefix',action='append')
+    a.add_argument('--dns-resolver')
     args=a.parse_args()
     fd=os.open(ROOT.parent.parent/'.install.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     try:
@@ -211,7 +220,7 @@ def main():
         if bootstrap.payload()!=ROOT:raise ValueError('active release changed')
         if args.mode.startswith('packages'):result=packages(args.mode=='packages')
         elif args.mode.startswith('db-'):result=database(args)
-        else:result=templates()
+        else:result=templates(args)
         print(json.dumps(result,ensure_ascii=False))
     finally:os.close(fd)
 if __name__=='__main__':
