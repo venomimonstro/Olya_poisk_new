@@ -37,3 +37,5 @@ A6 initial verified CAS reuse and read-only storage audit/scrub; actual full-cor
 A7 initial versioned baseline capabilities and isolated comparable research runners implemented; real same-corpus Manticore/Tantivy/PISA results and full feature/update/delete/recovery acceptance pending. No alternative engine activation.
 
 A8 initial routing and ranking implementations are private experiments; independent holdout, real multi-shard fault/recovery and full build pending. No live layout switch or external neural rerank.
+
+A9 bounded batch and durable indexed due calendar with optional local coalescing implemented; actual concurrency/SQL/WAL/coverage/clock/restart acceptance pending. No distributed queue authority change.

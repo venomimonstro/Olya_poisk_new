@@ -21,7 +21,7 @@ var leaseToken=regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 // Store belongs exclusively to the trusted scheduler/data process.
 // Do not give the crawler a database pool.
-type Store struct{DB *sql.DB}
+type Store struct{DB *sql.DB; BatchDiscovery bool}
 
 func newToken()(string,error){
  var b [16]byte

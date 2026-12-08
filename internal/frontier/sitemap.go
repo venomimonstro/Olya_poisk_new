@@ -67,10 +67,12 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   if len(plan.Maps)>0{
    inserted,e=admitMaps(ctx,tx,l.OriginID,l.SitemapDepth+1,plan.Maps);if e!=nil{return e}
   }
+  if s.BatchDiscovery{n,err:=admitPagesBatch(ctx,tx,l.OriginID,origin,plan.Pages);if err!=nil{return err};inserted+=n}else{
   for _,u:=range plan.Pages{
    hash:=sha256.Sum256([]byte(u));var id int64
    e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
    if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return e};inserted++
+  }
   }
   // Existing/duplicate/capacity-skipped jobs conservatively mark partial.
   partial:=plan.Partial||inserted<len(plan.Pages)+len(plan.Maps)

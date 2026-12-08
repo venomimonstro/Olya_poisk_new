@@ -41,7 +41,7 @@
 | A6 Compact storage | IMPLEMENTED_PENDING_ACCEPTANCE | Verified CAS reuse, scrub, storage accounting and codec lab; physical corpus/engine acceptance pending. |
 | A7 Engine abstraction | IMPLEMENTED_PENDING_ACCEPTANCE | Versioned baseline capability contract and isolated same-snapshot Manticore/Tantivy/PISA runners; live engine comparison pending. |
 | A8 Ranking & sharding | IMPLEMENTED_PENDING_ACCEPTANCE | Bounded shard adapters, routing/rebalance plan, policy-first rank fusion and private CPU LTR; production distribution and acceptance pending. |
-| A9 Frontier | IN_PROGRESS | Durable compact queue |
+| A9 Frontier | IMPLEMENTED_PENDING_ACCEPTANCE | Durable due indexes, bounded batch refresh/discovery, shared empty-claim coalescing; DB/load/restart acceptance pending. |
 | A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
 | A11 Governor | IN_PROGRESS | Adaptive resource control и workers |
 | A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
@@ -205,3 +205,10 @@ Immutable v1 rendezvous layout, bounded all-shard read/merge with pre/post polic
 
 Local exact-blob Go 1.23.2 verification: GO111MODULE=off go test -race -count=1 -v PASS TestMovement and go vet PASS, layout.go e20ce425e7527b6576c029ce91b1ddc8cd1809b8, layout_test.go 2ef90a45ecb72cb6008ee6220df2337a243a3eb4; 10,000 synthetic revision IDs, monotonic layout epoch, adding a shard moves only its assigned IDs, duplicate/unsorted rejection. Added reader, writer and LTR regression tests, not executed. Full project build, real multi-shard engine tests, independent judged holdout and neural reranking remain unverified or deferred. Epoch is operator-maintained layout metadata, not a distributed fencing protocol.
 23 initial sprint implementations pending acceptance; 10 remain.
+
+## A9 initial implementation handoff
+
+0069 durable due calendar indexes, optional per-origin batch requeue (1–16), atomic batch page admissions (<=12), process-local empty-claim coalescing with 250ms maximum suppression, exact SQL authority and existing lease/permit fences. No production experiment enabled. docs/A9_HANDOFF.md.
+
+Local exact-blob Go 1.23.2: GO111MODULE=off go test -race -count=1 -v . PASS TestConcurrentEmptyPoll and TestErrorsAndCancellation; go vet PASS. gate.go 0bf0478f2009e3e1421485ba5d122b7bf8bbfa08, gate_test.go c7091ad90ca387d044616fbb07990b5690d69774. Eight simultaneous empty polls -> one synthetic claim callback; successful callbacks not cached, DB errors not suppressed, cancelled request rejected. Not a real PostgreSQL throughput measurement. Frontier invalid-input tests added, not executed. Full project build and real concurrent SQL acceptance pending (no psql here).
+24 initial implementations pending acceptance; 9 remain. No active optimized profile or measured DB savings.

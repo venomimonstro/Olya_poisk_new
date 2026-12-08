@@ -38,6 +38,9 @@ type Config struct {
  Concurrency int `json:"concurrency"`
  CompressionLevel int `json:"compression_level"`
  AdaptiveCrawl bool `json:"adaptive_crawl"`
+ FrontierCoalesce bool `json:"frontier_coalesce"`
+ FrontierBatchDiscovery bool `json:"frontier_batch_discovery"`
+ FrontierRefreshBatch int `json:"frontier_refresh_batch"`
  PredictionMode string `json:"prediction_mode"`
  PredictionDemandFile string `json:"prediction_demand_file"`
  FetchSocket string `json:"fetch_socket"`
@@ -77,6 +80,7 @@ func(c Config)Validate(mode string)error{
  if c.MapsDSNFile==""&&(c.MapsTiles||c.MapsAttribution!="")||c.MapsTiles&&strings.TrimSpace(c.MapsAttribution)==""||!c.MapsTiles&&c.MapsAttribution!=""{return errors.New("invalid maps tile configuration")}
  if mode!="search"&&c.BusinessDSNFile!=""{return errors.New("business directory only supported by search")}
  if c.PredictionMode!=""&&c.PredictionMode!="shadow"&&c.PredictionMode!="apply"||c.PredictionDemandFile!=""&&c.PredictionMode==""||mode!="crawl"&&(c.PredictionMode!=""||c.PredictionDemandFile!=""){return errors.New("invalid predictive crawl profile")}
+ if mode!="crawl"&&(c.FrontierCoalesce||c.FrontierBatchDiscovery)||mode!="worker"&&c.FrontierRefreshBatch!=0||c.FrontierRefreshBatch<0||c.FrontierRefreshBatch>16{return errors.New("invalid frontier experiment profile")}
  if mode!="crawl"&&c.AdaptiveCrawl{return errors.New("adaptive crawl only supported by crawl")}
  if mode=="crawl"{
   if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}

@@ -73,18 +73,23 @@ func run(ctx context.Context,args []string)error{
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}
   if err=indexcontract.RequireServing(indexcontract.ManticoreV1(),index.Capabilities());err!=nil{return err}
   w:=indexwriter.Worker{Queue:indexwriter.Postgres{DB:db},Index:index,Codec:codec}
-  loops,err:=servicerun.NewDataLoops(frontier.Store{DB:db},w);if err!=nil{return err}
+  var maintenance servicerun.Frontier=frontier.Store{DB:db}
+  if c.FrontierRefreshBatch>0{if os.Getenv("AIONET_FRONTIER_CONFIRM")!="REVIEWED_A1_BASELINE_AND_FRONTIER_CANARY"{return errors.New("frontier experiment not confirmed")};maintenance=frontier.BatchStore{Store:frontier.Store{DB:db},Limit:c.FrontierRefreshBatch}}
+  loops,err:=servicerun.NewDataLoops(maintenance,w);if err!=nil{return err}
   e=loops.Run(ctx)
  case "crawl":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   token,err:=runtimecfg.ReadSecret(c.FetchTokenFile);if err!=nil{return err}
   remote,err:=fetchrpc.NewRemote(c.FetchSocket,token);if err!=nil{return err}
-  queue:=frontier.Store{DB:db}
+  if (c.FrontierCoalesce||c.FrontierBatchDiscovery)&&os.Getenv("AIONET_FRONTIER_CONFIRM")!="REVIEWED_A1_BASELINE_AND_FRONTIER_CANARY"{return errors.New("frontier experiment not confirmed")}
+  queue:=frontier.Store{DB:db,BatchDiscovery:c.FrontierBatchDiscovery}
+  var claimant servicerun.Claimant=queue
+  if c.FrontierCoalesce{coalesced,err:=frontier.NewClaimStore(queue);if err!=nil{return err};claimant=coalesced}
   runner,err:=crawlrun.NewDelegated(queue,remote);if err!=nil{return err}
   opts:=ingest.PredictionOptions{Mode:prediction.Mode(c.PredictionMode)}
   if c.PredictionDemandFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.PredictionDemandFile);if err!=nil{return err};opts.Demand,err=prediction.ParseDemand(raw,time.Now());if err!=nil{return errors.New("invalid reviewed prediction demand file")}}
   processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec,Prediction:opts},Policy:ingest.OriginApproval{DB:db}}
-  e=servicerun.RunCrawlersWithControl(ctx,c.Concurrency,queue,runner,processor,c.AdaptiveCrawl)
+  e=servicerun.RunCrawlersWithControl(ctx,c.Concurrency,claimant,runner,processor,c.AdaptiveCrawl)
  }
  // Driver/server errors can include internal URLs or query details.
  if e!=nil{return errors.New("service stopped with an error; inspect protected diagnostics")}

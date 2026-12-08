@@ -31,14 +31,16 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
  e=tx.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM crawl.jobs j JOIN corpus.documents d ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash JOIN corpus.revisions r ON r.document_id=d.id AND r.id=d.latest_revision_id
  WHERE j.id=$1 AND j.generation=$2 AND j.origin_id=$3 AND j.url=$4 AND j.sitemap_depth=0 AND j.state='done' AND j.policy_version=$5 AND d.id=$6 AND d.url=j.url AND d.allowed AND NOT d.crawl_hidden AND r.id=$7 AND r.policy_version=d.policy_version AND r.origin_policy_version=$5)`,l.ID,l.Generation,l.OriginID,l.URL,l.PolicyVersion,documentID,revisionID).Scan(&ok)
  if e!=nil{return 0,e};if !ok{return 0,ErrLease}
+ inserted:=0
+ if s.BatchDiscovery{inserted,e=admitPagesBatch(ctx,tx,l.OriginID,origin,urls);if e!=nil{return 0,e}}else{
  var retained int
  if e=tx.QueryRowContext(ctx,"SELECT count(*) FROM crawl.jobs WHERE origin_id=$1",l.OriginID).Scan(&retained);e!=nil{return 0,e}
- inserted:=0
  for _,u:=range urls{
   if retained+inserted>=cap{break}
   hash:=sha256.Sum256([]byte(u));var id int64
   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
   if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return 0,e};inserted++
+ }
  }
  if len(roots)>0{n,e:=admitMaps(ctx,tx,l.OriginID,1,roots);if e!=nil{return 0,e};inserted+=n}
  if e=tx.Commit();e!=nil{return 0,e};return inserted,nil
