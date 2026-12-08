@@ -37,6 +37,11 @@ type Config struct {
  RegistryLimit int `json:"registry_limit"`
  Concurrency int `json:"concurrency"`
  CompressionLevel int `json:"compression_level"`
+ GovernorMode string `json:"governor_mode"`
+ GovernorSearchAddress string `json:"governor_search_address"`
+ GovernorStatsTokenFile string `json:"governor_stats_token_file"`
+ GovernorOverrideFile string `json:"governor_override_file"`
+ GovernorDiskPaths []string `json:"governor_disk_paths"`
  AdaptiveCrawl bool `json:"adaptive_crawl"`
  FrontierCoalesce bool `json:"frontier_coalesce"`
  FrontierBatchDiscovery bool `json:"frontier_batch_discovery"`
@@ -81,6 +86,9 @@ func(c Config)Validate(mode string)error{
  if mode!="search"&&c.BusinessDSNFile!=""{return errors.New("business directory only supported by search")}
  if c.PredictionMode!=""&&c.PredictionMode!="shadow"&&c.PredictionMode!="apply"||c.PredictionDemandFile!=""&&c.PredictionMode==""||mode!="crawl"&&(c.PredictionMode!=""||c.PredictionDemandFile!=""){return errors.New("invalid predictive crawl profile")}
  if mode!="crawl"&&(c.FrontierCoalesce||c.FrontierBatchDiscovery)||mode!="worker"&&c.FrontierRefreshBatch!=0||c.FrontierRefreshBatch<0||c.FrontierRefreshBatch>16{return errors.New("invalid frontier experiment profile")}
+ if c.GovernorMode!=""&&c.GovernorMode!="shadow"&&c.GovernorMode!="apply"||c.GovernorMode!=""&&mode!="crawl"&&mode!="worker"{return errors.New("invalid governor mode")}
+ if c.GovernorOverrideFile!=""&&!strings.HasPrefix(c.GovernorOverrideFile,"/"){return errors.New("invalid governor override path")}
+ if c.GovernorMode==""&&(c.GovernorOverrideFile!=""||c.GovernorSearchAddress!=""||c.GovernorStatsTokenFile!=""||len(c.GovernorDiskPaths)>0)||c.GovernorMode!=""&&(c.GovernorSearchAddress==""||!strings.HasPrefix(c.GovernorStatsTokenFile,"/")||len(c.GovernorDiskPaths)<1||len(c.GovernorDiskPaths)>4){return errors.New("invalid governor telemetry profile")}
  if mode!="crawl"&&c.AdaptiveCrawl{return errors.New("adaptive crawl only supported by crawl")}
  if mode=="crawl"{
   if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}

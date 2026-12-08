@@ -43,7 +43,7 @@
 | A8 Ranking & sharding | IMPLEMENTED_PENDING_ACCEPTANCE | Bounded shard adapters, routing/rebalance plan, policy-first rank fusion and private CPU LTR; production distribution and acceptance pending. |
 | A9 Frontier | IMPLEMENTED_PENDING_ACCEPTANCE | Durable due indexes, bounded batch refresh/discovery, shared empty-claim coalescing; DB/load/restart acceptance pending. |
 | A10 Incremental SiteRank | IMPLEMENTED_PENDING_ACCEPTANCE | Compact CSR, versioned checkpoint, bounded residual propagation and periodic full reference; private diagnostic only, real corpus acceptance pending. |
-| A11 Governor | IN_PROGRESS | Adaptive resource control и workers |
+| A11 Governor | IMPLEMENTED_PENDING_ACCEPTANCE | Private host/search telemetry, shadow/apply optional crawl/refresh admission, disk reserve and conservative fallback; remote agents and live acceptance deferred. |
 | A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
 | A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
 
@@ -218,3 +218,10 @@ A10 initial private incremental solver implementation; checkpoint/delta/referenc
 A10 adds regression fixtures, exclusive checkpoint lock before snapshot, explicit clock/version rollback rejection. 25 initial implementations pending acceptance; 8 remain. Live corpus and full build pending.
 
 Local Go 1.23.2 linux/amd64, exact Git blobs: graph.go b6aac7eaf66db43ff98adcf7949c4ef96b0de33e, delta.go 689800d03ddddafa82aa71f5a93e0c15c8875d3e, delta_state.go 4df901bd2d6439f4d0f5cf7291e800c9de3f1116, delta_test.go 3dbfa7d8547ee06ba6a6565a155bdf9068b6303f. GO111MODULE=off go test -race -count=1 -v . PASS (3 tests: TestIncrementalReferenceAndDelta, TestRankStateRecovery, TestInvalidCheckpointAndCancel), go vet PASS. Synthetic 40 nodes/80 edges, reference comparison, metadata-only updates, periodic reconciliation, rollback rejection, stale/large-delta fallback, invalid checkpoint, concurrent lock and symlink rejection. Full project build not executed: local Go 1.23.2 and GitHub DNS unavailable; real DB snapshot and graph quality/CPU/RSS acceptance pending.
+
+A11 initial single-VPS governor implemented; optional crawl and refresh controlled, critical loops unchanged; shadow/apply disabled by default. Remote agents/central overrides/complete disk guard pending. docs/A11_HANDOFF.md.
+
+A11 adds root-owned downward-only TTL override, journal transition diagnostics, strict process instance and counter validation; parser fixtures added. Initial single-VPS implementation pending acceptance; remote agents and broad cross-service admission remain deferred.
+
+Local exact-blob package governor Go 1.23.2 linux/amd64: GO111MODULE=off go test -race -count=1 -v . PASS (TestGovernorSafety, TestOverrideTTL, TestSensorParsing), go vet PASS. All seven blob IDs matched candidate: policy.go 70b7eebd56ea771ae6027f82bf0077002406221c, policy_test.go a3551883290e86d1f4fc1db060c4a5f2a0be891d, controller.go c629eac7a06ca3f2328a6ff7a9045855167abd8d, override_linux.go 03cd281b380fc93374f6f24a75c641e5fb075e00, override_test.go 2888218194efa5fe2c655c9643146074ac7e1ba7, sampler_linux.go 699da479e6d497fda328a8e63b4599bc7a15a733, sampler_test.go 2d9f9a0d1c1152698b2da9208cddf67ae04e13d5. No real host sample verified (/proc/pressure absent locally), no service integration/full build or workload measurement. Scope: initial single-VPS governor, remote workers deferred.
+26 initial sprint implementations pending acceptance, 7 remain. Production gate closed.

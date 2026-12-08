@@ -2,6 +2,7 @@ package websearch
 
 import (
  "crypto/sha256"
+ "crypto/rand"
  "crypto/subtle"
  "encoding/hex"
  "encoding/json"
@@ -24,7 +25,8 @@ type Options struct{
 // Configure must be called before the listener serves requests.
 func(h *Handler) Configure(o Options)error{
  if o.Parallel<1||o.Parallel>32||!validPortal(o.PortalOrigin)||!validPortal(o.AIOrigin)||o.StatsToken!=""&&(len(o.StatsToken)<32||len(o.StatsToken)>128){return errors.New("invalid web options")}
- h.options=o;h.slots=make(chan struct{},o.Parallel);h.stats=&Stats{}
+ var instance [16]byte;if _,e:=rand.Read(instance[:]);e!=nil{return errors.New("stats instance unavailable")}
+ h.options=o;h.slots=make(chan struct{},o.Parallel);h.stats=&Stats{instance:hex.EncodeToString(instance[:])}
  h.statsHash=sha256.Sum256([]byte(o.StatsToken));h.statsEnabled=o.StatsToken!=""
  h.options.StatsToken=""
  return nil
@@ -57,6 +59,7 @@ func EdgeGate(next http.Handler,beta bool)http.Handler{
  })
 }
 type Stats struct{
+ instance string
  requests,success,empty,invalid,busy,unavailable atomic.Uint64
  latency [7]atomic.Uint64
 }
@@ -76,7 +79,7 @@ func(s *Stats) snapshot()map[string]any{
  for _,v:=range limitsMS{bounds=append(bounds,time.Duration(v*int64(time.Millisecond)).String())}
  bounds=append(bounds,"over_500ms")
  for i:=range s.latency{counts=append(counts,s.latency[i].Load())}
- return map[string]any{"requests":s.requests.Load(),"success":s.success.Load(),"empty":s.empty.Load(),"invalid":s.invalid.Load(),"busy":s.busy.Load(),"unavailable":s.unavailable.Load(),"latency_upper_bounds":bounds,"latency_non_cumulative_counts":counts,"scope":"process lifetime; GET /search only"}
+ return map[string]any{"instance":s.instance,"requests":s.requests.Load(),"success":s.success.Load(),"empty":s.empty.Load(),"invalid":s.invalid.Load(),"busy":s.busy.Load(),"unavailable":s.unavailable.Load(),"latency_upper_bounds":bounds,"latency_non_cumulative_counts":counts,"scope":"process lifetime; GET /search only"}
 }
 func(h *Handler) StatsHandler()http.Handler{
  return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){

@@ -41,3 +41,5 @@ A8 initial routing and ranking implementations are private experiments; independ
 A9 bounded batch and durable indexed due calendar with optional local coalescing implemented; actual concurrency/SQL/WAL/coverage/clock/restart acceptance pending. No distributed queue authority change.
 
 A10 private numerical incremental graph diagnostic implemented; complete current policy-filtered evidence read, periodic full reference, no serving activation. Real graph quality/resource/recovery acceptance pending.
+
+A11 private governor initial implementation; no production control or measured savings, broader disk guard/remote workers and live overload acceptance pending.

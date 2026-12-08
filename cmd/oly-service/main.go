@@ -2,6 +2,7 @@
 package main
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/governor"
  "github.com/venomimonstro/Olya_poisk_new/internal/indexcontract"
  "context"
  "database/sql"
@@ -75,7 +76,8 @@ func run(ctx context.Context,args []string)error{
   w:=indexwriter.Worker{Queue:indexwriter.Postgres{DB:db},Index:index,Codec:codec}
   var maintenance servicerun.Frontier=frontier.Store{DB:db}
   if c.FrontierRefreshBatch>0{if os.Getenv("AIONET_FRONTIER_CONFIRM")!="REVIEWED_A1_BASELINE_AND_FRONTIER_CANARY"{return errors.New("frontier experiment not confirmed")};maintenance=frontier.BatchStore{Store:frontier.Store{DB:db},Limit:c.FrontierRefreshBatch}}
-  loops,err:=servicerun.NewDataLoops(maintenance,w);if err!=nil{return err}
+  g,err:=resourceGovernor(c,1);if err!=nil{return err}
+  loops,err:=servicerun.NewDataLoopsGoverned(maintenance,w,g);if err!=nil{return err}
   e=loops.Run(ctx)
  case "crawl":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
@@ -89,7 +91,8 @@ func run(ctx context.Context,args []string)error{
   opts:=ingest.PredictionOptions{Mode:prediction.Mode(c.PredictionMode)}
   if c.PredictionDemandFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.PredictionDemandFile);if err!=nil{return err};opts.Demand,err=prediction.ParseDemand(raw,time.Now());if err!=nil{return errors.New("invalid reviewed prediction demand file")}}
   processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec,Prediction:opts},Policy:ingest.OriginApproval{DB:db}}
-  e=servicerun.RunCrawlersWithControl(ctx,c.Concurrency,claimant,runner,processor,c.AdaptiveCrawl)
+  g,err:=resourceGovernor(c,c.Concurrency);if err!=nil{return err}
+  e=servicerun.RunCrawlersGoverned(ctx,c.Concurrency,claimant,runner,processor,c.AdaptiveCrawl,g)
  }
  // Driver/server errors can include internal URLs or query details.
  if e!=nil{return errors.New("service stopped with an error; inspect protected diagnostics")}
@@ -98,4 +101,12 @@ func run(ctx context.Context,args []string)error{
 func main(){
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop()
  if e:=run(ctx,os.Args[1:]);e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}
+}
+
+func resourceGovernor(c runtimecfg.Config,maximum int)(*governor.Controller,error){
+ if c.GovernorMode==""{return nil,nil}
+ if os.Getenv("AIONET_GOVERNOR_CONFIRM")!="REVIEWED_A1_BASELINE_AND_RESOURCE_CANARY"{return nil,errors.New("resource governor confirmation required")}
+ token,e:=runtimecfg.ReadSecret(c.GovernorStatsTokenFile);if e!=nil{return nil,e}
+ sampler,e:=governor.NewSampler(c.GovernorSearchAddress,token,c.GovernorDiskPaths);if e!=nil{return nil,e}
+ g,e:=governor.New(sampler,maximum,c.GovernorMode=="apply");if e!=nil{return nil,e};g.SetOverrideFile(c.GovernorOverrideFile);return g,nil
 }
