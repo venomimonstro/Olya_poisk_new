@@ -17,7 +17,7 @@ const maxExpanded int64=2<<30
 const maxEntry int64=256<<20
 const maxFiles=2048
 var partRE=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-var binaries=map[string]bool{"olyctl":true,"oly-lab":true,"oly-service":true,"oly-fetch":true,"oly-metrics":true,"oly-id":true,"oly-workspace":true,"oly-seed":true,"oly-source":true,"oly-replay":true}
+var binaries=map[string]bool{"olyctl":true,"oly-lab":true,"oly-service":true,"oly-fetch":true,"oly-metrics":true,"oly-id":true,"oly-workspace":true,"oly-seed":true,"oly-source":true,"oly-replay":true,"oly-index-check":true}
 
 // Stage verifies a private copy of the exact signed ZIP bytes before
 // extracting. It never runs code, overwrites releases, or activates services.
@@ -55,13 +55,18 @@ func Stage(parent,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,a
 func entryMode(name string,isDir bool)(os.FileMode,bool){
  if name==""||len(name)>512||strings.ContainsAny(name,"\\:")||path.Clean(name)!=name||strings.HasPrefix(name,"/"){return 0,false}
  parts:=strings.Split(name,"/");if len(parts)>8{return 0,false}
- for _,p:=range parts{if !partRE.MatchString(p){return 0,false}}
+ for _,p:=range parts{if !partRE.MatchString(p){return 0,false};switch strings.ToLower(p){case "secrets","credentials","keys","private":return 0,false}}
  switch parts[0]{
  case "bin":
   if isDir{return 0700,len(parts)==1}
   return 0700,len(parts)==2&&binaries[parts[1]]
  case "db","deploy","docs","scripts":
+  if len(parts)>=2&&parts[0]=="deploy"&&parts[1]=="config"{
+   if isDir{return 0700,len(parts)==2}
+   return 0600,len(parts)==3&&strings.HasSuffix(name,".example.json")
+  }
   if isDir{return 0700,true}
+  if len(parts)<2{return 0,false}
   switch path.Ext(name){case ".sql",".json",".md",".conf",".inc",".service",".socket",".timer",".py",".sh",".txt":return 0600,true}
  case "README.md","STATUS.md":return 0600,!isDir&&len(parts)==1
  }
