@@ -54,7 +54,9 @@ def request(host, port, query):
         conn.close()
 
 
-def run(host, port, queries, qps, duration, workers):
+def run(host, port, queries, qps, duration, workers, *, request_fn=request, profile="ssr"):
+    if profile not in ("ssr", "api"):
+        raise ValueError("unknown load profile")
     if not ipaddress.ip_address(host).is_loopback or not 1 <= port <= 65535:
         raise ValueError("literal loopback listener required")
     if not 1 <= qps <= 50 or not 1 <= duration <= 86400 or not 1 <= workers <= 32:
@@ -90,7 +92,7 @@ def run(host, port, queries, qps, duration, workers):
             if len(pending) >= workers or time.monotonic()-due > 1/qps:
                 dropped += 1
                 continue
-            pending.add(pool.submit(request, host, port, queries[i % len(queries)]))
+            pending.add(pool.submit(request_fn, host, port, queries[i % len(queries)]))
         reap(concurrent.futures.as_completed(pending))
     p95 = timings.percentile(.95)
     return {"target":target,"success":success,"failed":failures,"dropped":dropped,
@@ -100,7 +102,7 @@ def run(host, port, queries, qps, duration, workers):
             "success_latency_overflow":timings.overflow,"latency_bucket_ms":1,
             "status_counts":codes,"qps":qps,"duration_seconds":duration,
             "workers":workers,"connection_profile":"new_connection_per_request",
-            "ssr_gate":success>0 and (failures+dropped)/target<.005 and p95 is not None and p95<=500 and attempted.overflow==0}
+            profile+"_gate":success>0 and (failures+dropped)/target<.005 and p95 is not None and p95<=(500 if profile=="ssr" else 300) and attempted.overflow==0}
 
 
 def main():
