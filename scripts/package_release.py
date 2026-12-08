@@ -95,7 +95,7 @@ def build(parent, version):
     commit = clean_commit()
     # This gate includes the full dependency lock, race tests, vet and builds.
     subprocess.run(['bash', 'scripts/verify-local.sh'], cwd=ROOT, check=True)
-    env = dict(os.environ, GOTOOLCHAIN='local', GOFLAGS='-mod=readonly')
+    env = dict(os.environ, GOTOOLCHAIN='local', GOWORK='off', GOENV='off', CGO_ENABLED='1', GOFLAGS='-mod=readonly')
     dest = pathlib.Path(tempfile.mkdtemp(prefix=f'aionet-{version}-', dir=parent))
     done = False
     try:

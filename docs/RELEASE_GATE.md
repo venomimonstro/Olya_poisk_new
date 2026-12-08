@@ -57,3 +57,5 @@ S19 initial offline release evidence review (docs/S19_HANDOFF.md) binds candidat
 S0 initial comparison tooling implemented; no real Manticore experiment, lawful corpus/independent judgment, resource/concurrency evidence or final stack selection. See docs/SPRINT_00.md. Production gate remains CLOSED.
 
 A1 final initial tooling update: streaming reconciliation and obsolete-index rejection added. All 33 sprint rows are IMPLEMENTED_PENDING_ACCEPTANCE (initial implementation only), zero VERIFIED. Do not interpret 33/33 as feature completeness or release readiness. Current blocker: required Go 1.26 and reviewed go.sum not available, no clean staging PostgreSQL/Manticore or full build; actual 100k/500k baseline, remaining feature gaps and all security, recovery, product and release gates are mandatory. No public launch.
+
+Stabilization: migration target is fail-closed on unsupported/ambient PG settings, non-verified TLS and ledger gaps; build gate now requires optional maps plan and PHP adapters, isolated Go settings and tidy diff. Actual DB and complete build remain blocked. No gate opened.

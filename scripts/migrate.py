@@ -14,10 +14,10 @@ import subprocess
 import sys
 
 from migration_checks import check_dollar_quotes
+from migration_safety import target, ledger_guard
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[0-9]{4}_[a-z0-9_]+\.sql")
-SERVICE = re.compile(r"[a-zA-Z0-9_-]{1,64}")
 
 def migrations(directory):
     items = sorted(directory.glob("*.sql"))
@@ -56,6 +56,7 @@ applied_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(module,na
         names = ",".join("'" + name + "'" for name, _, _ in rows)
         chunks.append("DO $$ BEGIN IF EXISTS(SELECT 1 FROM oly_meta.migrations WHERE module='" + module +
                       "' AND name NOT IN (" + names + ")) THEN RAISE EXCEPTION 'unknown migration in database'; END IF; END $$;")
+        chunks.append(ledger_guard(module))
         for name, digest, body in rows:
             predicate = "module='" + module + "' AND name='" + name + "'"
             chunks.append("DO $$ BEGIN IF EXISTS(SELECT 1 FROM oly_meta.migrations WHERE " + predicate +
@@ -81,14 +82,9 @@ def main():
             for name, digest, _ in rows:
                 print(module, name, digest)
         return 0
-    service = os.environ.get("PGSERVICE", "")
-    conf = pathlib.Path(os.environ.get("PGSERVICEFILE", ""))
-    if not SERVICE.fullmatch(service) or not conf.is_absolute() or conf.is_symlink() or not conf.is_file() or conf.stat().st_mode & 0o077:
-        raise ValueError("PGSERVICE and private absolute PGSERVICEFILE required")
     if os.environ.get("OLY_MIGRATION_CONFIRM") != "REVIEWED_BACKUP_AND_MAINTENANCE":
         raise ValueError("explicit maintenance confirmation required")
-    if any(os.environ.get(k) for k in ("PGPASSWORD", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGOPTIONS")):
-        raise ValueError("use only the reviewed service configuration")
+    service = target(os.environ)
     result = subprocess.run(["psql", "-X", "--no-password", "--single-transaction", "-v", "ON_ERROR_STOP=1",
                              "--dbname=service=" + service, "--file=-"], input=build_script(core, maps), text=True, check=False)
     return result.returncode
