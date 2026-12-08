@@ -40,7 +40,7 @@
 | A5 CMS & Common Crawl | IMPLEMENTED_PENDING_ACCEPTANCE | PHP Sync client and CMS adapters, selective local CDX URL import with transactional provenance; live CMS/SQL acceptance pending. |
 | A6 Compact storage | IMPLEMENTED_PENDING_ACCEPTANCE | Verified CAS reuse, scrub, storage accounting and codec lab; physical corpus/engine acceptance pending. |
 | A7 Engine abstraction | IMPLEMENTED_PENDING_ACCEPTANCE | Versioned baseline capability contract and isolated same-snapshot Manticore/Tantivy/PISA runners; live engine comparison pending. |
-| A8 Ranking & sharding | PLANNED | LTR/merge/quality |
+| A8 Ranking & sharding | IMPLEMENTED_PENDING_ACCEPTANCE | Bounded shard adapters, routing/rebalance plan, policy-first rank fusion and private CPU LTR; production distribution and acceptance pending. |
 | A9 Frontier | IN_PROGRESS | Durable compact queue |
 | A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
 | A11 Governor | IN_PROGRESS | Adaptive resource control и workers |
@@ -198,3 +198,10 @@ Versioned read/write capabilities, startup compatibility checks for baseline ada
 
 Local exact-blob checks: Go 1.23.2 GO111MODULE=off go test -race -count=1 -v and go vet PASS (profile.go d906e6afa00c17e3f98a7e9462041453bb0ec4a8; profile_test.go 00ebfbd8823728564404b2464c24191b38dea955). Python 3.13.5 unittest PASS test_snapshot_and_results (engine_lab.py a26161f176af131aeb2943e6a975f70a73b4bd17; test_engine_lab.py bbef5261094b12c12f588a2b88eb31ea3939c3d2), validates snapshot/hash, off-corpus, nonmatching/duplicate IDs, incomplete results and malformed TREC. Synthetic fixture only, no real engine benchmark or full Go build. Engine runners not executed because the actual engines/bindings are absent locally.
 22 initial sprint implementations pending acceptance; 11 remain.
+
+## A8 initial implementation handoff
+
+Immutable v1 rendezvous layout, bounded all-shard read/merge with pre/post policy checks, verified routed write/delete/inspect and global cursor sweep, offline move planning, four-feature bounded CPU LTR with disjoint-group holdout and private-only activation. No production layout switching or neural model; no live cluster, benchmark or full build claimed. docs/A8_HANDOFF.md.
+
+Local exact-blob Go 1.23.2 verification: GO111MODULE=off go test -race -count=1 -v PASS TestMovement and go vet PASS, layout.go e20ce425e7527b6576c029ce91b1ddc8cd1809b8, layout_test.go 2ef90a45ecb72cb6008ee6220df2337a243a3eb4; 10,000 synthetic revision IDs, monotonic layout epoch, adding a shard moves only its assigned IDs, duplicate/unsorted rejection. Added reader, writer and LTR regression tests, not executed. Full project build, real multi-shard engine tests, independent judged holdout and neural reranking remain unverified or deferred. Epoch is operator-maintained layout metadata, not a distributed fencing protocol.
+23 initial sprint implementations pending acceptance; 10 remain.

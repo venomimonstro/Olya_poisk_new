@@ -151,6 +151,8 @@ func run(ctx context.Context,c *client,corpus,queries,morph string,repeat int) (
 }
 func main(){
  qualityPools:=flag.String("quality-pools","","offline paired judged candidate JSONL")
+ linearPools:=flag.String("ltr-pools","","development then holdout fixed candidate JSONL")
+ shardPlan:=flag.String("shard-plan","","offline shard layout movement JSON")
  replayPath:=flag.String("predictive-replay","","offline dense daily revision trace JSONL")
  replayBudget:=flag.Int("replay-budget",10,"maximum page observations per simulated day")
  endpoint:=flag.String("endpoint","http://127.0.0.1:9308","isolated local Manticore HTTP origin")
@@ -160,6 +162,9 @@ func main(){
  repeat:=flag.Int("repeat",1,"repetitions per query")
  flag.Parse()
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt);defer stop()
+ modes:=0;for _,v:=range []string{*qualityPools,*linearPools,*shardPlan,*replayPath}{if v!=""{modes++}};if modes>1{fmt.Fprintln(os.Stderr,"select one offline mode");os.Exit(1)}
+ if *linearPools!=""{if err:=linearLab(ctx,*linearPools);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
+ if *shardPlan!=""{if err:=planShards(*shardPlan);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
  if *replayPath!=""{if *qualityPools!=""{fmt.Fprintln(os.Stderr,"select one offline mode");os.Exit(1)};if err:=predictiveReplay(ctx,*replayPath,*replayBudget);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
  if *qualityPools!=""{if err:=qualityLab(ctx,*qualityPools);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
  c,err:=newClient(*endpoint,os.Getenv("OLY_LAB_USER"),os.Getenv("OLY_LAB_PASSWORD"))

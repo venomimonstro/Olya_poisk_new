@@ -35,3 +35,5 @@ A5: selective reviewed CDX URL admission and CMS Sync adapters available; actual
 A6 initial verified CAS reuse and read-only storage audit/scrub; actual full-corpus disk, load, fault recovery and codec acceptance pending. No automatic deletion or experimental codec activation.
 
 A7 initial versioned baseline capabilities and isolated comparable research runners implemented; real same-corpus Manticore/Tantivy/PISA results and full feature/update/delete/recovery acceptance pending. No alternative engine activation.
+
+A8 initial routing and ranking implementations are private experiments; independent holdout, real multi-shard fault/recovery and full build pending. No live layout switch or external neural rerank.

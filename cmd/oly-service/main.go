@@ -56,6 +56,8 @@ func run(ctx context.Context,args []string)error{
  switch mode{
  case "search":
   statsToken:="";if c.SearchStatsTokenFile!=""{statsToken,e=runtimecfg.ReadSecret(c.SearchStatsTokenFile);if e!=nil{return e}}
+  var linear *search.LinearModel
+  if c.LinearModelFile!=""{if os.Getenv("AIONET_LTR_CONFIRM")!="REVIEWED_INDEPENDENT_HOLDOUT_AND_PRIVATE_CANARY"{return errors.New("LTR confirmation required")};raw,err:=runtimecfg.ReadLanguageFile(c.LinearModelFile);if err!=nil{return err};linear,err=search.ParseLinearModel(raw);if err!=nil{return err}}
   var lex *search.Lexicon
   if c.LanguageFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.LanguageFile);if err!=nil{return err};lex,err=search.ParseLexicon(raw);if err!=nil{return errors.New("invalid language lexicon")}}
   var aiDB,wordDB *sql.DB;var provider ai.Provider
@@ -65,7 +67,7 @@ func run(ctx context.Context,args []string)error{
   if c.MapsDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.MapsDSNFile);if err!=nil{return err};mapsDB,err=runtimecfg.OpenDB(ctx,d,"oly_maps_reader",true);if err!=nil{return err};defer mapsDB.Close();mapsDB.SetMaxOpenConns(2);mapsDB.SetMaxIdleConns(1)}
   var businessDB *sql.DB
   if c.BusinessDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.BusinessDSNFile);if err!=nil{return err};businessDB,err=runtimecfg.OpenDB(ctx,d,"oly_business_public",true);if err!=nil{return err};defer businessDB.Close();businessDB.SetMaxOpenConns(2);businessDB.SetMaxIdleConns(1)}
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex,QualityRerank:c.QualityRerank,Beta:c.SearchMode=="beta",PortalOrigin:c.PortalOrigin,StatsToken:statsToken})
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex,Linear:linear,QualityRerank:c.QualityRerank,Beta:c.SearchMode=="beta",PortalOrigin:c.PortalOrigin,StatsToken:statsToken})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

@@ -21,9 +21,11 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel }
 // SetQualitySource configures the optional profile once before startup.
 func(e *Engine) SetQualitySource(s QualitySource){e.quality=s}
+// SetLinearModel is used only during private bootstrap; copy immutable weights.
+func(e *Engine) SetLinearModel(m *LinearModel)error{if m==nil{e.linear=nil;return nil};if !m.Valid(){return ErrQuery};v:=*m;e.linear=&v;return nil}
 // SetLexicon is used once during bootstrap, before serving requests.
 func(e *Engine) SetLexicon(l *Lexicon){e.lexicon=l}
 var ErrBusy=errors.New("search overloaded")
@@ -135,6 +137,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   for _,v:=range candidates{qrefs=append(qrefs,Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID})}
   rerankContent(candidates,loadContentSignals(ctx,e.quality,qrefs))
  }else{sortScores(candidates)}
+ if useCache&&e.linear!=nil{rerankLinear(candidates,p,e.linear)}
  out:=selectCandidates(candidates,p.Site,limit)
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
  allowed,err=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
