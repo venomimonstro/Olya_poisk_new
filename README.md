@@ -6,7 +6,7 @@
 
 ## Обязательная архитектурная модернизация A1–A13
 
-[Resource-Efficient Search Engine — дополнение к ТЗ](docs/RESOURCE_EFFICIENT_SEARCH.md): SmartCrawler, AIONET Sync, CompactIndex, сменные движки, компактные очереди и SiteRank, Resource Governor, защита и мониторинг. Бюджет 3–5 тыс. ₽/мес, экспериментальная цель 10–20 млн полезных документов; не измеренный результат. Спринты S0–S19 сохраняются. Следующий архитектурный спринт A1 — аудит и доказательство baseline. Статусы и условия приёмки в ROADMAP.md, STATUS.md и docs/RELEASE_GATE.md.
+[Resource-Efficient Search Engine — дополнение к ТЗ](docs/RESOURCE_EFFICIENT_SEARCH.md): SmartCrawler, AIONET Sync, CompactIndex, сменные движки, компактные очереди и SiteRank, Resource Governor, защита и мониторинг. Бюджет 3–5 тыс. ₽/мес, экспериментальная цель 10–20 млн полезных документов; не измеренный результат. Спринты S0–S19 сохраняются. Следующий обязательный этап — полная сборка и фактическая приёмка A1/S0, затем зависимых спринтов. Статусы и условия приёмки в ROADMAP.md, STATUS.md и docs/RELEASE_GATE.md.
 
 ## Sprint 0 — Technology Lab
 
@@ -44,7 +44,7 @@ go run ./cmd/olyctl verify -manifest release.json -signature release.sig -public
 
 ## Текущая сборка и эксплуатационная приёмка
 
-**Production gate закрыт.** Все 20 спринтов начаты, но не приняты. Требуется Linux, поддерживаемый исправляемый Go 1.26+, C compiler/libzstd-dev, Node и Python. Полная сборка ещё не подтверждена. На доверенной машине с сетью сначала разрешить и проверить зависимости (go mod tidy, review go.mod/go.sum), зафиксировать lockfile, затем выполнить:
+**Production gate закрыт.** Все 33 спринта S0–S19/A1–A13 имеют начальные реализации; 0 прошли полную приёмку. Это не означает завершённость всех функций. Требуется Linux, поддерживаемый исправляемый Go 1.26+, C compiler/libzstd-dev, Node и Python. Полная сборка ещё не подтверждена. На доверенной машине с сетью сначала разрешить и проверить зависимости (go mod tidy, review go.mod/go.sum), зафиксировать lockfile, затем выполнить:
 
 ```sh
 bash scripts/verify-local.sh

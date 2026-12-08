@@ -1,4 +1,4 @@
-# A1 — Baseline and audit (IN_PROGRESS)
+# A1 — Baseline and audit (initial tooling implemented; acceptance blocked)
 
 ## Actual blockers
 Repository parent e0be8817c6b657106cec9166f8165ed2770e85d9 has go.mod with Go 1.26.0, pgx v5.13.0 and x/net v0.63.0 but no go.sum in the Git tree. Local environment: Linux, Go 1.23.2, Python 3.13.5, Node 22.16.0; psql/searchd unavailable. Direct git ls-remote failed with DNS resolution error. Do not change dependency versions or invent go.sum to circumvent this gate. Trusted connected Linux builder must review and resolve the graph, commit go.sum, then execute scripts/verify-local.sh. No live DB, Manticore, 100k/500k baseline or clean-install acceptance in this iteration. Production gate CLOSED.
@@ -26,3 +26,6 @@ Existing reconciliation now reports classified fully processed candidate counts;
 
 ## Integrated staging evidence
 See [A1_STAGING_RUNBOOK.md](A1_STAGING_RUNBOOK.md) for SQL snapshot, role, count/footprint consistency report, static frontier findings and remaining gates.
+
+## Final initial implementation update
+Streaming baseline report and obsolete-index detection added; see A1_STAGING_RUNBOOK.md. All 33 sprint rows now have initial source implementations. None VERIFIED. Remaining development gaps and all live gates are still mandatory; no claim of final completion. The source lockfile and full build remain blocked, and no actual 100k/500k run was conducted.
