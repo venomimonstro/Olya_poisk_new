@@ -27,3 +27,5 @@ Status is not a percentage; IN_PROGRESS means code exists, not acceptance. Do no
 A2 implementation is available as a disabled-by-default private transport/controller experiment; RSS/Atom XML source discovery and weak validator forwarding included. A1 baseline, actual performance and security acceptance are required before enabling the optimized profile in production.
 
 A3 initial predictive profiles, shadow/apply scheduling, reviewed demand and template/trap diagnostics implemented; live chronological A/B and false-exclusion/SQL acceptance pending. See docs/A3_HANDOFF.md.
+
+A4 initial scoped Sync/native idempotency and preregistered local IndexNow-format adapter implemented, disabled by default. Live SQL/negative auth/quotas/latency and actual corpus acceptance pending. No official IndexNow federation.

@@ -16,6 +16,7 @@ type WorkspaceConfig struct{
  PostgresDSNFile string `json:"postgres_dsn_file"`
  PostgresRole string `json:"postgres_role"`
  Parallel int `json:"parallel"`
+ SyncEnabled bool `json:"sync_enabled"`
 }
 func LoadWorkspace(path string)(WorkspaceConfig,error){
  var c WorkspaceConfig

@@ -26,5 +26,5 @@ func(p Pruner) Step(ctx context.Context)(bool,error){
   res,e:=p.DB.ExecContext(ctx,q);if e!=nil{return worked,e}
   n,e:=res.RowsAffected();if e!=nil{return worked,e};worked=worked||n>0
  }
- var n int64;if e:=p.DB.QueryRowContext(ctx,"SELECT workspace.prune_team()").Scan(&n);e!=nil{return worked,e};return worked||n>0,nil
+ var n int64;if e:=p.DB.QueryRowContext(ctx,"SELECT workspace.prune_team()").Scan(&n);e!=nil{return worked,e};worked=worked||n>0;if e:=p.DB.QueryRowContext(ctx,"SELECT workspace.prune_sync()").Scan(&n);e!=nil{return worked,e};return worked||n>0,nil
 }

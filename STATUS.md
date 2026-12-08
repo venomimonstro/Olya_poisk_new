@@ -36,7 +36,7 @@
 | A1 Baseline | IN_PROGRESS | Добавлен read-only storage_baseline.py: allocated/apparent bytes, hardlink dedup, bounded scan; 3 Python tests PASS, py_compile PASS; exact blobs verified before main update. Go 1.23.2 vs 1.26, no go.sum/psql/searchd, direct git DNS failure. Full build/staging/100k/500k pending. docs/A1_BASELINE.md; added resource_baseline.py cgroup v2 bounded snapshots and delta CPU/IO/OOM/PSI, 3 Python tests/7 subtest cases + py_compile PASS, real container cgroup smoke PASS (PSI unavailable), no AIONET workload measured. docs/A1_RESOURCE_BASELINE.md; reconciliation classified published/obsolete/matched counts, incomplete mutation accounting fixed; 3 isolated Go tests/race/vet PASS (1 new), exact blobs checked; live denominator reconciliation remains pending. docs/A1_INDEX_COUNTS.md; read-only SQL baseline + dedicated role, cursor evidence and denominator report, 3 Python tests/6 subtests PASS, py_compile PASS; fixed legacy SSR load marker (test update unrun); static cap/lock findings and staging runbook. Live SQL/full build/100k/500k remain blocked. docs/A1_STAGING_RUNBOOK.md; SSR load extended to 24h with fixed histograms/explicit confirmation, attempted latency and overflow; 7 Python tests PASS (4 load + 3 evidence, 9 subtests), py_compile PASS; no live soak/API gate. |
 | A2 SmartCrawler transport | IMPLEMENTED_PENDING_ACCEPTANCE | Optional pinned HTTP/1.1 pool, adaptive claim admission, RSS/Atom XML discovery, bounded validator header hints; baseline remains default, measured A1/canary acceptance pending. |
 | A3 Predictive scheduling | IMPLEMENTED_PENDING_ACCEPTANCE | Persisted bounded page/origin-type prediction, shadow/apply, reviewed demand hints, automatic trap filters and template diagnostics; A/B acceptance pending. |
-| A4 AIONET Sync | PLANNED | Scoped API/IndexNow |
+| A4 AIONET Sync | IMPLEMENTED_PENDING_ACCEPTANCE | Scoped native event API, preregistered IndexNow-compatible input, lifecycle, bounded quota/replay and fenced queue admission; integration acceptance pending. |
 | A5 CMS & Common Crawl | PLANNED | CMS integration и selective import |
 | A6 Compact storage | IN_PROGRESS | CAS lifecycle и измерения codecs |
 | A7 Engine abstraction | IN_PROGRESS | Manticore/Tantivy/PISA comparison |
@@ -169,3 +169,9 @@ A2 regression tests added for pool reuse/DNS/no retry/header bounds, RSS/Atom an
 0065 page and fixed origin/type profiles, authoritative successful 200/304 observation EWMA, policy/TTL fencing, bounded intervals, optional reviewed expiring demand hints, semantic chrome template fingerprints, automatic route trap filtering. Off by default, shadow/apply explicit; no real A/B or full build claimed. docs/A3_HANDOFF.md.
 
 A3 offline dense daily trace replay and regression tests added; product deadline hard ceiling, apply confirmation guard. 18 initial sprint implementations; 15 remain. Full live acceptance pending.
+
+## A4 initial implementation handoff
+
+0066 scoped Sync credentials, owner-only UI, native idempotent event receipts, local preregistered IndexNow GET/POST subset, shared daily caps and per-job cooldown, safe update/delete verification via existing crawler, retention and optional TLS routes. No official IndexNow membership or automated file-proof lookup, no live activation. docs/A4_HANDOFF.md.
+
+A4 final initial handoff: 19 implemented pending acceptance, 14 remain. Regression tests added, execution not claimed. Capacity failures consume quota but leave jobs unchanged. Exact property/credential identity rechecked after lock.

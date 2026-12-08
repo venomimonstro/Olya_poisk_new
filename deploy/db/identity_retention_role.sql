@@ -9,4 +9,5 @@ GRANT UPDATE(revoked_at) ON identity.sessions TO oly_identity_retention;
 GRANT USAGE ON SCHEMA workspace TO oly_identity_retention;
 GRANT EXECUTE ON FUNCTION workspace.prune_team() TO oly_identity_retention;
 GRANT SELECT,DELETE ON identity.security_events TO oly_identity_retention;
+GRANT EXECUTE ON FUNCTION workspace.prune_sync() TO oly_identity_retention;
 COMMIT;

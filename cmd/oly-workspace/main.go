@@ -21,6 +21,7 @@ func run(ctx context.Context,args []string)error{
  fs:=flag.NewFlagSet("oly-workspace",flag.ContinueOnError);path:=fs.String("config","","absolute configuration path")
  if e:=fs.Parse(args);e!=nil{return e};if fs.NArg()!=0{return errors.New("unexpected arguments")}
  c,e:=runtimecfg.LoadWorkspace(*path);if e!=nil{return e}
+ if c.SyncEnabled&&os.Getenv("AIONET_SYNC_CONFIRM")!="REVIEWED_PRIVATE_SYNC_LIMITS_AND_TLS"{return errors.New("sync enable gate not confirmed")}
  dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,false);if e!=nil{return e};defer db.Close()
  resolver:=&net.Resolver{PreferGo:true,Dial:func(ctx context.Context,network,_ string)(net.Conn,error){
@@ -29,7 +30,8 @@ func run(ctx context.Context,args []string)error{
  }}
  handler,e:=workspaceweb.NewWithMetrics(webmaster.Store{DB:db},c.Origin,resolver,c.Parallel,c.MetricsOrigin);if e!=nil{return e}
  l,e:=net.Listen("tcp",c.Listen);if e!=nil{return errors.New("workspace listener failed")};defer l.Close()
- s:=&http.Server{Handler:handler,ReadHeaderTimeout:2*time.Second,ReadTimeout:4*time.Second,WriteTimeout:15*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
+ if c.SyncEnabled{handler.EnableSync()}
+ s:=&http.Server{Handler:workspaceweb.WrapSync(handler,webmaster.Store{DB:db},c.SyncEnabled),ReadHeaderTimeout:2*time.Second,ReadTimeout:4*time.Second,WriteTimeout:15*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
  done:=make(chan error,1);go func(){done<-s.Serve(l)}()
  select{
  case <-ctx.Done():
