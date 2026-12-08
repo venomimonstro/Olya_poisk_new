@@ -25,19 +25,21 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher }
+type Handler struct{ engine Searcher; directory bool }
 
-func New(engine Searcher) (*Handler, error) {
+func New(engine Searcher) (*Handler, error) { return NewWithDirectory(engine,false) }
+func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
 	if engine == nil {
 		return nil, errors.New("missing search engine")
 	}
-	return &Handler{engine}, nil
+	return &Handler{engine:engine,directory:directory}, nil
 }
 
 type page struct {
 	Query, Message, Suggestion string
 	Results                    []resultView
 	Searched                   bool
+ Directory                  bool
 	Number                     int
 	Previous, Next             string
 }
@@ -151,6 +153,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
+	p.Directory=h.directory
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil {
 		http.Error(w, "Page unavailable", 500)

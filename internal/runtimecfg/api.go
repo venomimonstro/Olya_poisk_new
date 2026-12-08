@@ -9,6 +9,7 @@ import (
 )
 
 type APIConfig struct{
+ GrowthOrigin string `json:"growth_origin"`
  Listen string `json:"listen"`
  IndexEndpoint string `json:"index_endpoint"`
  IndexUser string `json:"index_user"`

@@ -9,6 +9,7 @@ import(
  "net/http"
  "time"
 
+ "github.com/venomimonstro/Olya_poisk_new/internal/business"
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
  "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
  "github.com/venomimonstro/Olya_poisk_new/internal/search"
@@ -18,6 +19,8 @@ import(
 type SearchConfig struct{
  Listen,IndexEndpoint,IndexUser,IndexPassword string
  RegistryLimit,Concurrency int
+ BusinessDB *sql.DB
+ GrowthOrigin string
  Authority *rankprofile.Profile
  ReloadAuthority func()(*rankprofile.Profile,error)
 }
@@ -36,7 +39,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
  authority:=rankprofile.NewStore(cfg.Authority)
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
- handler,err:=websearch.New(engine);if err!=nil{return err}
+ handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}
  loop,err:=NewPublicationLoop(syncer);if err!=nil{return err}
@@ -49,6 +52,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
   // This indicates policy readiness only, not a live index health probe.
   w.WriteHeader(204)
  })
+ if cfg.BusinessDB!=nil{directory,e:=business.NewWebHandler(business.PublicSearcher{DB:cfg.BusinessDB},2);if e!=nil{return e};mux.Handle("/business",directory)}
  mux.Handle("/",handler)
  server:=&http.Server{Handler:mux,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
  services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return serve(c,server,listener)}}

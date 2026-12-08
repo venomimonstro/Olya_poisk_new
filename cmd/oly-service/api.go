@@ -19,6 +19,6 @@ func runAPI(ctx context.Context,args []string)error{
  auth,e:=runtimecfg.OpenDB(ctx,authDSN,"oly_api",false);if e!=nil{return e};defer auth.Close();auth.SetMaxOpenConns(4)
  read,e:=runtimecfg.OpenDB(ctx,searchDSN,"oly_api_search",true);if e!=nil{return e};defer read.Close();read.SetMaxOpenConns(2)
  businessDB,e:=runtimecfg.OpenDB(ctx,businessDSN,"oly_business_reader",true);if e!=nil{return e};defer businessDB.Close();businessDB.SetMaxOpenConns(2)
- e=servicerun.RunAPI(ctx,auth,read,businessDB,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:pass,RegistryLimit:c.RegistryLimit,Concurrency:c.Parallel})
+ e=servicerun.RunAPI(ctx,auth,read,businessDB,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:pass,RegistryLimit:c.RegistryLimit,Concurrency:c.Parallel,GrowthOrigin:c.GrowthOrigin})
  if e!=nil{return errors.New("API service failed; inspect protected diagnostics")};return nil
 }

@@ -19,13 +19,14 @@ type Authorizer interface{
 }
 type SiteSearch interface{SearchOrigin(context.Context,string,string)([]search.Hit,error)}
 type BusinessSearch interface{Search(context.Context,business.Filter)([]business.Result,error)}
-type Handler struct{access Authorizer;site SiteSearch;business BusinessSearch;slots chan struct{}}
+type Handler struct{access Authorizer;site SiteSearch;business BusinessSearch;slots chan struct{};growthOrigin string}
 func NewHandler(a Authorizer,s SiteSearch,b BusinessSearch,n int)(*Handler,error){
  if a==nil||s==nil||b==nil||n<1||n>16{return nil,ErrDenied}
- return &Handler{a,s,b,make(chan struct{},n)},nil
+ return &Handler{access:a,site:s,business:b,slots:make(chan struct{},n)},nil
 }
 func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff")
+ if r.URL.Path=="/growth"{h.serveGrowth(w,r);return}
  if r.Method!="POST"{w.WriteHeader(405);return}
  product:=""
  switch r.URL.Path{case "/v1/site-search":product="site_search";case "/v1/business-search":product="business_search";default:w.WriteHeader(404);return}

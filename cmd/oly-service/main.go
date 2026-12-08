@@ -3,6 +3,7 @@ package main
 
 import (
  "context"
+ "database/sql"
  "errors"
  "flag"
  "fmt"
@@ -24,6 +25,7 @@ import (
 func run(ctx context.Context,args []string)error{
  if len(args)==0{return errors.New("usage: oly-service search|worker|crawl|api -config (or plan grant|revoke, siterank -dsn-file) /absolute/config.json")}
  mode:=args[0]
+ if mode=="business"{return runBusiness(ctx,args[1:])}
  if mode=="api"{return runAPI(ctx,args[1:])}
  if mode=="plan"{return runPlan(ctx,args[1:])}
  if mode=="siterank"{return runSiteRank(ctx,args[1:])}
@@ -43,7 +45,9 @@ func run(ctx context.Context,args []string)error{
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
  switch mode{
  case "search":
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority})
+  var businessDB *sql.DB
+  if c.BusinessDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.BusinessDSNFile);if err!=nil{return err};businessDB,err=runtimecfg.OpenDB(ctx,d,"oly_business_public",true);if err!=nil{return err};defer businessDB.Close();businessDB.SetMaxOpenConns(2);businessDB.SetMaxIdleConns(1)}
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

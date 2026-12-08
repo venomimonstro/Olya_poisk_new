@@ -22,7 +22,7 @@ func RunAPI(ctx context.Context,auth,read,businessDB *sql.DB,cfg SearchConfig)er
  syncer,e:=publication.NewSynchronizer(r,publication.PostgresSource{DB:read});if e!=nil{return e}
  index,e:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if e!=nil{return e}
  engine,e:=search.New(index,r,cfg.Concurrency);if e!=nil{return e}
- handler,e:=commercial.NewHandler(commercial.Access{DB:auth},engine,business.Searcher{DB:businessDB},cfg.Concurrency);if e!=nil{return e}
+ handler,e:=commercial.NewHandlerWithGrowth(commercial.Access{DB:auth},engine,business.Searcher{DB:businessDB},cfg.Concurrency,cfg.GrowthOrigin);if e!=nil{return e}
  if e=syncer.Step(ctx);e!=nil{return e}
  loop,e:=NewPublicationLoop(syncer);if e!=nil{return e}
  l,e:=net.Listen("tcp",cfg.Listen);if e!=nil{return e};defer l.Close()
