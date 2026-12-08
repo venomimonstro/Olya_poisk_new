@@ -26,3 +26,25 @@
 Тесты Manticore используют локальный HTTP mock, а не работающий поисковый движок. Production gate: CLOSED. Новый go.mod требует Go 1.26; локальный Go 1.23.2 не может собрать новые зависимости без сети. go.sum и полный тест новой сборки пока отсутствуют. Не публиковать лабораторный экземпляр Manticore.
 
 Текущий полный перечень блокеров: docs/RELEASE_GATE.md. Проверки данной итерации: docs/VERIFICATION_INDEX_RECONCILE.md; предыдущие: docs/VERIFICATION_STRUCTURED_SIGNALS.md и docs/VERIFICATION_DOCUMENT_SIGNALS.md.
+
+## Архитектурная модернизация A1–A13
+
+Добавлена обязательная спецификация docs/RESOURCE_EFFICIENT_SEARCH.md и ссылки из README, ROADMAP, ARCHITECTURE, BENCHMARKS, RELEASE_GATE и AGENTS. Только документация/план; функциональность A-спринтов не принята. Предыдущие S0–S19 статусы и доказательства сохранены.
+
+| Спринт | Статус | Следующий результат |
+|---|---|---|
+| A1 Baseline | PLANNED | Следующий: реальный аудит, полный build/staging, 100k/500k baseline; известные блокеры Go 1.26/go.sum и live SQL |
+| A2 SmartCrawler transport | PLANNED | Transport/RSS/validators |
+| A3 Predictive scheduling | PLANNED | Профили, traps, templates |
+| A4 AIONET Sync | PLANNED | Scoped API/IndexNow |
+| A5 CMS & Common Crawl | PLANNED | CMS integration и selective import |
+| A6 Compact storage | PLANNED | CAS lifecycle и измерения codecs |
+| A7 Engine abstraction | PLANNED | Manticore/Tantivy/PISA comparison |
+| A8 Ranking & sharding | PLANNED | LTR/merge/quality |
+| A9 Frontier | PLANNED | Durable compact queue |
+| A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
+| A11 Governor | PLANNED | Adaptive resource control и workers |
+| A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
+| A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
+
+Изменение документации не требует изменения runtime или схемы БД. Проверка — наличие всех A1–A13 и внутренних ссылок, отсутствие удаления S0–S19, сохранение закрытого production gate. Нагрузочные испытания новой программы не запускались.

@@ -1,3 +1,6 @@
 # Architecture baseline
 
 One VPS, Go modular core, PostgreSQL source of truth, Manticore derived index, Zstandard content store, Nginx ingress. Separate processes: web/search/data/crawler/worker/collector/AI/admin/ops. Crawler gets scoped jobs and ingestion, no DB credentials. Search read-only, Index Writer only writer. Publication and policy registry authoritative for all results. Initially RT; Main+Delta, columnar and embedded KV only after benchmark. No Redis/Kafka/Kubernetes or mandatory paid external search/LLM. Static-only CDN; dynamic search cannot bypass revocation checks. Default deny, no public data ports, WireGuard + WebAuthn admin, signed releases, encrypted independent backups. Target 6 vCPU/12 GB/150 GB is a hypothesis; actual VPS measured in S0/S1.
+
+## Resource-efficient modernization
+The mandatory [A1–A13 specification](RESOURCE_EFFICIENT_SEARCH.md) extends this baseline without replacing existing product functionality. PostgreSQL policy/revisions and Manticore remain authoritative/derived respectively until measured alternatives pass compatibility, safety, quality and rollback gates. A1 establishes actual capacity; no target hardware or document counts are confirmed. Independent scaling, compact storage, event-driven hints, governor and sharding require measured benefits and ADRs. Preserve isolated fetch and final policy verification.
