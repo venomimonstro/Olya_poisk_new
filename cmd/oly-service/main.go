@@ -75,7 +75,7 @@ func run(ctx context.Context,args []string)error{
   queue:=frontier.Store{DB:db}
   runner,err:=crawlrun.NewDelegated(queue,remote);if err!=nil{return err}
   processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec},Policy:ingest.OriginApproval{DB:db}}
-  e=servicerun.RunCrawlers(ctx,c.Concurrency,queue,runner,processor)
+  e=servicerun.RunCrawlersWithControl(ctx,c.Concurrency,queue,runner,processor,c.AdaptiveCrawl)
  }
  // Driver/server errors can include internal URLs or query details.
  if e!=nil{return errors.New("service stopped with an error; inspect protected diagnostics")}

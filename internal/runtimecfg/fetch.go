@@ -13,6 +13,7 @@ type FetchConfig struct{
  DNSResolver string `json:"dns_resolver"`
  Blocked []string `json:"blocked_prefixes"`
  Parallel int `json:"parallel"`
+ ReuseConnections bool `json:"reuse_connections"`
 }
 func LoadFetch(path string)(FetchConfig,[]netip.Prefix,error){
  var c FetchConfig

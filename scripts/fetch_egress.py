@@ -74,7 +74,7 @@ def load(path):
     if len(raw) > 16384:
         raise ValueError('configuration too large')
     config = json.loads(raw)
-    if set(config) != {'token_file', 'blocked_prefixes', 'parallel', 'dns_resolver'}:
+    if set(config)-{'reuse_connections'} != {'token_file', 'blocked_prefixes', 'parallel', 'dns_resolver'} or 'reuse_connections' in config and type(config['reuse_connections']) is not bool:
         raise ValueError('invalid fetch config fields')
     policy(config)
     return config

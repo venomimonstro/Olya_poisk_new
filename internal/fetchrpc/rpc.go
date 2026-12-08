@@ -66,7 +66,7 @@ func validResult(q request,r fetch.Result)bool{
  if r.URL!=q.URL||r.Status<100||r.Status>599||len(r.Body)>limit||r.Status!=200&&len(r.Body)>0{return false}
  total:=0
  for k,vs:=range r.Header{
-  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"&&k!="Cache-Control"&&k!="Age"&&k!="Expires"&&k!="Pragma"&&k!="Etag"&&k!="Vary"{return false}
+  if k!="Content-Type"&&k!="X-Robots-Tag"&&k!="Retry-After"&&k!="Cache-Control"&&k!="Age"&&k!="Expires"&&k!="Pragma"&&k!="Etag"&&k!="Vary"&&k!="Last-Modified"&&k!="Date"{return false}
   for _,v:=range vs{total+=len(v);if total>8192||strings.ContainsAny(v,"\r\n\x00"){return false}}
  }
  return true
@@ -77,11 +77,17 @@ func NewHandler(token string,blocked []netip.Prefix,parallel int)(http.Handler,e
  return NewHandlerWithResolver(token,blocked,parallel,net.DefaultResolver)
 }
 func NewHandlerWithResolver(token string,blocked []netip.Prefix,parallel int,resolver fetch.Resolver)(http.Handler,error){
+ return NewHandlerWithTransport(token,blocked,parallel,resolver,false)
+}
+func NewHandlerWithTransport(token string,blocked []netip.Prefix,parallel int,resolver fetch.Resolver,reuse bool)(http.Handler,error){
  if resolver==nil{return nil,ErrRPC}
  if len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n")||parallel<1||parallel>16{return nil,ErrRPC}
  blocked=append([]netip.Prefix(nil),blocked...)
  for _,p:=range blocked{if !p.IsValid(){return nil,ErrRPC}}
+ var pool *fetch.Pool
+ if reuse{var e error;pool,e=fetch.NewPool(blocked,resolver,parallel);if e!=nil{return nil,e}}
  run:=func(ctx context.Context,q request)(fetch.Result,error){
+  if pool!=nil{return pool.Get(ctx,q.URL,q.ETag,q.Kind,func(_ context.Context,u *url.URL)error{if u==nil||u.String()!=q.URL{return ErrRPC};return nil})}
   c,e:=fetch.NewClientWithResolver(blocked,func(_ context.Context,u *url.URL)error{
    if u==nil||u.String()!=q.URL{return ErrRPC};return nil
   },resolver);if e!=nil{return fetch.Result{},e}
@@ -102,7 +108,7 @@ func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
  out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{w.WriteHeader(502);return}
  headers:=make(http.Header)
- for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma","Etag","Vary"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
+ for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma","Etag","Vary","Last-Modified","Date"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
  out.Header=headers
  if !validResult(q,out){w.WriteHeader(502);return}
  b,e:=json.Marshal(out);if e!=nil||len(b)>maxResponse{w.WriteHeader(502);return}

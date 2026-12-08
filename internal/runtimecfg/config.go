@@ -36,6 +36,7 @@ type Config struct {
  RegistryLimit int `json:"registry_limit"`
  Concurrency int `json:"concurrency"`
  CompressionLevel int `json:"compression_level"`
+ AdaptiveCrawl bool `json:"adaptive_crawl"`
  FetchSocket string `json:"fetch_socket"`
  FetchTokenFile string `json:"fetch_token_file"`
 }
@@ -71,6 +72,7 @@ func(c Config)Validate(mode string)error{
  if mode!="search"&&(c.MapsDSNFile!=""||c.MapsTiles||c.MapsAttribution!=""){return errors.New("maps only supported by search")}
  if c.MapsDSNFile==""&&(c.MapsTiles||c.MapsAttribution!="")||c.MapsTiles&&strings.TrimSpace(c.MapsAttribution)==""||!c.MapsTiles&&c.MapsAttribution!=""{return errors.New("invalid maps tile configuration")}
  if mode!="search"&&c.BusinessDSNFile!=""{return errors.New("business directory only supported by search")}
+ if mode!="crawl"&&c.AdaptiveCrawl{return errors.New("adaptive crawl only supported by crawl")}
  if mode=="crawl"{
   if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}
   return nil

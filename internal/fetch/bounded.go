@@ -36,7 +36,7 @@ func readBounded(resp *http.Response, kind Kind) ([]byte, error) {
 		return nil, errors.New("missing or invalid content type")
 	}
 	archive := kind == Sitemap && (media == "application/gzip" || media == "application/x-gzip")
-	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" || kind == Sitemap && media != "application/xml" && media != "text/xml" && !archive {
+	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" || kind == Sitemap && media != "application/xml" && media != "text/xml" && media != "application/rss+xml" && media != "application/atom+xml" && !archive {
 		return nil, errors.New("unsupported response media type")
 	}
 	if resp.ContentLength > MaxWire {

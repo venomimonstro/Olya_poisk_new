@@ -55,7 +55,7 @@ func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Tim
  sampler,e:=NewRotatingSampler(origin,16,2,epoch);if e!=nil{return out,e}
  var recent Entry;var recentAt time.Time
 
- report,e:=Parse(bytes.NewReader(body),func(entry Entry)error{
+ report,e:=parseDiscovery(body,func(entry Entry)error{
   if e:=ctx.Err();e!=nil{return e}
   if entry.Index{
    if depth==MaxDepth{out.Partial=true;return nil}
@@ -71,7 +71,7 @@ func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Tim
   found:=false;for _,v:=range out.Pages{if v==recent.Location{found=true;break}}
   if !found{if len(out.Pages)==MaxPages{out.Pages=out.Pages[:MaxPages-1]};out.Pages=append(out.Pages,recent.Location)}
  }
- out.Entries=report.Entries;out.Partial=out.Partial||report.Entries>len(out.Maps)+len(out.Pages)
+ out.Entries=report.Entries;out.Partial=out.Partial||report.Partial||report.Entries>len(out.Maps)+len(out.Pages)
  return out,nil
 }
 
