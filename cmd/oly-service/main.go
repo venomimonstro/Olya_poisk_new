@@ -43,12 +43,14 @@ func run(ctx context.Context,args []string)error{
  var reloadAuthority func()(*rankprofile.Profile,error)
  if *profilePath!=""{p,err:=runtimecfg.ReadRankProfile(*profilePath);if err!=nil{return errors.New("SiteRank profile unavailable or invalid")};authority=p;reloadAuthority=func()(*rankprofile.Profile,error){return runtimecfg.ReadRankProfile(*profilePath)}}
  c,e:=runtimecfg.Load(*config,mode);if e!=nil{return e}
+ if c.SearchMode=="beta"&&os.Getenv("AIONET_SEARCH_CONFIRM")!="REVIEWED_PRIVATE_GATE_AND_TLS_BETA"{return errors.New("beta launch gate not confirmed")}
  dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
  var password string
  if mode!="crawl"{password,e=runtimecfg.ReadSecret(c.IndexPasswordFile);if e!=nil{return e}}
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
  switch mode{
  case "search":
+  statsToken:="";if c.SearchStatsTokenFile!=""{statsToken,e=runtimecfg.ReadSecret(c.SearchStatsTokenFile);if e!=nil{return e}}
   var lex *search.Lexicon
   if c.LanguageFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.LanguageFile);if err!=nil{return err};lex,err=search.ParseLexicon(raw);if err!=nil{return errors.New("invalid language lexicon")}}
   var aiDB,wordDB *sql.DB;var provider ai.Provider
@@ -58,7 +60,7 @@ func run(ctx context.Context,args []string)error{
   if c.MapsDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.MapsDSNFile);if err!=nil{return err};mapsDB,err=runtimecfg.OpenDB(ctx,d,"oly_maps_reader",true);if err!=nil{return err};defer mapsDB.Close();mapsDB.SetMaxOpenConns(2);mapsDB.SetMaxIdleConns(1)}
   var businessDB *sql.DB
   if c.BusinessDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.BusinessDSNFile);if err!=nil{return err};businessDB,err=runtimecfg.OpenDB(ctx,d,"oly_business_public",true);if err!=nil{return err};defer businessDB.Close();businessDB.SetMaxOpenConns(2);businessDB.SetMaxIdleConns(1)}
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex,QualityRerank:c.QualityRerank})
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex,QualityRerank:c.QualityRerank,Beta:c.SearchMode=="beta",PortalOrigin:c.PortalOrigin,StatsToken:statsToken})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

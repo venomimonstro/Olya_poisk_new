@@ -6,5 +6,6 @@
  "postgres_dsn_file":"/run/credentials/oly-search.service/postgres_dsn",
  "postgres_role":"oly_search",
  "registry_limit":500000,
- "concurrency":6
+ "concurrency":6,
+ "search_mode":"private"
 }

@@ -14,6 +14,9 @@ import (
 type Config struct {
  Listen string `json:"listen"`
  LanguageFile string `json:"language_file"`
+ SearchMode string `json:"search_mode"`
+ PortalOrigin string `json:"portal_origin"`
+ SearchStatsTokenFile string `json:"search_stats_token_file"`
  QualityRerank bool `json:"quality_rerank"`
  IndexEndpoint string `json:"index_endpoint"`
  IndexUser string `json:"index_user"`
@@ -60,6 +63,8 @@ func Load(path,mode string)(Config,error){
 }
 func(c Config)Validate(mode string)error{
  if c.PostgresRole==""||c.PostgresDSNFile==""||c.PostgresRole=="postgres"{return errors.New("dedicated PostgreSQL identity required")}
+ if mode!="search"&&(c.SearchMode!=""||c.PortalOrigin!=""||c.SearchStatsTokenFile!=""){return errors.New("search UI configuration only supported by search")}
+ if c.SearchMode!=""&&c.SearchMode!="private"&&c.SearchMode!="beta"{return errors.New("invalid search launch mode")}
  if mode!="search"&&(c.LanguageFile!=""||c.QualityRerank){return errors.New("language file only supported by search")}
  if mode!="search"&&(c.AIDSNFile!=""||c.AIKeyFile!=""||c.AIModel!=""||c.AIOrigin!=""||c.AIProxy!=""||c.WordstatDSNFile!=""){return errors.New("AI/Wordstat only supported by search")}
  if c.AIDSNFile==""&&(c.AIKeyFile!=""||c.AIModel!=""||c.AIOrigin!=""||c.AIProxy!="")||c.AIDSNFile!=""&&(c.AIKeyFile==""||c.AIModel==""||c.AIOrigin==""||c.AIProxy==""){return errors.New("incomplete AI configuration")}

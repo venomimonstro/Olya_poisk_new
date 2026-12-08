@@ -5,6 +5,7 @@ package websearch
 import (
 	"bytes"
 	"context"
+	"time"
 	_ "embed"
 	"errors"
 	"html/template"
@@ -25,7 +26,7 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string) }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool }
 func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
 func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
@@ -35,11 +36,13 @@ func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
 	if engine == nil {
 		return nil, errors.New("missing search engine")
 	}
-	return &Handler{engine:engine,directory:directory}, nil
+	h:=&Handler{engine:engine,directory:directory};if e:=h.Configure(Options{Parallel:16});e!=nil{return nil,e};return h,nil
 }
 
 type page struct {
 	Query, Message, Suggestion string
+ Portal, AI, Info string
+ Beta bool
 	Results                    []resultView
 	Searched                   bool
  Directory                  bool
@@ -58,12 +61,20 @@ var css string
 var layout = template.Must(template.New("search").Parse(pageHTML))
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ if r.URL.Path=="/search"&&r.Method=="GET"{
+  start:=time.Now();t:=&trackedWriter{ResponseWriter:w};defer func(){h.stats.Record(t.code,t.empty,time.Since(start))}()
+  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:t.Header().Set("Cache-Control","no-store");t.Header().Set("Retry-After","2");t.Header().Set("X-Content-Type-Options","nosniff");http.Error(t,"Поиск перегружен. Попробуйте ещё раз.",429);return}
+  h.handle(t,r);return
+ }
+ h.handle(w,r)
+}
+func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&r.URL.Path=="/assets/search.css") {
 		w.Header().Set("Allow", "GET")
 		http.Error(w, "Method not allowed", 405)
 		return
@@ -74,10 +85,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/assets/search.css":
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Write([]byte(css))
+        if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
+        serveCSS(w,r)
 		return
+	case "/help","/about","/privacy":
+        if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return};h.render(w,200,page{Info:r.URL.Path});return
 	case "/":
+        if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
 		h.render(w, 200, page{})
 		return
 	case "/search":
@@ -142,6 +156,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.Message = "Поиск временно недоступен."
 		h.render(w, 503, p)
 	default:
+        if t,ok:=w.(*trackedWriter);ok{t.empty=len(hits)==0}
 		p.Results = makeResults(hits, plan)
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
@@ -159,9 +174,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
-	p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps
+	p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
-	if err := layout.Execute(&b, p); err != nil {
+	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
 		http.Error(w, "Page unavailable", 500)
 		return
 	}
