@@ -70,6 +70,10 @@ func(w Worker) Step(ctx context.Context)(bool,error){
  id,e:=token();if e!=nil{return false,e}
  j,e:=w.Queue.Claim(ctx,id);if e!=nil{return false,e}
  if j==nil{
+  if recoverer,ok:=w.Queue.(interface{RecoverExhausted(context.Context)(int64,error);RetireExhausted(context.Context)(int64,error)});ok{
+   n,e:=recoverer.RecoverExhausted(ctx);if e!=nil||n>0{return n>0,e}
+   n,e=recoverer.RetireExhausted(ctx);if e!=nil||n>0{return n>0,e}
+  }
   if repair,ok:=w.Queue.(interface{RepairMissing(context.Context)(int64,error)});ok{n,e:=repair.RepairMissing(ctx);return n>0,e}
   return false,nil
  }

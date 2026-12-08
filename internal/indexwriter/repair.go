@@ -53,3 +53,38 @@ func(p Postgres) ReplayPage(ctx context.Context,after int64,limit int)(int64,int
  SELECT coalesce((SELECT max(document_id) FROM candidates),$1),(SELECT count(*) FROM queued)`,after,limit).Scan(&last,&count)
  return last,count,e
 }
+
+// RecoverExhausted performs one bounded cooldown recovery. Never resets
+// a live lease or a currently ineligible revision. Stale exhausted rows
+// are retired separately so they cannot permanently pin corpus GC.
+func(p Postgres) RecoverExhausted(ctx context.Context)(int64,error){
+ if p.DB==nil{return 0,errors.New("index recovery unavailable")}
+ res,e:=p.DB.ExecContext(ctx,`
+ WITH ready AS (
+ SELECT q.revision_id FROM corpus.index_outbox q
+ JOIN corpus.revisions r ON r.id=q.revision_id JOIN corpus.documents d ON d.id=r.document_id
+ JOIN crawl.origins o ON o.id=d.origin_id
+ WHERE q.attempts=10 AND q.due_at<=clock_timestamp()-interval '1 day'
+ AND (q.lease_until IS NULL OR q.lease_until<=clock_timestamp())
+ AND d.allowed AND NOT d.crawl_hidden AND o.allowed AND o.index_approved
+ AND d.latest_revision_id=r.id AND d.policy_version=r.policy_version AND o.policy_version=r.origin_policy_version
+ ORDER BY q.due_at,q.revision_id LIMIT 20 FOR UPDATE OF q SKIP LOCKED
+ )
+ UPDATE corpus.index_outbox q SET attempts=0,due_at=clock_timestamp(),lease_token=NULL,lease_until=NULL
+ FROM ready WHERE q.revision_id=ready.revision_id`)
+ if e!=nil{return 0,e};return res.RowsAffected()
+}
+func(p Postgres) RetireExhausted(ctx context.Context)(int64,error){
+ if p.DB==nil{return 0,errors.New("index retirement unavailable")}
+ res,e:=p.DB.ExecContext(ctx,`
+ WITH stale AS (
+ SELECT q.revision_id FROM corpus.index_outbox q JOIN corpus.revisions r ON r.id=q.revision_id
+ JOIN corpus.documents d ON d.id=r.document_id JOIN crawl.origins o ON o.id=d.origin_id
+ WHERE q.attempts=10 AND (q.lease_until IS NULL OR q.lease_until<=clock_timestamp())
+ AND (r.policy_version<>d.policy_version OR r.origin_policy_version<>o.policy_version OR
+ (d.latest_revision_id>r.id AND d.published_revision_id IS DISTINCT FROM r.id))
+ ORDER BY q.revision_id LIMIT 20 FOR UPDATE OF q SKIP LOCKED
+ )
+ DELETE FROM corpus.index_outbox q USING stale s WHERE q.revision_id=s.revision_id`)
+ if e!=nil{return 0,e};return res.RowsAffected()
+}
