@@ -17,3 +17,6 @@ Status IN_PROGRESS / live acceptance BLOCKED. Rechecked environment: Go 1.23.2, 
 
 ## Tests
 baseline_report.py and test_baseline_report.py on local Python 3.13.5: 3 tests including 6 subtests PASS, py_compile PASS. Blobs 0e251c6373fc75b74634997a64948aaa442268e3 and 8da3dbd4364dd55cb694aab0fc7fcdeb8fbff34e. SQL/roles and CLI change not executed; SSR regression updated but not yet executed in this commit. No capacity results. Production gate CLOSED.
+
+## Subsequent bounded SSR soak tooling
+The 7200s limit described above has been extended to 86400s with explicit --confirm-soak for runs over two hours. Two fixed 10001-bucket histograms record conservative millisecond upper bounds for successful and all attempted requests. Overflow above 10s or invalid timing is counted and fails the SSR gate; dropped requests are accounted separately in error rate. Socket timeout is an inactivity timeout, not a hard end-to-end deadline; use an operator-supervised trusted staging listener and an external process deadline. The tool is not the S17 API 300ms test and is not a real soak result. Local Python 3.13.5: 7 tests PASS (3 baseline evidence + 4 load tests; 9 subtests total), py_compile PASS. Actual HTTP smoke against a local fixture, not AIONET. Exact load blobs ddc8bc41bee8f1c5645ca8e739f347f8f5c1a445 and ce454bd0b355ef97cfe09c116be7e060f540ce8f. Production gate CLOSED.

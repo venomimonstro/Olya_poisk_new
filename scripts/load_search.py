@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded open-loop SSR load test against an explicitly local OLY listener."""
+"""Bounded open-loop SSR load test against an explicitly local AIONET listener."""
 import argparse
 import concurrent.futures
 import http.client
@@ -9,6 +9,34 @@ import math
 import pathlib
 import time
 import urllib.parse
+
+MAX_LATENCY_MS = 10000
+
+class Histogram:
+    """Conservative millisecond upper bounds; overflow is never a fast hit."""
+    def __init__(self):
+        self.bins = [0] * (MAX_LATENCY_MS + 1)
+        self.count = 0
+        self.overflow = 0
+
+    def add(self, elapsed):
+        self.count += 1
+        if not math.isfinite(elapsed) or elapsed < 0 or elapsed > MAX_LATENCY_MS:
+            self.overflow += 1
+        else:
+            self.bins[math.ceil(elapsed)] += 1
+
+    def percentile(self, p):
+        if not self.count:
+            return None
+        rank = math.ceil(self.count * p)
+        total = 0
+        for ms, n in enumerate(self.bins):
+            total += n
+            if total >= rank:
+                return ms
+        return None
+
 
 def request(host, port, query):
     start = time.monotonic()
@@ -25,31 +53,27 @@ def request(host, port, query):
     finally:
         conn.close()
 
-def percentile(values, p):
-    if not values:
-        return None
-    data = sorted(values)
-    return round(data[max(0, math.ceil(len(data)*p)-1)], 3)
 
 def run(host, port, queries, qps, duration, workers):
     if not ipaddress.ip_address(host).is_loopback or not 1 <= port <= 65535:
         raise ValueError("literal loopback listener required")
-    if not 1 <= qps <= 50 or not 1 <= duration <= 7200 or not 1 <= workers <= 32:
+    if not 1 <= qps <= 50 or not 1 <= duration <= 86400 or not 1 <= workers <= 32:
         raise ValueError("load profile exceeds bounds")
-    if not queries or len(queries) > 10000:
+    if not queries or len(queries) > 10000 or any(not isinstance(q, str) or not q.strip() or len(q)>256 or len(q.encode('utf-8'))>1024 for q in queries):
         raise ValueError("invalid query set")
     target = qps * duration
     pending = set()
     success, failures, dropped = 0, 0, 0
-    timings, codes = [], {}
+    timings, attempted, codes = Histogram(), Histogram(), {}
     def reap(done):
         nonlocal success, failures
         for future in done:
             ok, elapsed, code = future.result()
             codes[code] = codes.get(code, 0)+1
+            attempted.add(elapsed)
             if ok:
                 success += 1
-                timings.append(elapsed)
+                timings.add(elapsed)
             else:
                 failures += 1
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -68,12 +92,16 @@ def run(host, port, queries, qps, duration, workers):
                 continue
             pending.add(pool.submit(request, host, port, queries[i % len(queries)]))
         reap(concurrent.futures.as_completed(pending))
+    p95 = timings.percentile(.95)
     return {"target":target,"success":success,"failed":failures,"dropped":dropped,
-            "error_rate":(failures+dropped)/target,"p50_ms":percentile(timings,.5),
-            "p95_ms":percentile(timings,.95),"p99_ms":percentile(timings,.99),
+            "error_rate":(failures+dropped)/target,"p50_ms":timings.percentile(.5),
+            "p95_ms":p95,"p99_ms":timings.percentile(.99),
+            "attempted_p95_ms":attempted.percentile(.95),"attempted_latency_overflow":attempted.overflow,
+            "success_latency_overflow":timings.overflow,"latency_bucket_ms":1,
             "status_counts":codes,"qps":qps,"duration_seconds":duration,
             "workers":workers,"connection_profile":"new_connection_per_request",
-            "ssr_gate":success>0 and (failures+dropped)/target<.005 and percentile(timings,.95)<=500}
+            "ssr_gate":success>0 and (failures+dropped)/target<.005 and p95 is not None and p95<=500 and attempted.overflow==0}
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -83,7 +111,10 @@ def main():
     p.add_argument("--qps",type=int,default=20)
     p.add_argument("--duration",type=int,default=120)
     p.add_argument("--workers",type=int,default=8)
+    p.add_argument("--confirm-soak",action="store_true",help="required for runs longer than two hours")
     a=p.parse_args()
+    if a.duration>7200 and not a.confirm_soak:
+        p.error("explicit private staging soak confirmation required")
     if a.queries.stat().st_size>4*1024*1024:
         p.error("query file too large")
     queries=[s.strip() for s in a.queries.read_text(encoding="utf-8").splitlines() if s.strip()]
