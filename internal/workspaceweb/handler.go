@@ -60,6 +60,11 @@ type MetricLifecycle interface{
  SetMetricState(context.Context,string,string,string,string,string,bool)error
  MetricKeyReport(context.Context,string,string,string,int)([]webmaster.MetricTotal,error)
 }
+type SourceReviewBackend interface{
+ RequestSourceReview(context.Context,string,string,string)(string,error)
+ PropertyReviews(context.Context,string,string)(map[string]webmaster.PropertyReview,error)
+}
+type BacklinkBackend interface{Backlinks(context.Context,string,string,string)([]webmaster.Backlink,error)}
 type Reporter interface{Report(context.Context,string,string,string,int)(webmaster.Report,error)}
 type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{};metricsOrigin string}
 func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error){
@@ -83,6 +88,10 @@ type view struct{
  Report *webmaster.Report
  Counter *webmaster.Counter
  CounterSetup bool
+ SourceReviews map[string]webmaster.PropertyReview
+ ReviewAllowed bool
+ Backlinks []webmaster.Backlink
+ BacklinksAllowed bool
  MetricLifecycle bool
  MetricTotals []webmaster.MetricTotal
  MetricsSnippet string
@@ -118,7 +127,8 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 <body><header><a class="brand" href="/workspace">aionet<span> / Webmaster</span></a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Выйти</button></form></header>
 <main><aside><h2>Проекты</h2>{{range .Projects}}<a class="project" href="/workspace?project={{.ID}}">{{.Name}}<small>{{.Role}}</small></a>{{else}}<p>Создайте первый проект.</p>{{end}}<form method="post" action="/workspace/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="name">Название проекта</label><input id="name" name="name" maxlength="160" required><button>Создать проект</button></form>{{if .TeamSetup}}<form method="post" action="/workspace/join"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="invite_token">Приглашение в проект</label><input id="invite_token" name="token" maxlength="43" autocomplete="off" required><button>Присоединиться</button></form>{{end}}</aside>
 <section><h1>Управление сайтами</h1>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
-{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{if $.SiteSEOAllowed}}<a href="/workspace/site-seo?project={{$.Project}}&amp;property={{.ID}}">SEO-аудит сайта</a>{{end}}{{if $.SitemapAllowed}}<a href="/workspace/sitemaps?project={{$.Project}}&amp;property={{.ID}}">Sitemap</a>{{end}}{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}{{if and $.Owner $.PropertyReset}}<form method="post" action="/workspace/reset-verification"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{.ID}}"><label><input type="checkbox" name="confirm" value="yes" required> Приостановить права на сайт и аннулировать ранее выданные токены</label><button class="secondary">Сбросить подтверждение</button><small>Потребуется новый DNS-токен. Сайт не удаляется из поиска.</small></form>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .Project}}<div class="panel"><h2>Сайты проекта</h2>{{range .Properties}}<article><strong>{{.Origin}}</strong>{{if and .Verified $.ReportAllowed}}<a href="/workspace/report?project={{$.Project}}&amp;property={{.ID}}&amp;days=30">Отчёты</a>{{if $.SiteSEOAllowed}}<a href="/workspace/site-seo?project={{$.Project}}&amp;property={{.ID}}">SEO-аудит сайта</a>{{end}}{{if $.SitemapAllowed}}<a href="/workspace/sitemaps?project={{$.Project}}&amp;property={{.ID}}">Sitemap</a>{{end}}{{end}}<span class="{{if .Verified}}verified{{else}}muted{{end}}">{{if .Verified}}Владение подтверждено{{else}}Не подтверждено{{end}}</span>{{if .ExpiresAt}}<small>Срок: {{.ExpiresAt.Format "02.01.2006"}}</small>{{end}}{{if $.ReviewAllowed}}{{with index $.SourceReviews .ID}}<small>{{.SourceLabel}} · {{.DecisionLabel}}</small>{{if .RequestedAt}}<small>Заявка: {{.RequestedAt.Format "02.01.2006 15:04 MST"}}</small>{{end}}{{if .Note}}<p>{{.Note}}</p>{{end}}{{end}}{{if and $.Owner .Verified}}<form method="post" action="/workspace/source-review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{.ID}}"><button class="secondary">Подать сайт на модерацию</button><small>Допуск к обходу не гарантирует индексацию.</small></form>{{end}}{{end}}{{if $.Owner}}<form method="post" action="/workspace/issue"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="origin" value="{{.Origin}}"><button class="secondary">Обновить DNS-подтверждение</button><small>Права действуют 30 дней после успешной проверки.</small></form>{{end}}{{if and $.Owner $.PropertyReset}}<form method="post" action="/workspace/reset-verification"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{.ID}}"><label><input type="checkbox" name="confirm" value="yes" required> Приостановить права на сайт и аннулировать ранее выданные токены</label><button class="secondary">Сбросить подтверждение</button><small>Потребуется новый DNS-токен. Сайт не удаляется из поиска.</small></form>{{end}}</article>{{else}}<p>В проекте ещё нет сайтов.</p>{{end}}</div>
+{{if .BacklinksAllowed}}<div class="panel"><h2>Входящие ссылки</h2><p>Наблюдения из опубликованных документов за последние 30 дней, до 1001 записи и 50 источников. Это выборка, не полный граф ссылок.</p><div class="table-wrap"><table><thead><tr><th>Источник</th><th>Наблюдаемые страницы</th></tr></thead><tbody>{{range .Backlinks}}<tr><td>{{.Origin}}</td><td>{{.Pages}}{{if .Partial}} (выборка ограничена){{end}}</td></tr>{{else}}<tr><td colspan="2">Нет доступных наблюдений.</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if .SitemapPage}}<div class="panel"><h2>Карты сайта</h2><p><strong>{{.SitemapOrigin}}</strong> · Сохранённые задания: {{len .Sitemaps}} / 16</p><p>Текущий статус очереди и данные последнего успешного разбора показываются отдельно. Число записей может включать дочерние карты, повторы и пропущенные адреса; это не количество проиндексированных страниц.</p>{{range .Sitemaps}}<article><div><strong><code>{{.URL}}</code></strong><small>Уровень: {{.Depth}} · Попытки: {{.Attempts}}</small><p>Очередь: {{.QueueLabel}} · {{.ResultLabel}}</p>{{if .CheckedAt}}<small>Записей при последнем разборе: {{.Entries}} · {{.CheckedAt.Format "02.01.2006 15:04 MST"}}</small>{{end}}<small>Плановая дата: {{.DueAt.Format "02.01.2006 15:04 MST"}} (не гарантирует срок обхода)</small>{{if .SubmittedAt}}<small>Подано вручную: {{.SubmittedAt.Format "02.01.2006 15:04 MST"}}</small>{{else}}<small>Нет отметки ручной подачи</small>{{end}}{{if and $.Owner $.MapRefreshAllowed (eq .Queue "done")}}<form method="post" action="/workspace/sitemap-refresh"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{$.Property}}"><input type="hidden" name="url" value="{{.URL}}"><button class="secondary">Запросить повторный обход Sitemap</button><small>Общий лимит с переобходом HTML: 5 на сайт за 24 часа, 1 на URL. Срок не гарантируется.</small></form>{{end}}</div></article>{{else}}<p>Сохранённых карт сайта пока нет.</p>{{end}}</div>{{end}}
 {{if and .SubmitAllowed .Owner}}<div class="panel"><h2>Добавить страницу или Sitemap</h2><p>Для подтверждённых и допущенных к обходу сайтов. Простые ASCII-адреса без параметров; XML-карты и сжатые XML.GZ (до 2 МиБ после распаковки).</p><form method="post" action="/workspace/submit"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="submit_property">Сайт</label><select id="submit_property" name="property" required><option value="">Выберите сайт</option>{{range .Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><label for="submit_kind">Тип задания</label><select id="submit_kind" name="kind"><option value="page">HTML-страница</option><option value="sitemap">Sitemap XML / XML.GZ</option></select><label for="submit_url">Полный HTTPS-адрес</label><input id="submit_url" type="url" name="url" maxlength="1024" autocomplete="off" required><small>До 5 новых заданий на сайт за 24 часа. Постановка в очередь не гарантирует индексацию.</small><button>Добавить в очередь</button></form></div>{{end}}
 {{if and .ReportAllowed (or .InspectAllowed .AuditAllowed .DuplicateAllowed)}}<div class="panel"><h2>Проверка URL</h2><p>Проверка сохранённого состояния обхода и публикации, без нового сетевого запроса.</p><form method="post" action="/workspace/inspect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><label for="inspect_property">Подтверждённый сайт</label><select id="inspect_property" name="property" required><option value="">Выберите сайт</option>{{range .Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><label for="inspect_url">Полный HTTPS-адрес страницы</label><input id="inspect_url" type="url" name="url" maxlength="1024" autocomplete="off" required><small>Не вводите URL с секретными параметрами.</small>{{if .InspectAllowed}}<button>Проверить URL</button>{{end}}{{if .DuplicateAllowed}}<button class="secondary" formaction="/workspace/duplicates">Найти дубли страницы</button>{{end}}{{if .AuditAllowed}}<button class="secondary" formaction="/workspace/audit">SEO-аудит страницы</button>{{end}}{{if and .Owner .RecrawlAllowed}}<button class="secondary" formaction="/workspace/recrawl">Запросить переобход</button><small>Только для ранее завершённых заданий. До 5 запросов на сайт за 24 часа, не чаще одного на URL за 24 часа. Действует общий лимит; срок обхода не гарантируется.</small>{{end}}</form>{{with .Inspection}}<dl><dt>Адрес</dt><dd><code>{{.URL}}</code></dd><dt>Публикация</dt><dd>{{.StatusLabel}}</dd><dt>Очередь обхода</dt><dd>{{.QueueLabel}}</dd><dt>Попытки в текущем цикле</dt><dd>{{.Attempts}}</dd>{{if .LastChecked}}<dt>Последняя сохранённая проверка</dt><dd>{{.LastChecked.Format "02.01.2006 15:04 MST"}}</dd>{{end}}{{if .DueAt}}<dt>Плановая дата в очереди</dt><dd>{{.DueAt.Format "02.01.2006 15:04 MST"}}</dd>{{end}}</dl><p>Это состояние в базе, а не проверка фактического присутствия в выдаче. Точная причина скрытия не всегда известна.</p>{{end}}</div>{{end}}
@@ -208,6 +218,8 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  reset,hasReset:=h.store.(PropertyReset);p.PropertyReset=hasReset
  team,hasTeam:=h.store.(TeamSetup);p.TeamSetup=hasTeam
  api,hasAPI:=h.store.(APISetup);p.APISetup=hasAPI
+ review,hasReview:=h.store.(SourceReviewBackend)
+ backlinks,hasBacklinks:=h.store.(BacklinkBackend)
  if p.Project!=""{
   found:=false
   for _,x:=range projects{if x.ID==p.Project{found=true;p.Owner=x.Role=="owner";p.ReportAllowed=x.Role=="owner"||x.Role=="seo"||x.Role=="analyst";break}}
@@ -344,6 +356,22 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if !verified{w.WriteHeader(403);return}
    result,e:=inspector.InspectURL(ctx,session,p.Project,property,r.PostForm.Get("url"))
    if e!=nil{p.Message="Не удалось проверить URL. Убедитесь, что адрес относится к выбранному подтверждённому сайту."}else{p.Inspection=&result}
+  case "/workspace/source-review":
+   property:=r.PostForm.Get("property")
+   if !hasReview||!p.Owner||!fields(r,"csrf","project","property")||!idPattern.MatchString(property){w.WriteHeader(403);return}
+   props,e:=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}
+   verified:=false;for _,prop:=range props{if prop.ID==property&&prop.Verified{verified=true;break}}
+   if !verified{w.WriteHeader(403);return}
+   status,e:=review.RequestSourceReview(ctx,session,p.Project,property)
+   if e!=nil{w.WriteHeader(409);return}
+   switch status{
+   case "queued":p.Message="Сайт отправлен на модерацию."
+   case "pending":p.Message="Заявка уже ожидает рассмотрения."
+   case "already_approved":p.Message="Источник уже допущен к обходу."
+   case "cooldown":p.Message="Повторная заявка доступна через 24 часа."
+   case "capacity":p.Message="Лимит заявок исчерпан."
+   default:w.WriteHeader(503);return
+   }
   case "/workspace/reset-verification":
    property:=r.PostForm.Get("property")
    if !hasReset||!p.Owner||!fields(r,"csrf","project","property","confirm")||!idPattern.MatchString(property)||r.PostForm.Get("confirm")!="yes"{w.WriteHeader(403);return}
@@ -357,6 +385,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   }
  }
  if p.Project!=""{p.Properties,e=h.store.Properties(ctx,session,p.Project);if e!=nil{w.WriteHeader(403);return}}
+ if hasReview&&p.ReportAllowed&&p.Project!=""{p.SourceReviews,e=review.PropertyReviews(ctx,session,p.Project);if e!=nil{w.WriteHeader(503);return};p.ReviewAllowed=true}
  if hasAPI&&p.Owner&&p.Project!=""{p.API,e=api.APISettings(ctx,session,p.Project);if e!=nil{w.WriteHeader(503);return}}
  if hasTeam&&p.Owner&&p.Project!=""{p.Members,e=team.Team(ctx,session,p.Project);if e!=nil{w.WriteHeader(503);return}}
  if p.Property!=""{
@@ -369,6 +398,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    result,e:=siteSEO.SiteAudit(ctx,session,p.Project,p.Property)
    if e!=nil||!result.Valid(){w.WriteHeader(503);return}
    p.SiteSEO=&result
+   if hasBacklinks{p.Backlinks,e=backlinks.Backlinks(ctx,session,p.Project,p.Property);if e!=nil{w.WriteHeader(503);return};p.BacklinksAllowed=true}
   }else if p.SitemapPage{
    if !hasSitemaps{w.WriteHeader(503);return}
    p.Sitemaps,e=sitemapReporter.Sitemaps(ctx,session,p.Project,p.Property)

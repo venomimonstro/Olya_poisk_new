@@ -18,9 +18,9 @@ import (
 )
 
 func run(ctx context.Context,args []string)error{
- if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke [options]")}
+ if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review [options]")}
  action:=args[0]
- if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"{return errors.New("invalid source command")}
+ if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"{return errors.New("invalid source command")}
  fs:=flag.NewFlagSet(action,flag.ContinueOnError)
  dsnFile:=fs.String("dsn-file","","private absolute DSN file")
  origin:=fs.String("origin","","exact source origin")
@@ -39,6 +39,10 @@ func run(ctx context.Context,args []string)error{
  var output any
  switch action{
  case "list":output,e=s.List(ctx,*after,*limit)
+ case "reviews":output,e=s.PendingReviews(ctx,*after,*limit)
+ case "accept-review","reject-review":
+  decision:="rejected";if action=="accept-review"{decision="accepted"}
+  var state string;state,e=s.DecideReview(ctx,*id,decision,*reason);output=map[string]any{"id":*id,"decision":state}
  case "register":
   var v int64;v,e=s.Register(ctx,*origin,*reason);output=map[string]any{"id":v,"approved":false}
  default:

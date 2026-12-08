@@ -5,4 +5,6 @@ GRANT SELECT(id,origin,allowed,index_approved,policy_version,discovery_limit) ON
 GRANT SELECT ON crawl.source_audit TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.register_source(text,text),crawl.set_source_policy(bigint,bigint,boolean,integer,text) TO oly_source_admin;
 -- Never grant membership in oly_source_gate or direct UPDATE.
+GRANT USAGE ON SCHEMA workspace TO oly_source_admin;
+GRANT EXECUTE ON FUNCTION workspace.pending_source_reviews(bigint,integer),workspace.decide_source_review(bigint,text,text) TO oly_source_admin;
 COMMIT;
