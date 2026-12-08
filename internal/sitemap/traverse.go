@@ -25,12 +25,6 @@ func exactOrigin(raw string)(string,error){
  n,e:=registry.Normalize(raw);if e!=nil||n!=raw{return "",errors.New("invalid sitemap source")}
  u,e:=url.Parse(n);if e!=nil{return "",e};return u.Scheme+"://"+u.Host,nil
 }
-func mapCandidate(origin,source,raw string)string{
- n,e:=registry.Normalize(raw);if e!=nil||n==source{return ""}
- u,e:=url.Parse(n);if e!=nil||u.Scheme+"://"+u.Host!=origin||u.RawQuery!=""||u.ForceQuery||len(u.EscapedPath())>512||strings.Count(u.Path,"/")>6{return ""}
- if !strings.HasSuffix(strings.ToLower(u.Path),".xml"){return ""}
- return n
-}
 func addMap(maps []string,n string)[]string{
  if n==""{return maps}
  for _,v:=range maps{if v==n{return maps}}

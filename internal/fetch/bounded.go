@@ -35,7 +35,8 @@ func readBounded(resp *http.Response, kind Kind) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("missing or invalid content type")
 	}
-	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" || kind == Sitemap && media != "application/xml" && media != "text/xml" {
+	archive := kind == Sitemap && (media == "application/gzip" || media == "application/x-gzip")
+	if kind == Page && media != "text/html" && media != "application/xhtml+xml" || kind == Robots && media != "text/plain" || kind == Sitemap && media != "application/xml" && media != "text/xml" && !archive {
 		return nil, errors.New("unsupported response media type")
 	}
 	if resp.ContentLength > MaxWire {
@@ -46,6 +47,12 @@ func readBounded(resp *http.Response, kind Kind) ([]byte, error) {
 	enc := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding")))
 	if len(resp.Header.Values("Content-Encoding")) > 1 {
 		return nil, errors.New("multiple content encodings")
+	}
+	if archive {
+		if enc != "" && enc != "identity" {
+			return nil, errors.New("nested sitemap encoding prohibited")
+		}
+		enc = "gzip"
 	}
 	switch enc {
 	case "", "identity":

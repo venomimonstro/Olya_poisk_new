@@ -81,7 +81,7 @@ func(c *Client) GetKind(ctx context.Context, raw,etag,modified string,kind Kind)
   req,err:=http.NewRequestWithContext(ctx,http.MethodGet,current,nil);if err!=nil{return Result{},err}
   req.Header.Set("User-Agent","OLYBot/0.1")
   req.Header.Set("Accept-Encoding","gzip")
-  if kind==Robots{req.Header.Set("Accept","text/plain")}else if kind==Sitemap{req.Header.Set("Accept","application/xml,text/xml")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
+  if kind==Robots{req.Header.Set("Accept","text/plain")}else if kind==Sitemap{req.Header.Set("Accept","application/xml,text/xml,application/gzip,application/x-gzip")}else{req.Header.Set("Accept","text/html,application/xhtml+xml")}
   if hop==0 {
    if etag!=""{req.Header.Set("If-None-Match",etag)}
   }
