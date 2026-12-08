@@ -1,5 +1,6 @@
 package search
 import(
+ "github.com/venomimonstro/Olya_poisk_new/internal/indexcontract"
  "bytes"
  "context"
  "encoding/json"
@@ -53,3 +54,6 @@ func(m *Manticore)Retrieve(ctx context.Context,terms,excluded []Term,site string
  out:=make([]Hit,0,len(r.Hits.Rows));for _,row:=range r.Hits.Rows{id,e:=row.ID.Int64();if e!=nil||id<=0{return nil,ErrUnavailable};h:=row.Source;h.RevisionID=id;out=append(out,h)};return out,nil
 }
 func hasError(v json.RawMessage)bool{s:=strings.TrimSpace(string(v));return s!=""&&s!="null"&&s!="\"\""&&s!="false"}
+
+// Capabilities describes the baseline adapter family, not live verification.
+func(m *Manticore) Capabilities()indexcontract.Capabilities{return indexcontract.ManticoreV1()}

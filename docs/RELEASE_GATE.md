@@ -33,3 +33,5 @@ A4 initial scoped Sync/native idempotency and preregistered local IndexNow-forma
 A5: selective reviewed CDX URL admission and CMS Sync adapters available; actual external CMS installation, lawful corpus/SQL and delivery acceptance pending. No WARC body import or public launch.
 
 A6 initial verified CAS reuse and read-only storage audit/scrub; actual full-corpus disk, load, fault recovery and codec acceptance pending. No automatic deletion or experimental codec activation.
+
+A7 initial versioned baseline capabilities and isolated comparable research runners implemented; real same-corpus Manticore/Tantivy/PISA results and full feature/update/delete/recovery acceptance pending. No alternative engine activation.

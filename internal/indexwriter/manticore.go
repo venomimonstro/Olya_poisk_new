@@ -1,6 +1,7 @@
 package indexwriter
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/indexcontract"
  "bytes"
  "context"
  "encoding/json"
@@ -54,3 +55,6 @@ func(m *Manticore) WriteVerified(ctx context.Context,r Record)error{
  if h.ID!=r.RevisionID||h.Source.DocumentID!=r.DocumentID||h.Source.Digest!=r.Digest||h.Source.Active!=1{return errors.New("index verification mismatch")}
  return nil
 }
+
+// Capabilities describes the baseline adapter family, not live verification.
+func(m *Manticore) Capabilities()indexcontract.Capabilities{return indexcontract.ManticoreV1()}

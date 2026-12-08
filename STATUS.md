@@ -39,7 +39,7 @@
 | A4 AIONET Sync | IMPLEMENTED_PENDING_ACCEPTANCE | Scoped native event API, preregistered IndexNow-compatible input, lifecycle, bounded quota/replay and fenced queue admission; integration acceptance pending. |
 | A5 CMS & Common Crawl | IMPLEMENTED_PENDING_ACCEPTANCE | PHP Sync client and CMS adapters, selective local CDX URL import with transactional provenance; live CMS/SQL acceptance pending. |
 | A6 Compact storage | IMPLEMENTED_PENDING_ACCEPTANCE | Verified CAS reuse, scrub, storage accounting and codec lab; physical corpus/engine acceptance pending. |
-| A7 Engine abstraction | IN_PROGRESS | Manticore/Tantivy/PISA comparison |
+| A7 Engine abstraction | IMPLEMENTED_PENDING_ACCEPTANCE | Versioned baseline capability contract and isolated same-snapshot Manticore/Tantivy/PISA runners; live engine comparison pending. |
 | A8 Ranking & sharding | PLANNED | LTR/merge/quality |
 | A9 Frontier | IN_PROGRESS | Durable compact queue |
 | A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
@@ -191,3 +191,10 @@ PHP 8.4.24 CLI: PASS php -l for Client.php, CMSMarketCore.php and test.php; PASS
 A6: codec level/dictionary holdout comparison, physical directory inventory, scrub regression and integrity regression added. Initial scope 21 implemented pending acceptance; 12 remain. No real corpus benchmarks, storage tier migration, automatic recompression or production gate approval.
 
 Local exact-blob verification: Go 1.23.2 GO111MODULE=off go test -race -count=1 PASS TestVerifyContent (codec.go 5215e3468a18ce62fe11a53d69aa825ad41ac11e, integrity.go f6f24181faa7b3dce755330f6094be886fbb612d, integrity_test.go 9b311079809f1370c1e1d0f600c3a6af23b9c481). Python 3.13.5/libzstd 1.5.7 unittest PASS TestRoundtripAndLeakage fixture (storage_codec_lab.py acd028448460ea0eb90a54270d87986cb2e82923 and test_storage_codec_lab.py 0ae3304e8d5d5800e3c597c0b0eac453136ca189); 6 profiles roundtripped on 32 synthetic holdout bodies, group and exact content leakage rejected. No empirical real corpus compression ratio. Storage-files and scrub regression tests added, not executed. Full build and live SQL pending.
+
+## A7 initial implementation handoff
+
+Versioned read/write capabilities, startup compatibility checks for baseline adapters, same-snapshot exact-token ranked-OR lab, actual optional local Manticore/Tantivy/PISA WAND and Block-Max WAND runners, quality and bounded result validation. No serving engine switched. Initial scope pending acceptance; alternative libraries/binaries and real corpus comparison unavailable here. See docs/A7_HANDOFF.md.
+
+Local exact-blob checks: Go 1.23.2 GO111MODULE=off go test -race -count=1 -v and go vet PASS (profile.go d906e6afa00c17e3f98a7e9462041453bb0ec4a8; profile_test.go 00ebfbd8823728564404b2464c24191b38dea955). Python 3.13.5 unittest PASS test_snapshot_and_results (engine_lab.py a26161f176af131aeb2943e6a975f70a73b4bd17; test_engine_lab.py bbef5261094b12c12f588a2b88eb31ea3939c3d2), validates snapshot/hash, off-corpus, nonmatching/duplicate IDs, incomplete results and malformed TREC. Synthetic fixture only, no real engine benchmark or full Go build. Engine runners not executed because the actual engines/bindings are absent locally.
+22 initial sprint implementations pending acceptance; 11 remain.

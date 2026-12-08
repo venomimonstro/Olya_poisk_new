@@ -1,6 +1,7 @@
 package servicerun
 
 import(
+ "github.com/venomimonstro/Olya_poisk_new/internal/indexcontract"
  "context"
  "database/sql"
  "errors"
@@ -49,6 +50,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  r,err:=publication.New(cfg.RegistryLimit);if err!=nil{return err}
  syncer,err:=publication.NewSynchronizer(r,publication.PostgresSource{DB:db});if err!=nil{return err}
  backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
+ if err=indexcontract.RequireServing(backend.Capabilities(),indexcontract.ManticoreV1());err!=nil{return err}
  authority:=rankprofile.NewStore(cfg.Authority)
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
  engine.SetLexicon(cfg.Lexicon)

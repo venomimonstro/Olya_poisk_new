@@ -2,6 +2,7 @@
 package main
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/indexcontract"
  "context"
  "database/sql"
  "errors"
@@ -68,6 +69,7 @@ func run(ctx context.Context,args []string)error{
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}
+  if err=indexcontract.RequireServing(indexcontract.ManticoreV1(),index.Capabilities());err!=nil{return err}
   w:=indexwriter.Worker{Queue:indexwriter.Postgres{DB:db},Index:index,Codec:codec}
   loops,err:=servicerun.NewDataLoops(frontier.Store{DB:db},w);if err!=nil{return err}
   e=loops.Run(ctx)
