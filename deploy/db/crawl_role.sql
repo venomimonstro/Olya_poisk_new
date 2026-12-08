@@ -4,7 +4,7 @@ BEGIN;
 CREATE ROLE oly_crawl NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 GRANT USAGE ON SCHEMA crawl,corpus TO oly_crawl;
 GRANT SELECT ON crawl.origins,crawl.jobs,crawl.http_budget TO oly_crawl;
-GRANT UPDATE(active_until,next_allowed_at,generation,http_next_at) ON crawl.origins TO oly_crawl;
+GRANT UPDATE(active_until,next_allowed_at,generation,http_next_at,robots_delay_seconds,last_permitted_at) ON crawl.origins TO oly_crawl;
 GRANT UPDATE(state,generation,lease_token,lease_until,policy_version,attempts,robots_permitted,page_permitted,due_at,refresh_interval_seconds,sitemap_entries,sitemap_partial,sitemap_checked_at,etag_v1,etag_revision_id,etag_full_at) ON crawl.jobs TO oly_crawl;
 GRANT UPDATE(budget_day,reserved_count,next_at) ON crawl.http_budget TO oly_crawl;
 GRANT SELECT ON corpus.documents,corpus.revisions,corpus.contents,corpus.index_outbox,corpus.publication_clock TO oly_crawl;

@@ -54,7 +54,7 @@ func(s Store) CompleteObservation(ctx context.Context,j Job,kind string)error{
  state:="done";nextAttempts:=0
  if plan.Retry{
   nextAttempts=attempts
-  if kind=="budget_deferred"{state="queued";nextAttempts=attempts-1}else if attempts>=5{state="failed"}else{state="queued"}
+  if kind=="budget_deferred"||kind=="pacing_deferred"{state="queued";nextAttempts=attempts-1}else if attempts>=5{state="failed"}else{state="queued"}
  }
  var id int64
  e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state=$4,attempts=$5,due_at=clock_timestamp()+($6::bigint*interval '1 second'),lease_token=NULL,lease_until=NULL,etag_v1='',etag_revision_id=NULL,etag_full_at=NULL WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,state,nextAttempts,int64(plan.Delay/time.Second)).Scan(&id)

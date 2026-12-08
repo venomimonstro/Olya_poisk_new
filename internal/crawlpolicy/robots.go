@@ -3,6 +3,7 @@ package crawlpolicy
 import (
  "errors"
  "net/url"
+ "time"
  "strings"
  "unicode/utf8"
 )
@@ -21,10 +22,13 @@ type robotsGroup struct {
  agents []string
  rules []robotsRule
  hasRule bool
+ delay time.Duration
+ invalidDelay bool
 }
 type Robots struct {
  rules []robotsRule
  Sitemaps []string
+ CrawlDelay time.Duration
 }
 
 func hexNibble(c byte)(byte,bool){
@@ -86,6 +90,10 @@ func ParseRobots(body []byte,agent string)(*Robots,error){
    spec:=0
    for _,v:=range p{if v!=512{spec++}}
    g.rules=append(g.rules,robotsRule{p,name=="allow",spec,end});rules++
+  case "crawl-delay":
+   if len(g.agents)==0{continue}
+   g.hasRule=true
+   d,ok:=parseCrawlDelay(val);if !ok{g.invalidDelay=true}else if d>g.delay{g.delay=d}
   case "sitemap":
    if len(val)>0&&len(val)<=4096&&len(result.Sitemaps)<64{result.Sitemaps=append(result.Sitemaps,val)}
   }
@@ -95,7 +103,7 @@ func ParseRobots(body []byte,agent string)(*Robots,error){
  for _,g:=range groups{for _,a:=range g.agents{if a==agent{exact=true}}}
  for _,g:=range groups{
   for _,a:=range g.agents{
-   if (exact&&a==agent)||(!exact&&a=="*"){result.rules=append(result.rules,g.rules...);break}
+   if (exact&&a==agent)||(!exact&&a=="*"){if g.invalidDelay{return nil,errors.New("unsupported robots crawl-delay")};result.rules=append(result.rules,g.rules...);if g.delay>result.CrawlDelay{result.CrawlDelay=g.delay};break}
   }
  }
  return result,nil

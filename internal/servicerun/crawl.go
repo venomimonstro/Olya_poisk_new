@@ -31,6 +31,9 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
   if errors.Is(runErr,crawlrun.ErrBudget){
    o=crawlrun.Observation{Outcome:crawlrun.BudgetDeferred,URL:l.URL}
    runErr=nil
+  }else if errors.Is(runErr,crawlrun.ErrPacing){
+   o=crawlrun.Observation{Outcome:crawlrun.PacingDeferred,URL:l.URL}
+   runErr=nil
   }else if runErr!=nil{
    // Failed fetches must not manufacture a restriction or publish a body.
    o=crawlrun.Observation{Outcome:crawlrun.Retry,URL:l.URL}

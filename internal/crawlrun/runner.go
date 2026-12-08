@@ -41,12 +41,16 @@ func(r *Runner) deferOrigin(ctx context.Context,l Lease,p Purpose,status int,h h
 }
 // ErrBudget indicates a normal scheduling deferral, not an unsuccessful fetch.
 var ErrBudget=errors.New("crawl daily budget exhausted")
+var ErrPacing=errors.New("crawl origin pacing deferral")
+// RobotsPacer persists a current lease-bound voluntary robots delay.
+type RobotsPacer interface{ApplyRobotsDelay(context.Context,Lease,time.Duration)error}
 
 type Outcome string
 const (
  Candidate Outcome="candidate"
  Retry Outcome="retry"
  BudgetDeferred Outcome="budget_deferred"
+ PacingDeferred Outcome="pacing_deferred"
  Denied Outcome="denied"
  NotModified Outcome="not_modified"
  Gone Outcome="gone"
@@ -120,6 +124,9 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
    if e=cache.SaveRobots(ctx,l,rob,ttl);e!=nil{return out,e}
   }
  }
+ if a,ok:=r.authority.(RobotsPacer);ok{
+  if e=a.ApplyRobotsDelay(ctx,l,rules.CrawlDelay);e!=nil{return out,e}
+ }else if rules.CrawlDelay>time.Second{return out,errors.New("robots crawl-delay authority unavailable")}
  out.Sitemaps=append([]string(nil),rules.Sitemaps...)
  allowed,e:=rules.Allowed(u);if e!=nil{return out,e}
  if !allowed{out.Outcome=Denied;return out,nil}

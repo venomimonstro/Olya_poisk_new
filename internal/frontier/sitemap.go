@@ -79,7 +79,7 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   p,e:=crawlpolicy.PlanObservation(string(o.Outcome),attempts);if e!=nil{return e}
   if p.Hide&&(!robots||o.Outcome==crawlrun.Denied&&page||o.Outcome!=crawlrun.Denied&&!page){return ErrLease}
   delay=p.Delay
-  if p.Retry{nextAttempts=attempts;state="queued";if o.Outcome==crawlrun.BudgetDeferred{nextAttempts--}else if attempts>=5{state="failed"}}
+  if p.Retry{nextAttempts=attempts;state="queued";if o.Outcome==crawlrun.BudgetDeferred||o.Outcome==crawlrun.PacingDeferred{nextAttempts--}else if attempts>=5{state="failed"}}
  }
  var done int64
  e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state=$4,attempts=$5,due_at=clock_timestamp()+($6::bigint*interval '1 second'),lease_token=NULL,lease_until=NULL

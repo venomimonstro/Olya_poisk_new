@@ -78,7 +78,7 @@ func(s Store) Reserve(ctx context.Context,l crawlrun.Lease,p crawlrun.Purpose,ta
  for {
   wait,e:=s.reserveOnce(ctx,l,origin,p);if e!=nil{return e};if wait<=0{return nil}
   t:=time.NewTimer(wait)
-  select{case <-ctx.Done():t.Stop();return ctx.Err();case <-t.C:}
+  select{case <-ctx.Done():t.Stop();if errors.Is(ctx.Err(),context.DeadlineExceeded){return crawlrun.ErrPacing};return ctx.Err();case <-t.C:}
  }
 }
 func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p crawlrun.Purpose)(time.Duration,error){
@@ -110,11 +110,14 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
  next:=hostNext;if globalNext.After(next){next=globalNext}
  if next.After(now){
   wait:=next.Sub(now)
-  if wait>5*time.Second||until.Sub(next)<=3*time.Second{return 0,ErrLease}
+  if wait>5*time.Second||until.Sub(next)<=3*time.Second{return 0,crawlrun.ErrPacing}
   return wait,nil
  }
  if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(500*time.Millisecond));e!=nil{return 0,e}
- if _,e=tx.ExecContext(ctx,"UPDATE crawl.origins SET http_next_at=$1 WHERE id=$2",now.Add(time.Second),l.OriginID);e!=nil{return 0,e}
+ if _,e=tx.ExecContext(ctx,`UPDATE crawl.origins SET last_permitted_at=$1,
+ http_next_at=greatest(http_next_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second'),
+ next_allowed_at=greatest(next_allowed_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second')
+ WHERE id=$2`,now,l.OriginID);e!=nil{return 0,e}
  // The locked job permits exactly one robots operation followed by at most
  // one page operation in this lease. A new lease resets both flags.
  if p==crawlrun.Robots{

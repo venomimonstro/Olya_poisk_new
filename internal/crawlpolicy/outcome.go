@@ -22,6 +22,7 @@ func PlanObservation(kind string, attempts int)(ObservationPlan,error){
  case "missing":return ObservationPlan{Hide:true,Delay:6*time.Hour},nil
  case "gone":return ObservationPlan{Hide:true,Delay:30*24*time.Hour},nil
  case "budget_deferred":return ObservationPlan{Retry:true,Delay:time.Hour},nil
+ case "pacing_deferred":return ObservationPlan{Retry:true,Delay:time.Minute},nil
  case "retry","not_modified":
   // Unsolicited or unproven 304 cannot confirm freshness. Proven 304
   // completion follows the separately fenced revision validation path.

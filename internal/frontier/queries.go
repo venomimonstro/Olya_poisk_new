@@ -28,7 +28,7 @@ WITH host AS (
  SELECT o.id,o.policy_version
  FROM crawl.origins o
  WHERE o.allowed AND o.index_approved AND o.next_allowed_at<=now()
- AND (o.active_until IS NULL OR o.active_until<=now())
+ AND (o.active_until IS NULL OR o.active_until<=now()) AND o.http_next_at<=now()
  AND EXISTS (SELECT 1 FROM crawl.http_budget b WHERE b.singleton AND (b.budget_day<(now() AT TIME ZONE 'UTC')::date OR (b.budget_day=(now() AT TIME ZONE 'UTC')::date AND b.reserved_count<b.daily_limit)))
  AND EXISTS (SELECT 1 FROM crawl.jobs j WHERE j.origin_id=o.id AND j.state='queued' AND j.due_at<=now() AND j.attempts<5
  AND NOT EXISTS(SELECT 1 FROM corpus.documents d WHERE d.origin_id=j.origin_id AND d.url_hash=j.url_hash AND (NOT d.allowed OR d.url<>j.url)))

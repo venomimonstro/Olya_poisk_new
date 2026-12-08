@@ -9,7 +9,8 @@ import (
 // RequeueDue promotes one due completed or paused job per transaction.
 // The capacity lock is shared with new admissions, so refresh cannot exceed
 // the pending caps. Origin locks are taken before job locks. Paused jobs
-// retain their attempt count and cannot be revived after exhaustion.
+// retain their attempt count. Exhausted transient failures become eligible
+// only after an additional seven-day cooldown; policy checks still apply.
 func(s Store) RequeueDue(ctx context.Context)(bool,error){
  if s.DB==nil{return false,errors.New("frontier unavailable")}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return false,e};defer tx.Rollback()
@@ -27,7 +28,7 @@ func(s Store) RequeueDue(ctx context.Context)(bool,error){
  WHERE o.allowed AND o.index_approved AND o.next_allowed_at<=clock_timestamp() AND EXISTS (
   SELECT 1 FROM crawl.jobs j LEFT JOIN corpus.documents d
    ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash
-  WHERE j.origin_id=o.id AND (j.state='done' OR (j.state='paused' AND j.attempts<5)) AND j.due_at<=clock_timestamp()
+  WHERE j.origin_id=o.id AND ((j.state='done' OR (j.state='paused' AND j.attempts<5)) AND j.due_at<=clock_timestamp() OR (j.state='failed' AND j.attempts=5 AND j.due_at<=clock_timestamp()-interval '7 days'))
   AND (d.id IS NULL OR (d.allowed AND d.url=j.url))
  )
  AND (SELECT count(*) FROM crawl.jobs a WHERE a.origin_id=o.id AND a.state IN ('queued','leased'))<$1
@@ -39,9 +40,9 @@ func(s Store) RequeueDue(ctx context.Context)(bool,error){
  WITH ready AS (
   SELECT j.id FROM crawl.jobs j LEFT JOIN corpus.documents d
    ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash
-  WHERE j.origin_id=$1 AND (j.state='done' OR (j.state='paused' AND j.attempts<5)) AND j.due_at<=clock_timestamp()
+  WHERE j.origin_id=$1 AND ((j.state='done' OR (j.state='paused' AND j.attempts<5)) AND j.due_at<=clock_timestamp() OR (j.state='failed' AND j.attempts=5 AND j.due_at<=clock_timestamp()-interval '7 days'))
   AND (d.id IS NULL OR (d.allowed AND d.url=j.url))
-  ORDER BY j.due_at,j.priority DESC,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+  ORDER BY CASE WHEN j.state='failed' THEN 1 ELSE 0 END,j.due_at,j.priority DESC,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
  )
  UPDATE crawl.jobs j SET state='queued',attempts=CASE WHEN j.state='paused' THEN j.attempts ELSE 0 END,robots_permitted=false,page_permitted=false
  FROM ready r WHERE j.id=r.id RETURNING j.id
