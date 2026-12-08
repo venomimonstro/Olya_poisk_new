@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/assets/search.css">
 </head>
 <body>
-  <header><a class="brand" href="/">aionet</a>{{if .Directory}} · <a href="/business">Компании</a>{{end}}{{if .Wordstat}} · <a href="/wordstat">Wordstat</a>{{end}}</header>
+  <header><a class="brand" href="/">aionet</a>{{if .Directory}} · <a href="/business">Компании</a>{{end}}{{if .Wordstat}} · <a href="/wordstat">Wordstat</a>{{end}}{{if .Maps}} · <a href="/maps">Карты</a>{{end}}</header>
   <main class="{{if .Searched}}results{{else}}home{{end}}">
     <form action="/search" method="get" role="search">
       <label for="q">Поиск в интернете</label>

@@ -16,7 +16,7 @@ No public production installation, commercial payment or AI spending is authoriz
 - S12: Counter creation/key registration and scoped daily reports implemented in code. Counter/key state UI, per-key reports, installation snippet and edge configuration implemented; actual HTTPS activation, SQL/HTTP/retention integration and measurement quality acceptance remain.
 - S13–S14: S13 initial source lifecycle/import/operator audit and optional public directory plus quota-gated Growth Engine API implemented; external dataset rights, crawler enrichment and live acceptance pending. S14 prepaid YooKassa client, orders, owner checkout, verified settlement, webhook wake-up, reconciliation and refund suspension implemented; merchant/fiscal configuration and actual payment/SQL/security acceptance pending. No auto-debits.
 - S15: initial authenticated extractive RAG, per-user quota, spend reconciliation and curated Wordstat implemented; provider-side verified caps, live acceptance, broader generative synthesis and statistics extensions pending.
-- S16: map interface, licensed tile provider, organization source import and spatial load tests.
+- S16: initial map UI, clustering, radius search and shared source import implemented; licensed tile dataset, actual organization data, optional geocoding/routing and spatial load acceptance remain.
 - S17–S19: capacity/security/fault/restore evidence, signed release, complete deployment rehearsal and production gate.
 
 Status is not a percentage; IN_PROGRESS means code exists, not acceptance. Do not mark VERIFIED until evidence exists. No external credentials, personal data or secret keys in Git.

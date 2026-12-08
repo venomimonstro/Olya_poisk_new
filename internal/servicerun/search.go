@@ -11,6 +11,7 @@ import(
 
  "github.com/venomimonstro/Olya_poisk_new/internal/ai"
  "github.com/venomimonstro/Olya_poisk_new/internal/wordstat"
+ "github.com/venomimonstro/Olya_poisk_new/internal/maps"
  "github.com/venomimonstro/Olya_poisk_new/internal/business"
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
  "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
@@ -21,7 +22,9 @@ import(
 type SearchConfig struct{
  Listen,IndexEndpoint,IndexUser,IndexPassword string
  RegistryLimit,Concurrency int
- BusinessDB *sql.DB
+ BusinessDB,MapsDB *sql.DB
+ MapsTiles bool
+ MapsAttribution string
  AIDB,WordstatDB *sql.DB
  AIProvider ai.Provider
  AIOrigin string
@@ -60,6 +63,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  if cfg.BusinessDB!=nil{directory,e:=business.NewWebHandler(business.PublicSearcher{DB:cfg.BusinessDB},2);if e!=nil{return e};mux.Handle("/business",directory)}
  if cfg.AIDB!=nil{a,e:=ai.NewWeb(cfg.AIDB,ai.Service{Search:engine,Policy:r,Budget:ai.PostgresBudget{DB:cfg.AIDB},Provider:cfg.AIProvider},cfg.AIOrigin);if e!=nil{return e};mux.Handle("/workspace/ai",a)}
  if cfg.WordstatDB!=nil{ws:=wordstat.Store{DB:cfg.WordstatDB};handler.SetObserver(ws.Observe);mux.Handle("/wordstat",ws.Handler())}
+ if cfg.MapsDB!=nil{m,e:=maps.NewWeb(maps.Searcher{DB:cfg.MapsDB},cfg.MapsTiles,cfg.MapsAttribution);if e!=nil{return e};handler.EnableMaps();mux.Handle("/maps",m);mux.Handle("/assets/maps.js",m);mux.Handle("/assets/maps.css",m)}
  mux.Handle("/",handler)
  server:=&http.Server{Handler:mux,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
  services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return serve(c,server,listener)}}

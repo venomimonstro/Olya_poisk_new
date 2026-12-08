@@ -25,7 +25,8 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; observer func(context.Context,string) }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string) }
+func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
 func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
 
@@ -43,6 +44,7 @@ type page struct {
 	Searched                   bool
  Directory                  bool
  Wordstat                   bool
+ Maps                       bool
 	Number                     int
 	Previous, Next             string
 }
@@ -157,7 +159,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
-	p.Directory=h.directory;p.Wordstat=h.observer!=nil
+	p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil {
 		http.Error(w, "Page unavailable", 500)
