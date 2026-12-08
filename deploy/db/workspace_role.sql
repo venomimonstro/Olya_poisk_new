@@ -24,4 +24,5 @@ GRANT EXECUTE ON FUNCTION workspace.request_source_review(bytea,uuid,uuid),works
 GRANT EXECUTE ON FUNCTION workspace.billing_offers(bytea,uuid),workspace.billing_orders(bytea,uuid),workspace.create_billing_order(bytea,uuid,uuid,text,integer,integer) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.audit_url_v3(bytea,uuid,uuid,text),workspace.seo_duplicates_v2(bytea,uuid,uuid,text) TO oly_workspace;
 GRANT EXECUTE ON FUNCTION workspace.site_rank_report(bytea,uuid,uuid),workspace.coverage_history(bytea,uuid,uuid,integer) TO oly_workspace;
+GRANT EXECUTE ON FUNCTION workspace.pending_invites(bytea,uuid),workspace.cancel_invite(bytea,uuid,text),workspace.offer_transfer(bytea,uuid,uuid),workspace.cancel_transfer(bytea,uuid),workspace.transfer_status(bytea,uuid),workspace.accept_transfer(bytea,uuid),workspace.team_events(bytea,uuid) TO oly_workspace;
 COMMIT;

@@ -6,4 +6,7 @@ GRANT SELECT,DELETE ON identity.login_challenges,identity.login_addresses,identi
 GRANT UPDATE(consumed_at) ON identity.login_challenges TO oly_identity_retention;
 GRANT UPDATE(last_issued_at) ON identity.login_addresses TO oly_identity_retention;
 GRANT UPDATE(revoked_at) ON identity.sessions TO oly_identity_retention;
+GRANT USAGE ON SCHEMA workspace TO oly_identity_retention;
+GRANT EXECUTE ON FUNCTION workspace.prune_team() TO oly_identity_retention;
+GRANT SELECT,DELETE ON identity.security_events TO oly_identity_retention;
 COMMIT;

@@ -8,6 +8,7 @@ type Pruner struct{DB *sql.DB}
 func(p Pruner) Step(ctx context.Context)(bool,error){
  if p.DB==nil{return false,errors.New("identity retention unavailable")}
  queries:=[]string{
+  `WITH expired AS (SELECT id FROM identity.security_events WHERE recorded_at<clock_timestamp()-interval '180 days' ORDER BY recorded_at,id LIMIT 500) DELETE FROM identity.security_events a USING expired e WHERE a.id=e.id`,
   `WITH expired AS (SELECT id FROM identity.login_challenges
   WHERE expires_at<clock_timestamp()-interval '1 day' ORDER BY expires_at,id LIMIT 500 FOR UPDATE SKIP LOCKED)
   DELETE FROM identity.login_challenges c USING expired e WHERE c.id=e.id`,
@@ -25,5 +26,5 @@ func(p Pruner) Step(ctx context.Context)(bool,error){
   res,e:=p.DB.ExecContext(ctx,q);if e!=nil{return worked,e}
   n,e:=res.RowsAffected();if e!=nil{return worked,e};worked=worked||n>0
  }
- return worked,nil
+ var n int64;if e:=p.DB.QueryRowContext(ctx,"SELECT workspace.prune_team()").Scan(&n);e!=nil{return worked,e};return worked||n>0,nil
 }
