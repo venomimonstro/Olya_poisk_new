@@ -9,7 +9,7 @@ import (
 )
 
 // DiagnosticAlgorithm identifies the scoring profile, not a trust verdict.
-const DiagnosticAlgorithm = "host-independent-v2"
+const DiagnosticAlgorithm = "psl-independent-v3"
 
 // independentEdges removes repeated directed edges and reciprocal pairs.
 // This deliberately conservative diagnostic does not treat reciprocity as

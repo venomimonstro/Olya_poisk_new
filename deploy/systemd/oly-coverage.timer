@@ -1,0 +1,11 @@
+[Unit]
+Description=AIONET optional coverage history timer
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=20s
+Unit=oly-coverage.service
+
+[Install]
+WantedBy=timers.target

@@ -33,6 +33,7 @@ func run(ctx context.Context,args []string)error{
  if mode=="api"{return runAPI(ctx,args[1:])}
  if mode=="plan"{return runPlan(ctx,args[1:])}
  if mode=="siterank"{return runSiteRank(ctx,args[1:])}
+ if mode=="coverage"{return runCoverage(ctx,args[1:])}
  fs:=flag.NewFlagSet(mode,flag.ContinueOnError)
  config:=fs.String("config","","absolute service configuration path")
  profilePath:=fs.String("rank-profile","","optional private SiteRank profile (search only)")

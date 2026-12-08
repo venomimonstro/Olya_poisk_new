@@ -15,7 +15,7 @@ import (
 
 const (
 	Schema    = 1
-	Algorithm = "host-independent-v2"
+	Algorithm = "psl-independent-v3"
 	MaxHosts  = 10000
 	MaxBytes  = 4 << 20
 	Lifetime  = time.Hour

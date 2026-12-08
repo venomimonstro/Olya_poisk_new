@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/venomimonstro/Olya_poisk_new/internal/registry"
+	"golang.org/x/net/publicsuffix"
 )
 
 // The diagnostic profile deliberately sits below the algorithm's hard caps.
@@ -44,13 +45,14 @@ type OriginScore struct {
 type Diagnostic struct {
 	Algorithm       string        `json:"algorithm"`
 	EvidenceSHA256  string        `json:"evidence_sha256"`
-	RawHostEdges    int           `json:"raw_unique_host_edges"`
+	RawHostEdges    int           `json:"raw_unique_group_edges"`
 	ReciprocalEdges int           `json:"excluded_reciprocal_edges"`
 	Version         int64         `json:"publication_version"`
 	ObservedAt      time.Time     `json:"observed_at"`
 	Hosts           int           `json:"hosts"`
+	Groups int `json:"registrable_groups"`
 	ExcludedOrigins int           `json:"excluded_origins"`
-	Edges           int           `json:"unique_host_edges"`
+	Edges           int           `json:"unique_group_edges"`
 	Iterations      int           `json:"iterations"`
 	Residual        float64       `json:"residual"`
 	Scores          []OriginScore `json:"scores"`
@@ -121,8 +123,8 @@ func LoadSnapshot(ctx context.Context, db *sql.DB) (Snapshot, error) {
 	return s, nil
 }
 
-// Evaluate collapses scheme aliases of the same exact DNS host. This is not
-// registrable-domain or ownership grouping. Use only as diagnostic evidence.
+// Evaluate collapses scheme aliases and PSL registrable groups. Private PSL
+// suffixes remain tenant boundaries. Grouping is not proof of common ownership.
 func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 	if len(s.Origins) > SnapshotMaxOrigins || len(s.Edges) > SnapshotMaxEdges {
 		return Diagnostic{}, ErrSnapshotCapacity
@@ -160,14 +162,16 @@ func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 			out.ExcludedOrigins++
 			continue
 		}
-		id, ok := byHost[host]
+		group, err := publicsuffix.EffectiveTLDPlusOne(host)
+		if err != nil { group = host }
+		id, ok := byHost[group]
 		if !ok {
 			id = n.ID
-			byHost[host] = id
+			byHost[group] = id
 		}
 		byOrigin[n.ID] = id
 		hosts[n.ID] = host
-		// Use max, not sum: http/https may duplicate the same observed pages.
+		// Use max, not sum: aliases and subdomains may duplicate observations.
 		if n.ObservedPages > pages[id] {
 			pages[id] = n.ObservedPages
 		}
@@ -201,7 +205,10 @@ func Evaluate(ctx context.Context, s Snapshot) (Diagnostic, error) {
 		return Diagnostic{}, err
 	}
 	out.RawHostEdges = len(edges) + out.ReciprocalEdges
-	out.Hosts = len(graph)
+	out.Groups = len(graph)
+	exactHosts := map[string]bool{}
+	for _,host := range hosts { exactHosts[host]=true }
+	out.Hosts = len(exactHosts)
 	if len(graph) == 0 {
 		return out, nil
 	}

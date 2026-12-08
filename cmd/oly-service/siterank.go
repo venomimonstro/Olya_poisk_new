@@ -19,6 +19,7 @@ func runSiteRank(ctx context.Context, args []string) error {
 	file := fs.String("dsn-file", "", "absolute private PostgreSQL credential file")
 	profile := fs.Bool("profile", false, "emit a reviewable rank profile instead of the diagnostic")
 	output := fs.String("output", "", "optional absolute profile destination")
+	writer := fs.String("writer-dsn-file","","optional dedicated diagnostic writer credential")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -48,6 +49,11 @@ func runSiteRank(ctx context.Context, args []string) error {
 	if err != nil {
 		return errors.New("SiteRank calculation incomplete")
 	}
+	if *writer!="" {
+		secret,e:=runtimecfg.ReadSecret(*writer);if e!=nil{return e}
+		w,e:=runtimecfg.OpenDB(ctx,secret,"oly_rank_writer",false);if e!=nil{return e};defer w.Close();w.SetMaxOpenConns(1)
+		if e=siterank.SaveDiagnostic(ctx,w,report);e!=nil{return e}
+	}
 	if *profile {
 		doc, err := siterank.RankingDocument(report)
 		if err != nil {
@@ -65,5 +71,17 @@ func runSiteRank(ctx context.Context, args []string) error {
 		Schema     int                 `json:"schema"`
 		Diagnostic siterank.Diagnostic `json:"diagnostic"`
 		Published  bool                `json:"published"`
-	}{Schema: 2, Diagnostic: report, Published: false})
+	}{Schema: 3, Diagnostic: report, Published: false})
+}
+
+func runCoverage(ctx context.Context,args []string)error{
+ fs:=flag.NewFlagSet("coverage",flag.ContinueOnError)
+ file:=fs.String("dsn-file","","absolute private rank writer DSN")
+ limit:=fs.Int("limit",100,"origins per batch")
+ if e:=fs.Parse(args);e!=nil{return e};if fs.NArg()!=0||*limit<1||*limit>100{return errors.New("invalid coverage options")}
+ secret,e:=runtimecfg.ReadSecret(*file);if e!=nil{return e}
+ ctx,cancel:=context.WithTimeout(ctx,20*time.Second);defer cancel()
+ db,e:=runtimecfg.OpenDB(ctx,secret,"oly_rank_writer",false);if e!=nil{return e};defer db.Close();db.SetMaxOpenConns(1)
+ n,e:=siterank.CollectCoverage(ctx,db,*limit);if e!=nil{return e}
+ return json.NewEncoder(os.Stdout).Encode(map[string]int{"collected":n})
 }
