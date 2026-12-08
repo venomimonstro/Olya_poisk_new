@@ -44,7 +44,7 @@
 | A9 Frontier | IMPLEMENTED_PENDING_ACCEPTANCE | Durable due indexes, bounded batch refresh/discovery, shared empty-claim coalescing; DB/load/restart acceptance pending. |
 | A10 Incremental SiteRank | IMPLEMENTED_PENDING_ACCEPTANCE | Compact CSR, versioned checkpoint, bounded residual propagation and periodic full reference; private diagnostic only, real corpus acceptance pending. |
 | A11 Governor | IMPLEMENTED_PENDING_ACCEPTANCE | Private host/search telemetry, shadow/apply optional crawl/refresh admission, disk reserve and conservative fallback; remote agents and live acceptance deferred. |
-| A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
+| A12 Ops & installer | IMPLEMENTED_PENDING_ACCEPTANCE | Private operator dashboard, bounded aggregate telemetry, PostgreSQL cost/disk scenario and audited TTL caps; clean install/upgrade/restore and host acceptance pending. |
 | A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
 
 Изменение документации не требует изменения runtime или схемы БД. Проверка — наличие всех A1–A13 и внутренних ссылок, отсутствие удаления S0–S19, сохранение закрытого production gate. Нагрузочные испытания новой программы не запускались.
@@ -225,3 +225,8 @@ A11 adds root-owned downward-only TTL override, journal transition diagnostics, 
 
 Local exact-blob package governor Go 1.23.2 linux/amd64: GO111MODULE=off go test -race -count=1 -v . PASS (TestGovernorSafety, TestOverrideTTL, TestSensorParsing), go vet PASS. All seven blob IDs matched candidate: policy.go 70b7eebd56ea771ae6027f82bf0077002406221c, policy_test.go a3551883290e86d1f4fc1db060c4a5f2a0be891d, controller.go c629eac7a06ca3f2328a6ff7a9045855167abd8d, override_linux.go 03cd281b380fc93374f6f24a75c641e5fb075e00, override_test.go 2888218194efa5fe2c655c9643146074ac7e1ba7, sampler_linux.go 699da479e6d497fda328a8e63b4599bc7a15a733, sampler_test.go 2d9f9a0d1c1152698b2da9208cddf67ae04e13d5. No real host sample verified (/proc/pressure absent locally), no service integration/full build or workload measurement. Scope: initial single-VPS governor, remote workers deferred.
 26 initial sprint implementations pending acceptance, 7 remain. Production gate closed.
+
+A12 initial implementation: private /ops dashboard, root-collected aggregate snapshot, cgroup CPU/RAM/IO/OOM, disk and optional DB inventory, explicit budget scenario, root-only temporary downward cap and bounded audit. No browser privilege, automatic update/restore or measured capacity. docs/A12_HANDOFF.md.
+
+Local Python 3.13.5: unittest -v test_ops PASS (2 tests: forecast and TTL validation, including six invalid cap cases); py_compile PASS. Exact Git blobs ops_model.py 8b4bc6978287e2b6674b08ef86f73cd95d74cb83, ops_limits.py 2a5ded9fee5cdf27c0c8521c61e2d223cbf6fca2, test_ops.py 2cbfda9675f1c644520b29b20034688f0a38bb77. Privileged bootstrap dependency replaced in isolated test directory by a fail-on-use stub; no root operations executed. UI template regression added, not executed; live systemd/cgroup/PostgreSQL, full build, installer/upgrade/restore acceptance pending.
+27 initial sprint implementations pending acceptance; 6 remain. Production gate closed.

@@ -43,3 +43,5 @@ A9 bounded batch and durable indexed due calendar with optional local coalescing
 A10 private numerical incremental graph diagnostic implemented; complete current policy-filtered evidence read, periodic full reference, no serving activation. Real graph quality/resource/recovery acceptance pending.
 
 A11 private governor initial implementation; no production control or measured savings, broader disk guard/remote workers and live overload acceptance pending.
+
+A12 private read-only infrastructure dashboard and separately audited temporary caps implemented; real service/DB/permissions, install/upgrade/restore and full build acceptance pending. No automatic release activation.

@@ -37,9 +37,10 @@ func run(ctx context.Context,args []string)error{
  target:=fs.String("url","","normalized seed URL")
  kind:=fs.String("kind","page","page or sitemap")
  listen:=fs.String("listen","127.0.0.1:8090","private operator UI")
+ opsSnapshot:=fs.Bool("ops-dashboard",false,"read-only fixed infrastructure snapshot")
  secretFile:=fs.String("secret-file","","private UI password file")
  if e:=fs.Parse(args[1:]);e!=nil{return e}
- if fs.NArg()!=0{return errors.New("invalid options")}
+ if fs.NArg()!=0||*opsSnapshot&&action!="serve"{return errors.New("invalid options")}
  var archive sourceadmin.ArchivePlan
  if action=="archive-plan"||action=="archive-import"{
   f,err:=os.Open(*input);if err!=nil{return errors.New("archive input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>1<<20{return errors.New("bounded CDX JSONL file required")}
@@ -54,6 +55,7 @@ func run(ctx context.Context,args []string)error{
  db,e:=runtimecfg.OpenDB(ctx,dsn,"oly_source_admin",false);if e!=nil{return e};defer db.Close()
  if action=="serve"{
   secret,e:=runtimecfg.ReadSecret(*secretFile);if e!=nil{return e};h,e:=sourceadmin.NewAdmin(sourceadmin.Store{DB:db},*listen,secret);if e!=nil{return e}
+  if *opsSnapshot{h.SetOpsSnapshot("/etc/oly/ops/snapshot.json")}
   l,e:=net.Listen("tcp",*listen);if e!=nil{return errors.New("private listener unavailable")};defer l.Close()
   db.SetMaxOpenConns(2);db.SetMaxIdleConns(1)
   srv:=&http.Server{Handler:h,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:10*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}

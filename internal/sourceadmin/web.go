@@ -27,15 +27,16 @@ type AdminBackend interface{
  PendingReviews(context.Context,int64,int)([]Review,error)
  DecideReview(context.Context,int64,string,string)(string,error)
 }
-type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{}}
+type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{};opsPath string}
 func NewAdmin(s AdminBackend,host,secret string)(*Admin,error){
  h,p,e:=net.SplitHostPort(host);port,pe:=strconv.Atoi(p)
  if s==nil||e!=nil||pe!=nil||port<1||port>65535||h!="127.0.0.1"||len(secret)<32||len(secret)>128||strings.TrimSpace(secret)!=secret{return nil,ErrInvalid}
  var nonce [32]byte;if _,e=rand.Read(nonce[:]);e!=nil{return nil,e}
- return &Admin{s,host,"http://"+host,hex.EncodeToString(nonce[:]),sha256.Sum256([]byte(secret)),make(chan struct{},2)},nil
+ return &Admin{s,host,"http://"+host,hex.EncodeToString(nonce[:]),sha256.Sum256([]byte(secret)),make(chan struct{},2),""},nil
 }
+func(h *Admin) SetOpsSnapshot(path string){h.opsPath=path}
 type adminPage struct{CSRF,Message string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported}
-var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Discovery</title></head><body><h1>AIONET / Discovery</h1><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><p><a href="/">Реестр</a> · <a href="/reviews">Заявки Webmaster</a></p>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
+var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Discovery</title></head><body><h1>AIONET / Discovery</h1><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><p><a href="/">Реестр</a> · <a href="/reviews">Заявки Webmaster</a> · <a href="/ops">Инфраструктура</a></p>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
 <form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" required></label><label><input type="checkbox" name="reviewed" value="yes">Права проверены</label><button name="action" value="approve">Разрешить / обновить</button><button name="action" value="revoke">Отозвать</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
@@ -90,6 +91,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if len(r.URL.RawQuery)>128{w.WriteHeader(400);return}
   q,err:=url.ParseQuery(r.URL.RawQuery);if err!=nil{w.WriteHeader(400);return}
   switch r.URL.Path{
+  case "/ops":
+   if len(q)!=0||r.URL.ForceQuery{w.WriteHeader(400);return};if h.opsPath==""{w.WriteHeader(404);return};serveOps(w,h.opsPath);return
   case "/source":
    if len(q)!=1||len(q["id"])!=1{w.WriteHeader(400);return}
    id,err:=intParam(q.Get("id"));if err!=nil||id<1{w.WriteHeader(400);return}
