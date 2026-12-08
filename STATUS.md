@@ -34,17 +34,19 @@
 | Спринт | Статус | Следующий результат |
 |---|---|---|
 | A1 Baseline | IN_PROGRESS | Добавлен read-only storage_baseline.py: allocated/apparent bytes, hardlink dedup, bounded scan; 3 Python tests PASS, py_compile PASS; exact blobs verified before main update. Go 1.23.2 vs 1.26, no go.sum/psql/searchd, direct git DNS failure. Full build/staging/100k/500k pending. docs/A1_BASELINE.md; added resource_baseline.py cgroup v2 bounded snapshots and delta CPU/IO/OOM/PSI, 3 Python tests/7 subtest cases + py_compile PASS, real container cgroup smoke PASS (PSI unavailable), no AIONET workload measured. docs/A1_RESOURCE_BASELINE.md; reconciliation classified published/obsolete/matched counts, incomplete mutation accounting fixed; 3 isolated Go tests/race/vet PASS (1 new), exact blobs checked; live denominator reconciliation remains pending. docs/A1_INDEX_COUNTS.md; read-only SQL baseline + dedicated role, cursor evidence and denominator report, 3 Python tests/6 subtests PASS, py_compile PASS; fixed legacy SSR load marker (test update unrun); static cap/lock findings and staging runbook. Live SQL/full build/100k/500k remain blocked. docs/A1_STAGING_RUNBOOK.md; SSR load extended to 24h with fixed histograms/explicit confirmation, attempted latency and overflow; 7 Python tests PASS (4 load + 3 evidence, 9 subtests), py_compile PASS; no live soak/API gate. |
-| A2 SmartCrawler transport | PLANNED | Transport/RSS/validators |
-| A3 Predictive scheduling | PLANNED | Профили, traps, templates |
+| A2 SmartCrawler transport | IN_PROGRESS | Transport/RSS/validators |
+| A3 Predictive scheduling | IN_PROGRESS | Профили, traps, templates |
 | A4 AIONET Sync | PLANNED | Scoped API/IndexNow |
 | A5 CMS & Common Crawl | PLANNED | CMS integration и selective import |
 | A6 Compact storage | PLANNED | CAS lifecycle и измерения codecs |
 | A7 Engine abstraction | PLANNED | Manticore/Tantivy/PISA comparison |
 | A8 Ranking & sharding | PLANNED | LTR/merge/quality |
-| A9 Frontier | PLANNED | Durable compact queue |
+| A9 Frontier | IN_PROGRESS | Durable compact queue |
 | A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
 | A11 Governor | PLANNED | Adaptive resource control и workers |
 | A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
 | A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
 
 Изменение документации не требует изменения runtime или схемы БД. Проверка — наличие всех A1–A13 и внутренних ссылок, отсутствие удаления S0–S19, сохранение закрытого production gate. Нагрузочные испытания новой программы не запускались.
+
+A2/A3/A9 independent lab: conservative Last-Modified hint, bounded predictive change profile and URL Bloom filter. 3 isolated Go tests/7 subtests race/vet PASS, synthetic 10k Bloom: 15k bytes, 0 false negatives, 34/10k false positives. No runtime activation or SQL changes; A1/live gates remain blocked. docs/A2_A3_A9_LAB.md.
