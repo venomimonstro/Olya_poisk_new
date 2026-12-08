@@ -18,6 +18,7 @@ type textPart struct {
 type resultView struct {
 	search.Hit
 	TitleParts, SnippetParts []textPart
+	SiteIcon, SitePath string
 }
 
 func positiveWords(p search.Plan) map[string]bool {
@@ -83,7 +84,8 @@ func makeResults(hits []search.Hit, p search.Plan) []resultView {
 		if strings.TrimSpace(title) == "" {
 			title = hit.Host
 		}
-		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: highlight(hit.Snippet, words)})
+		icon, path := sitePresentation(hit.Host, hit.URL)
+		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: highlight(hit.Snippet, words), SiteIcon:icon, SitePath:path})
 	}
 	return out
 }

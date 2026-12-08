@@ -1,8 +1,7 @@
 BEGIN;
 CREATE ROLE oly_ai_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 GRANT USAGE ON SCHEMA ai TO oly_ai_runtime;
-GRANT SELECT,UPDATE(budget_month,spent,reserved,inflight,paused) ON ai.budget TO oly_ai_runtime;
-GRANT SELECT,INSERT(id,budget_month,reserved_amount,state),UPDATE(state,actual_amount,finished_at) ON ai.requests TO oly_ai_runtime;
+GRANT EXECUTE ON FUNCTION ai.reserve_request(text),ai.finish_request(text,bigint,bigint) TO oly_ai_runtime;
 GRANT EXECUTE ON FUNCTION ai.check_user(bytea,boolean) TO oly_ai_runtime;
 CREATE ROLE oly_ai_operator NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 GRANT USAGE ON SCHEMA ai TO oly_ai_operator;

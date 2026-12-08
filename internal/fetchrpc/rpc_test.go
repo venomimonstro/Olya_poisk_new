@@ -15,7 +15,7 @@ func TestPrivateRPC(t *testing.T){
 func TestRPCRejectMalformed(t *testing.T){
  h:=&handler{strings.Repeat("x",43),func(context.Context,request)(fetch.Result,error){t.Fatal("network execution");return fetch.Result{},nil},make(chan struct{},1)}
  for _,body:=range []string{"{}",`{"URL":"https://example.org/","Kind":0,"unknown":true}`,strings.Repeat("x",maxRequest+1)}{
-  r:=httptest.NewRequest("POST","/v1/fetch",strings.NewReader(body));r.Header.Set("Authorization","Bearer "+h.token);r.Header.Set("Content-Type","application/json")
+  r:=httptest.NewRequest("POST","/v1/fetch",strings.NewReader(body));r.Host="oly-fetch";r.Header.Set("Authorization","Bearer "+h.token);r.Header.Set("Content-Type","application/json")
   w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=400{t.Fatal(w.Code)}
  }
 }
@@ -24,6 +24,24 @@ func TestProductionHandlerRejectsPrivateIP(t *testing.T){
  token:=strings.Repeat("x",43)
  h,e:=NewHandler(token,nil,1);if e!=nil{t.Fatal(e)}
  r:=httptest.NewRequest("POST","/v1/fetch",strings.NewReader(`{"URL":"http://127.0.0.1/","Kind":0}`))
- r.Header.Set("Authorization","Bearer "+token);r.Header.Set("Content-Type","application/json")
+ r.Host="oly-fetch";r.Header.Set("Authorization","Bearer "+token);r.Header.Set("Content-Type","application/json")
  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=502{t.Fatal(w.Code)}
+}
+
+func TestRPCRejectAmbiguousHeaders(t *testing.T){
+ token:=strings.Repeat("x",43)
+ h:=&handler{token,func(context.Context,request)(fetch.Result,error){t.Fatal("network execution");return fetch.Result{},nil},make(chan struct{},1)}
+ for _,tc:=range []struct{host,path string;auth,media []string;encoding string;want int}{
+  {"evil.example","/v1/fetch",[]string{"Bearer "+token},[]string{"application/json"},"",404},
+  {"oly-fetch","/v1/fetch?",[]string{"Bearer "+token},[]string{"application/json"},"",404},
+  {"oly-fetch","/v1/fetch",[]string{"Bearer "+token,"Bearer wrong"},[]string{"application/json"},"",401},
+  {"oly-fetch","/v1/fetch",[]string{"Bearer "+token},[]string{"application/json","text/plain"},"",415},
+  {"oly-fetch","/v1/fetch",[]string{"Bearer "+token},[]string{"application/json"},"gzip",415},
+ }{
+  req:=httptest.NewRequest("POST",tc.path,strings.NewReader("{}"));req.Host=tc.host
+  for _,v:=range tc.auth{req.Header.Add("Authorization",v)}
+  for _,v:=range tc.media{req.Header.Add("Content-Type",v)}
+  if tc.encoding!=""{req.Header.Set("Content-Encoding",tc.encoding)}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,req);if w.Code!=tc.want{t.Fatal(tc,w.Code)}
+ }
 }

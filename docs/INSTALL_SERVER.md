@@ -53,3 +53,6 @@ ssh -N -L 8090:127.0.0.1:8090 -L 8080:127.0.0.1:8080 USER@SERVER
 Дизайн: крупная жёлтая поисковая строка, светлый/тёмный режим, собственный знак AIONET, выдача слева на широком экране, адаптивные отступы и мобильная кнопка. Никаких внешних шрифтов или JS в этом изменении. Chromium fixture: 20 комбинаций ширины 320–1920 и темы, без горизонтального overflow. Полный Go template/rendering не тестирован.
 
 Остаётся: получить проверенный go.sum, Go 1.26 и собрать релиз; выполнить подписанную чистую установку на VPS, проверку всех ролей и сетевых ограничений, загрузку разрешённого корпуса, интеграционные, нагрузочные и security tests. Только потом отдельная активация публичного HTTPS. Не заявляется готовность всего продукта, коммерческого запуска или отсутствие уязвимостей.
+
+
+Security update: readiness now requires the actual /readyz HTTP 204 contract. Operator console rejects forwarded headers and non-loopback connections; use direct SSH tunnel, not a public proxy. Runtime DB profile requires explicit CA and database aionet, and no role memberships. Secret files must be root/service-owned, mode 0600 or stricter, not linked. New migration 0070 removes direct AI runtime ledger privileges; stop AI runtime before applying migration and deploying the matching binary. Full server acceptance still pending. See SECURITY_HARDENING.md.

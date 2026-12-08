@@ -79,7 +79,7 @@ def start():
         while time.monotonic()<deadline:
             try:
                 code,_=request(8080,'/readyz')
-                if code==200:
+                if code==204:
                     preview_guard()
                     return {'core_started':list(CORE),'search_ready':True,'admin_ready':True,'search_preview_ready':True,'production_ready':False}
             except (OSError,http.client.HTTPException,ValueError):pass

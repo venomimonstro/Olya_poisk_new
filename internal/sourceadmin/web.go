@@ -54,9 +54,12 @@ func formFields(r *http.Request,keys ...string)bool{
 func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY")
  w.Header().Set("Content-Security-Policy","default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
- if r.Host!=h.host||r.URL.IsAbs(){w.WriteHeader(403);return}
+ peer,_,err:=net.SplitHostPort(r.RemoteAddr)
+ ip:=net.ParseIP(peer)
+ if err!=nil||ip==nil||!ip.IsLoopback()||r.Host!=h.host||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1||r.Header.Get("Sec-Fetch-Site")=="cross-site"{w.WriteHeader(403);return}
+ for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{w.WriteHeader(403);return}}
  u,p,ok:=r.BasicAuth();digest:=sha256.Sum256([]byte(p))
- if !ok||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
+ if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
  page:=adminPage{CSRF:h.csrf}

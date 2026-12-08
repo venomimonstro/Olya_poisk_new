@@ -1,4 +1,4 @@
-{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
+{{define "brandmark"}}<svg class="brand-mark" viewBox="0 0 104 60" aria-hidden="true" focusable="false"><path class="orbit-base" d="M52 30 C38 8 29 8 20 12 C-2 22 6 49 24 49 C36 49 45 40 52 30 C65 11 74 9 84 12 C106 22 98 49 80 49 C67 49 59 40 52 30"/><path class="orbit-light" d="M52 30 C65 11 74 9 84 12 C106 22 98 49 80 49 C67 49 59 40 52 30 C38 8 29 8 20 12"/><circle class="orbit-core" cx="84" cy="12" r="3"/></svg>{{end}}{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
 <html lang="ru">
 <head>
  <meta charset="utf-8">
@@ -10,13 +10,13 @@
 <body{{if .Searched}} class="search-page"{{end}}>
  <a class="skip" href="#main">К основному содержанию</a>
  <header class="topbar">
-  <a class="brand" href="/" aria-label="AIONET — главная">aionet<span class="brand-dot">.</span></a>
+  <a class="brand" href="/" aria-label="AIONET — главная">{{template "brandmark"}}<span>aionet</span></a>
   <nav class="services" aria-label="Сервисы">
    <a href="/"{{if and (not .Info) (not .Searched)}} aria-current="page"{{end}}>Поиск</a>
    {{if .Directory}}<a href="/business">Компании</a>{{end}}
    {{if .Maps}}<a href="/maps">Карты</a>{{end}}
    {{if .Wordstat}}<a href="/wordstat">Wordstat</a>{{end}}
-   {{if .AI}}<a href="{{.AI}}/workspace/ai">Нейропоиск</a>{{end}}
+   {{if .AI}}<a href="{{.AI}}/workspace/ai">Оля AI</a>{{end}}
    {{if .Portal}}<a class="account" href="{{.Portal}}/workspace">Кабинет</a>{{end}}
   </nav>
  </header>
@@ -38,17 +38,17 @@
   {{end}}
   <p><a href="/">Вернуться к поиску</a></p>
  {{else}}
-  {{if not .Searched}}<div class="intro"><div class="hero-brand" aria-hidden="true">aionet<span class="brand-dot">.</span></div><h1>Поиск в интернете</h1><p>Собственный поисковый индекс</p></div>{{end}}
+  {{if not .Searched}}<div class="intro"><div class="hero-brand" aria-hidden="true">{{template "brandmark"}}<span>aionet</span></div><h1>Поиск в интернете</h1><p>Собственный поисковый индекс</p></div>{{end}}
   <form action="/search" method="get" role="search" class="search-form">
    <label class="search-label" for="q">{{if .Searched}}Поиск в интернете{{else}}Введите поисковый запрос{{end}}</label>
-   <div class="bar"><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="Что вы ищете?"><button type="submit">Найти</button></div>
+   <div class="bar"><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="Что вы ищете?"><button type="submit">Найти</button>{{if .AI}}<button class="ai-button" type="submit" formaction="/ask">✦ Оля AI</button>{{end}}</div>
   </form>
   <details class="help"><summary>Как искать</summary><p>Фраза <code>"ремонт квартиры"</code>, точная словоформа <code>=квартиры</code>, исключение <code>-доставка</code>, альтернативы <code>ремонт OR отделка</code>. <a href="/help">Все операторы</a>.</p></details>
   {{if .Searched}}
    {{if .Message}}<p role="status" class="notice">{{.Message}}</p>{{end}}
    {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}
-   {{if .Results}}<section aria-label="Результаты поиска"><p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}</p>
-   {{range .Results}}<article><p class="host">{{.Host}}</p><h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>{{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}</article>{{end}}</section>{{end}}
+   {{if .Results}}<section aria-label="Результаты поиска"><p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}{{if .SearchTime}} · {{.SearchTime}} с{{end}}</p>
+   {{range .Results}}<article><div class="site-line"><span class="site-icon" aria-hidden="true">{{.SiteIcon}}</span><div class="site-detail"><span class="site-domain">{{.Host}}</span><span class="site-path">{{.SitePath}}</span></div></div><h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>{{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}</article>{{end}}</section>{{end}}
    {{if or .Previous .Next}}<nav class="pagination" aria-label="Страницы результатов">{{if .Previous}}<a href="{{.Previous}}" rel="prev">Назад</a>{{end}}<span aria-current="page">Страница {{.Number}}</span>{{if .Next}}<a href="{{.Next}}" rel="next">Далее</a>{{end}}</nav>{{end}}
   {{else}}<p class="home-note">Индекс развивается. Некоторые сайты и страницы пока могут отсутствовать.</p>{{end}}
  {{end}}

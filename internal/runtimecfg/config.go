@@ -7,7 +7,6 @@ import (
  "io"
  "net"
  "net/url"
- "os"
  "strings"
 )
 
@@ -53,18 +52,9 @@ type Config struct {
 }
 
 func readFile(path string,limit int64,secret bool)([]byte,error){
- if path==""||!strings.HasPrefix(path,"/"){return nil,errors.New("absolute configuration path required")}
- // Open only regular files in an operator-managed directory. Secret files
- // must not be writable by group or accessible to other users.
- before,e:=os.Lstat(path)
- if e!=nil||!before.Mode().IsRegular(){return nil,errors.New("configuration file unavailable")}
- f,e:=os.Open(path);if e!=nil{return nil,errors.New("configuration file unavailable")};defer f.Close()
- st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular()||!os.SameFile(before,st){return nil,errors.New("configuration file changed")}
- if st.Mode().Perm()&0022!=0||secret&&st.Mode().Perm()&0007!=0{return nil,errors.New("unsafe configuration file permissions")}
- b,e:=io.ReadAll(io.LimitReader(f,limit+1))
- if e!=nil||int64(len(b))>limit{return nil,errors.New("configuration file size invalid")}
- return b,nil
+ return openProtected(path,limit,secret)
 }
+
 func Load(path,mode string)(Config,error){
  var c Config
  raw,e:=readFile(path,16384,false);if e!=nil{return c,e}

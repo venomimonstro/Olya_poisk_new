@@ -97,9 +97,9 @@ func NewHandlerWithTransport(token string,blocked []netip.Prefix,parallel int,re
 }
 func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
- if r.Method!=http.MethodPost||r.URL.Path!="/v1/fetch"||r.URL.RawQuery!=""{http.NotFound(w,r);return}
- if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")),[]byte("Bearer "+h.token))!=1{w.WriteHeader(401);return}
- if r.Header.Get("Content-Type")!="application/json"{w.WriteHeader(415);return}
+ if r.Method!=http.MethodPost||r.URL.Path!="/v1/fetch"||r.URL.RawQuery!=""||r.URL.ForceQuery||r.URL.IsAbs()||r.Host!="oly-fetch"{http.NotFound(w,r);return}
+ if len(r.Header.Values("Authorization"))!=1||subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")),[]byte("Bearer "+h.token))!=1{w.WriteHeader(401);return}
+ if len(r.Header.Values("Content-Type"))!=1||r.Header.Get("Content-Type")!="application/json"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  r.Body=http.MaxBytesReader(w,r.Body,maxRequest)
  d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()

@@ -41,3 +41,17 @@ func TestCSSConditional(t *testing.T){
  r:=httptest.NewRequest("GET","/assets/search.css",nil);r.Header.Set("If-None-Match",tag);w=httptest.NewRecorder();h.ServeHTTP(w,r)
  if w.Code!=304||w.Body.Len()!=0{t.Fatal(w.Code)}
 }
+
+func TestAskDraftRoute(t *testing.T){
+ h,_:=New(stub(func(context.Context,string)([]search.Hit,error){t.Fatal("draft must not invoke search");return nil,nil}))
+ req:=httptest.NewRequest("GET","/ask?q=test",nil)
+ w:=httptest.NewRecorder();h.ServeHTTP(w,req);if w.Code!=404{t.Fatal(w.Code)}
+ if e:=h.Configure(Options{Parallel:1,AIOrigin:"https://id.example.org"});e!=nil{t.Fatal(e)}
+ w=httptest.NewRecorder();h.ServeHTTP(w,req)
+ if w.Code!=303||w.Header().Get("Location")!="https://id.example.org/workspace/ai?q=test"||w.Header().Get("Cache-Control")!="no-store"{t.Fatal(w.Code,w.Header())}
+ for _,path:=range []string{"/ask?q=a&q=b","/ask?q=OR","/ask?q=test&next=https://evil.example"}{
+  w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET",path,nil));if w.Code!=400{t.Fatal(path,w.Code)}
+ }
+ w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/",nil))
+ if w.Code!=200||!strings.Contains(w.Body.String(),"formaction=\"/ask\""){t.Fatal(w.Code,w.Body.String())}
+}

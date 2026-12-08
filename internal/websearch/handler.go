@@ -40,7 +40,7 @@ func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
 }
 
 type page struct {
-	Query, Message, Suggestion string
+	Query, Message, Suggestion, SearchTime string
  Portal, AI, Info string
  Beta bool
 	Results                    []resultView
@@ -71,7 +71,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	csp := "default-src 'none'; style-src 'self'; form-action 'self'"
+	if h.options.AIOrigin != "" { csp += " " + h.options.AIOrigin }
+	w.Header().Set("Content-Security-Policy", csp + "; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&r.URL.Path=="/assets/search.css") {
@@ -93,6 +95,13 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	case "/":
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
 		h.render(w, 200, page{})
+		return
+	case "/ask":
+		if h.options.AIOrigin == "" { http.NotFound(w,r); return }
+		q, ok := draftQuery(r.URL.RawQuery)
+		if !ok { http.Error(w,"Bad request",400); return }
+		if _, e := search.Parse(q); e != nil { http.Error(w,"Bad request",400); return }
+		http.Redirect(w,r,h.options.AIOrigin+"/workspace/ai?"+url.Values{"q":{q}}.Encode(),http.StatusSeeOther)
 		return
 	case "/search":
 	default:
@@ -116,6 +125,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		h.render(w, 400, p)
 		return
 	}
+	started := time.Now()
 	var hits []search.Hit
 	hasNext := false
 	if paged, ok := h.engine.(PagedSearcher); ok {
@@ -157,6 +167,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		h.render(w, 503, p)
 	default:
         if t,ok:=w.(*trackedWriter);ok{t.empty=len(hits)==0}
+		p.SearchTime = strconv.FormatFloat(time.Since(started).Seconds(),'f',3,64)
 		p.Results = makeResults(hits, plan)
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
