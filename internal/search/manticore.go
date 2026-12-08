@@ -24,6 +24,14 @@ func NewManticore(endpoint,user,password string)(*Manticore,error){
 func clause(t Term)(map[string]any,error){
  if t.Text==""||len(t.Text)>1024{return nil,ErrQuery}
  for _,r:=range t.Text{if r!=' '&&!unicode.IsLetter(r)&&!unicode.IsDigit(r){return nil,ErrQuery}}
+ if t.Exact{
+  words:=strings.Fields(t.Text);if len(words)==0||len(words)>24||strings.Join(words," ")!=t.Text{return nil,ErrQuery}
+  for _,word:=range words{if len([]rune(word))>64{return nil,ErrQuery}}
+  // Construct MATCH syntax exclusively from validated tokens and fixed operators.
+  // No raw user expression, field name, escape or wildcard reaches this path.
+  expr:="="+words[0];if t.Phrase||len(words)>1{expr="=\""+strings.Join(words," ")+"\""}
+  return map[string]any{"query_string":"@(title,headings,body) "+expr},nil
+ }
  if t.Phrase{return map[string]any{"match_phrase":map[string]string{"title,headings,body":t.Text}},nil}
  return map[string]any{"match":map[string]any{"title,headings,body":map[string]string{"query":t.Text,"operator":"and"}}},nil
 }

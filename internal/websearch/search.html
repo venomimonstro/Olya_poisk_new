@@ -19,7 +19,7 @@
     </form>
     <details class="help">
       <summary>Как искать</summary>
-      <p>Точная фраза — <code>"ремонт квартиры"</code>. Введите <code>ремонт -доставка</code>, чтобы исключить слово, <code>ремонт OR отделка</code> для альтернатив или <code>ремонт site:example.org</code> для поиска по сайту.</p>
+      <p>Фраза по порядку слов — <code>"ремонт квартиры"</code>. Точная словоформа без лемматизации — <code>=квартиры</code>, точная последовательность словоформ — <code>="ремонт квартиры"</code>. Введите <code>ремонт -доставка</code>, чтобы исключить слово, <code>ремонт OR отделка</code> для альтернатив или <code>ремонт site:example.org</code> для поиска по сайту.</p>
     </details>
     {{if .Message}}<p role="status" class="notice">{{.Message}}</p>{{end}}
     {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}

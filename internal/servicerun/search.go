@@ -29,6 +29,7 @@ type SearchConfig struct{
  AIProvider ai.Provider
  AIOrigin string
  GrowthOrigin string
+ Lexicon *search.Lexicon
  Authority *rankprofile.Profile
  ReloadAuthority func()(*rankprofile.Profile,error)
 }
@@ -47,6 +48,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  backend,err:=search.NewManticore(cfg.IndexEndpoint,cfg.IndexUser,cfg.IndexPassword);if err!=nil{return err}
  authority:=rankprofile.NewStore(cfg.Authority)
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
+ engine.SetLexicon(cfg.Lexicon)
  handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}

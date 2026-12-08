@@ -22,7 +22,9 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon }
+// SetLexicon is used once during bootstrap, before serving requests.
+func(e *Engine) SetLexicon(l *Lexicon){e.lexicon=l}
 var ErrBusy=errors.New("search overloaded")
 var ErrUnavailable=errors.New("search unavailable")
 func New(backend Backend,policy Policy,concurrency int)(*Engine,error){

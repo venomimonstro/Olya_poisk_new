@@ -21,6 +21,7 @@ import (
  "github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
  "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
  "github.com/venomimonstro/Olya_poisk_new/internal/servicerun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/search"
 )
 
 func run(ctx context.Context,args []string)error{
@@ -48,6 +49,8 @@ func run(ctx context.Context,args []string)error{
  db,e:=runtimecfg.OpenDB(ctx,dsn,c.PostgresRole,mode=="search");if e!=nil{return e};defer db.Close()
  switch mode{
  case "search":
+  var lex *search.Lexicon
+  if c.LanguageFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.LanguageFile);if err!=nil{return err};lex,err=search.ParseLexicon(raw);if err!=nil{return errors.New("invalid language lexicon")}}
   var aiDB,wordDB *sql.DB;var provider ai.Provider
   if c.AIDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.AIDSNFile);if err!=nil{return err};aiDB,err=runtimecfg.OpenDB(ctx,d,"oly_ai_runtime",false);if err!=nil{return err};defer aiDB.Close();aiDB.SetMaxOpenConns(3);aiDB.SetMaxIdleConns(1);key,err:=runtimecfg.ReadSecret(c.AIKeyFile);if err!=nil{return err};provider,err=ai.NewPolzaProxy(key,c.AIModel,c.AIProxy);if err!=nil{return err}}
   if c.WordstatDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.WordstatDSNFile);if err!=nil{return err};wordDB,err=runtimecfg.OpenDB(ctx,d,"oly_wordstat_runtime",false);if err!=nil{return err};defer wordDB.Close();wordDB.SetMaxOpenConns(2);wordDB.SetMaxIdleConns(1)}
@@ -55,7 +58,7 @@ func run(ctx context.Context,args []string)error{
   if c.MapsDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.MapsDSNFile);if err!=nil{return err};mapsDB,err=runtimecfg.OpenDB(ctx,d,"oly_maps_reader",true);if err!=nil{return err};defer mapsDB.Close();mapsDB.SetMaxOpenConns(2);mapsDB.SetMaxIdleConns(1)}
   var businessDB *sql.DB
   if c.BusinessDSNFile!=""{d,err:=runtimecfg.ReadSecret(c.BusinessDSNFile);if err!=nil{return err};businessDB,err=runtimecfg.OpenDB(ctx,d,"oly_business_public",true);if err!=nil{return err};defer businessDB.Close();businessDB.SetMaxOpenConns(2);businessDB.SetMaxIdleConns(1)}
-  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution})
+  e=servicerun.RunSearch(ctx,db,servicerun.SearchConfig{Listen:c.Listen,IndexEndpoint:c.IndexEndpoint,IndexUser:c.IndexUser,IndexPassword:password,RegistryLimit:c.RegistryLimit,Concurrency:c.Concurrency,Authority:authority,ReloadAuthority:reloadAuthority,BusinessDB:businessDB,AIDB:aiDB,AIProvider:provider,AIOrigin:c.AIOrigin,WordstatDB:wordDB,MapsDB:mapsDB,MapsTiles:c.MapsTiles,MapsAttribution:c.MapsAttribution,Lexicon:lex})
  case "worker":
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   index,err:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if err!=nil{return err}

@@ -15,7 +15,7 @@ func distinctBranches(branches [][]Term)[][]Term{
   terms:=make([]Term,0,len(branch));keys:=make([]string,0,len(branch));used:=map[Term]bool{}
   for _,t:=range branch{
    if used[t]{continue};used[t]=true;terms=append(terms,t)
-   prefix:="w:";if t.Phrase{prefix="p:"};keys=append(keys,prefix+t.Text)
+   prefix:="w:";if t.Phrase{prefix="p:"};if t.Exact{prefix="e:"+prefix};keys=append(keys,prefix+t.Text)
   }
   sort.Strings(keys);key:=strings.Join(keys,"\x00")
   if !seen[key]{seen[key]=true;out=append(out,terms)}

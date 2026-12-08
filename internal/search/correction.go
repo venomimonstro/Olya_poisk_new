@@ -18,15 +18,18 @@ type SearchResult struct {
 // A single overall deadline bounds the original search and up to two optional
 // probes. The scoped and existing API methods retain exact-query semantics.
 func(e *Engine) SearchDetailed(ctx context.Context, raw string)(SearchResult,error){
- return searchWithSuggestion(ctx,raw,e.Search)
+ return searchWithLexicon(ctx,raw,e.Search,e.lexicon)
 }
 
 func searchWithSuggestion(ctx context.Context,raw string,run func(context.Context,string)([]Hit,error))(SearchResult,error){
+ return searchWithLexicon(ctx,raw,run,nil)
+}
+func searchWithLexicon(ctx context.Context,raw string,run func(context.Context,string)([]Hit,error),lex *Lexicon)(SearchResult,error){
  ctx,cancel:=context.WithTimeout(ctx,500*time.Millisecond);defer cancel()
  hits,err:=run(ctx,raw);if err!=nil{return SearchResult{},err}
  out:=SearchResult{Hits:hits}
  if len(hits)!=0{return out,nil}
- for _,candidate:=range corrections(raw){
+ for _,candidate:=range lex.corrections(raw){
   deadline,_:=ctx.Deadline();if time.Until(deadline)<150*time.Millisecond{break}
   // Optional probes may fail or be refused under load. Do not retry or
   // advertise an unverified suggestion; the original empty result is valid.
@@ -95,20 +98,12 @@ func oneEdit(a,b string)bool{
  }
  return string(x[i:])==string(y[i+1:])
 }
-func typo(words []string)string{
- out:=append([]string(nil),words...);changed:=0
- for i,w:=range words{
-  if utf8.RuneCountInString(w)<4{continue}
-  known:=false;candidate:="";ambiguous:=false
-  for _,v:=range starterWords{if v==w{known=true;break};if oneEdit(w,v){if candidate!=""&&candidate!=v{ambiguous=true};candidate=v}}
-  if !known&&!ambiguous&&candidate!=""{out[i]=candidate;changed++}
- }
- if changed!=1{return ""};return strings.Join(out," ")
-}
-func corrections(raw string)[]string{
+func corrections(raw string)[]string{return baselineLexicon.corrections(raw)}
+func(l *Lexicon) corrections(raw string)[]string{
+ if l==nil{l=baselineLexicon}
  words,latin,ok:=correctionWords(raw);if !ok{return nil}
  original:=strings.Join(words," ");out:=make([]string,0,2)
- add:=func(v string){if v==""||v==original{return};for _,x:=range out{if x==v{return}};if _,e:=Parse(v);e==nil{out=append(out,v)}}
- if latin{add(layoutWords(words,true));add(transliterate(words))}else{add(typo(words));add(layoutWords(words,false))}
+ add:=func(v string){if len(out)>=2||v==""||v==original{return};for _,x:=range out{if x==v{return}};if _,e:=Parse(v);e==nil{out=append(out,v)}}
+ if latin{add(l.synonym(words));add(l.typo(words));add(layoutWords(words,true));add(transliterate(words))}else{add(l.typo(words));add(l.synonym(words));add(layoutWords(words,false))}
  return out
 }

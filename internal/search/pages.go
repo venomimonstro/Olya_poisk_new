@@ -32,7 +32,7 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 	var result SearchResult
 	var err error
 	if page == 1 {
-		result, err = searchWithSuggestion(ctx, raw, run)
+		result, err = searchWithLexicon(ctx, raw, run,e.lexicon)
 	} else {
 		result.Hits, err = run(ctx, raw)
 	}
