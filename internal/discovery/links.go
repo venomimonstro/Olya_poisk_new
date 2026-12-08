@@ -36,6 +36,7 @@ func plausible(u *url.URL)bool{
  // retain useful query parameters; this path avoids automatic facet traps.
  if u.RawQuery!=""||u.ForceQuery||len(u.EscapedPath())>512||strings.Count(u.Path,"/")>6{return false}
  p:=strings.ToLower(u.Path)
+ if trapPath(u,p){return false}
  if p=="/robots.txt"||strings.HasPrefix(p,"/.well-known/"){return false}
  for _,segment:=range strings.Split(strings.Trim(p,"/"),"/"){
   switch segment{case "admin","wp-admin","wp-login.php","login","logout","register","cart","checkout","account","search","calendar","api":return false}

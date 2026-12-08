@@ -10,12 +10,14 @@ import (
  "os"
  "os/signal"
  "syscall"
+ "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/ai"
  "github.com/venomimonstro/Olya_poisk_new/internal/contentcodec"
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
  "github.com/venomimonstro/Olya_poisk_new/internal/fetchrpc"
  "github.com/venomimonstro/Olya_poisk_new/internal/ingest"
+ "github.com/venomimonstro/Olya_poisk_new/internal/prediction"
  "github.com/venomimonstro/Olya_poisk_new/internal/frontier"
  "github.com/venomimonstro/Olya_poisk_new/internal/indexwriter"
  "github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
@@ -44,6 +46,7 @@ func run(ctx context.Context,args []string)error{
  var reloadAuthority func()(*rankprofile.Profile,error)
  if *profilePath!=""{p,err:=runtimecfg.ReadRankProfile(*profilePath);if err!=nil{return errors.New("SiteRank profile unavailable or invalid")};authority=p;reloadAuthority=func()(*rankprofile.Profile,error){return runtimecfg.ReadRankProfile(*profilePath)}}
  c,e:=runtimecfg.Load(*config,mode);if e!=nil{return e}
+ if c.PredictionMode=="apply"&&os.Getenv("AIONET_PREDICTION_CONFIRM")!="REVIEWED_A1_BASELINE_AND_CANARY"{return errors.New("predictive apply gate not confirmed")}
  if c.SearchMode=="beta"&&os.Getenv("AIONET_SEARCH_CONFIRM")!="REVIEWED_PRIVATE_GATE_AND_TLS_BETA"{return errors.New("beta launch gate not confirmed")}
  dsn,e:=runtimecfg.ReadSecret(c.PostgresDSNFile);if e!=nil{return e}
  var password string
@@ -74,7 +77,9 @@ func run(ctx context.Context,args []string)error{
   remote,err:=fetchrpc.NewRemote(c.FetchSocket,token);if err!=nil{return err}
   queue:=frontier.Store{DB:db}
   runner,err:=crawlrun.NewDelegated(queue,remote);if err!=nil{return err}
-  processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec},Policy:ingest.OriginApproval{DB:db}}
+  opts:=ingest.PredictionOptions{Mode:prediction.Mode(c.PredictionMode)}
+  if c.PredictionDemandFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.PredictionDemandFile);if err!=nil{return err};opts.Demand,err=prediction.ParseDemand(raw,time.Now());if err!=nil{return errors.New("invalid reviewed prediction demand file")}}
+  processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec,Prediction:opts},Policy:ingest.OriginApproval{DB:db}}
   e=servicerun.RunCrawlersWithControl(ctx,c.Concurrency,queue,runner,processor,c.AdaptiveCrawl)
  }
  // Driver/server errors can include internal URLs or query details.

@@ -4,6 +4,7 @@ package htmltext
 
 import (
  "bytes"
+ "crypto/sha256"
  "errors"
  "io"
  "mime"
@@ -28,6 +29,7 @@ type Result struct{
  Canonical string
  Restricted bool
  NoFollow bool
+ TemplateHash []byte // optional bounded semantic chrome fingerprint, never indexed separately
 }
 func directives(s string)(restricted,nofollow bool){
  for _,w:=range strings.FieldsFunc(strings.ToLower(s),func(r rune)bool{return unicode.IsSpace(r)||r==','||r==':'||r==';'}){
@@ -70,7 +72,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  base,e:=url.Parse(n);if e!=nil{return out,e}
  for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
- var title,body,headings,focused strings.Builder
+ var title,body,headings,focused,chrome strings.Builder
  mainDepth,chromeDepth:=0,0
  balanced:=true
  out.Input.HeadingStructure.Observed=true
@@ -91,6 +93,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
    out.Input.Title=title.String();out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
+   if balanced&&mainDepth==0&&chromeDepth==0&&chrome.Len()>=64&&chrome.Len()<4096{sum:=sha256.Sum256([]byte(strings.Join(strings.Fields(chrome.String())," ")));out.TemplateHash=append([]byte(nil),sum[:]...)}
    if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
    return out,nil
@@ -152,7 +155,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
     continue
    }
-   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if mainDepth>0&&chromeDepth==0{appendText(&focused,s,document.MaxBody)};if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if mainDepth>0&&chromeDepth==0{appendText(&focused,s,document.MaxBody)};if chromeDepth>0{appendText(&chrome,s,4096)};if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
   }
  }
  return Result{},errors.New("HTML token budget exceeded")

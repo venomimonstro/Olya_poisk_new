@@ -25,3 +25,5 @@ Status is not a percentage; IN_PROGRESS means code exists, not acceptance. Do no
 [A1–A13](RESOURCE_EFFICIENT_SEARCH.md) is mandatory for the resource-efficient profile. A1 is the next architectural milestone and requires the existing private staging gate first. Engine/format changes require a measured comparison, negative policy/security tests, rollback and unchanged product contracts. A13 must record actual supported capacity and economics at each reached stage; 10–20m is not a release claim unless measured. No public release based on a documentation update or isolated tests. All existing acceptance conditions remain in force.
 
 A2 implementation is available as a disabled-by-default private transport/controller experiment; RSS/Atom XML source discovery and weak validator forwarding included. A1 baseline, actual performance and security acceptance are required before enabling the optimized profile in production.
+
+A3 initial predictive profiles, shadow/apply scheduling, reviewed demand and template/trap diagnostics implemented; live chronological A/B and false-exclusion/SQL acceptance pending. See docs/A3_HANDOFF.md.

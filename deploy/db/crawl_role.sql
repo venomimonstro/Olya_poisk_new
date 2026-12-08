@@ -22,4 +22,5 @@ GRANT SELECT ON crawl.capacity TO oly_crawl;
 GRANT UPDATE(singleton) ON crawl.capacity TO oly_crawl;
 GRANT INSERT(origin_id,url,url_hash,priority,due_at,sitemap_depth) ON crawl.jobs TO oly_crawl;
 GRANT USAGE ON SEQUENCE crawl.jobs_id_seq TO oly_crawl;
+GRANT SELECT,INSERT,UPDATE ON crawl.page_prediction,crawl.origin_prediction TO oly_crawl;
 COMMIT;

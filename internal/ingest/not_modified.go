@@ -10,6 +10,7 @@ import (
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
  "github.com/venomimonstro/Olya_poisk_new/internal/fetch"
+ "github.com/venomimonstro/Olya_poisk_new/internal/prediction"
 )
 
 // ConfirmNotModified never creates, unhides, publishes or replaces content.
@@ -43,6 +44,11 @@ func(s Store) ConfirmNotModified(ctx context.Context,j Job,requestTag string,h h
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e}
  if _,e=tx.ExecContext(ctx,"UPDATE corpus.documents SET last_checked_at=clock_timestamp() WHERE id=$1",document);e!=nil{return e}
  interval:=crawlpolicy.NextSuccessfulRefresh(time.Duration(previous)*time.Second,true,true)
+ if s.Prediction.Mode!=prediction.Off{
+  var kind string;var policy int64
+  if e=tx.QueryRowContext(ctx,"SELECT r.page_kind,r.policy_version FROM corpus.revisions r WHERE r.id=$1 AND r.document_id=$2",revision,document).Scan(&kind,&policy);e!=nil{return e}
+  interval,e=s.predict(ctx,tx,j,interval,predictionObservation{origin:origin,kind:kind,prior:revision,revision:revision,policy:policy,conditional:true,header:h});if e!=nil{return e}
+ }
  var id int64
  // Never extend etag_full_at on a 304. Force a new unconditional fetch no
  // later than its 30-day full-validation deadline, irrespective of interval.

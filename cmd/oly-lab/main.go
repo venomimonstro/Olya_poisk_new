@@ -151,6 +151,8 @@ func run(ctx context.Context,c *client,corpus,queries,morph string,repeat int) (
 }
 func main(){
  qualityPools:=flag.String("quality-pools","","offline paired judged candidate JSONL")
+ replayPath:=flag.String("predictive-replay","","offline dense daily revision trace JSONL")
+ replayBudget:=flag.Int("replay-budget",10,"maximum page observations per simulated day")
  endpoint:=flag.String("endpoint","http://127.0.0.1:9308","isolated local Manticore HTTP origin")
  corpus:=flag.String("corpus","lab/fixtures/corpus.jsonl","document JSONL")
  queries:=flag.String("queries","lab/fixtures/queries.jsonl","query judgments JSONL")
@@ -158,6 +160,7 @@ func main(){
  repeat:=flag.Int("repeat",1,"repetitions per query")
  flag.Parse()
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt);defer stop()
+ if *replayPath!=""{if *qualityPools!=""{fmt.Fprintln(os.Stderr,"select one offline mode");os.Exit(1)};if err:=predictiveReplay(ctx,*replayPath,*replayBudget);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
  if *qualityPools!=""{if err:=qualityLab(ctx,*qualityPools);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
  c,err:=newClient(*endpoint,os.Getenv("OLY_LAB_USER"),os.Getenv("OLY_LAB_PASSWORD"))
  if err==nil{err=run(ctx,c,*corpus,*queries,*morph,*repeat);c.http.CloseIdleConnections()}

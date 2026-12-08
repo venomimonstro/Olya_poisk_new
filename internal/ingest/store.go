@@ -7,6 +7,7 @@ import(
  "database/sql"
  "errors"
  "net/url"
+ "net/http"
  "regexp"
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
@@ -20,7 +21,7 @@ var ErrRejected=errors.New("crawl result no longer admissible")
 var uuid=regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 type Job struct{ID,OriginID,Generation,OriginPolicyVersion int64;Token,URL string}
 type Receipt struct{DocumentID,RevisionID int64;Reused bool}
-type Store struct{DB *sql.DB;Codec contentcodec.Codec}
+type Store struct{DB *sql.DB;Codec contentcodec.Codec;Prediction PredictionOptions}
 func validate(j Job)(string,error){
  if j.ID<=0||j.OriginID<=0||j.Generation<=0||j.OriginPolicyVersion<=0||!uuid.MatchString(j.Token){return "",ErrRejected}
  n,e:=registry.Normalize(j.URL);if e!=nil||n!=j.URL{return "",ErrRejected};u,e:=url.Parse(n);if e!=nil{return "",ErrRejected};return u.Scheme+"://"+u.Host,nil
@@ -37,6 +38,9 @@ func(s Store) CommitApprovedWithETag(ctx context.Context,j Job,in document.Input
 
 // CommitApprovedWithLinks stores only trusted-extractor observations within the lease transaction.
 func(s Store) CommitApprovedWithLinks(ctx context.Context,j Job,in document.Input,etag string,links []string)(Receipt,error){
+ return s.CommitProfiled(ctx,j,in,etag,links,nil,nil)
+}
+func(s Store) CommitProfiled(ctx context.Context,j Job,in document.Input,etag string,links []string,headers http.Header,template []byte)(Receipt,error){
  var out Receipt
  if etag!=""&&!fetch.StrongETag(etag){return out,ErrRejected}
  origin,e:=validate(j);if e!=nil{return out,e}
@@ -79,6 +83,7 @@ func(s Store) CommitApprovedWithLinks(ctx context.Context,j Job,in document.Inpu
  if e=siterank.WriteObservation(ctx,tx,out.DocumentID,out.RevisionID,j.URL,links);e!=nil{return Receipt{},e}
  // Check expiry again after all writes; rollback everything if lease was lost.
  interval:=crawlpolicy.NextSuccessfulRefresh(time.Duration(previousSeconds)*time.Second,latest.Valid,out.Reused)
+ interval,e=s.predict(ctx,tx,j,interval,predictionObservation{origin:origin,kind:p.Profile.Kind,prior:latest.Int64,revision:out.RevisionID,policy:policy,changed:latest.Valid&&!out.Reused,header:headers,template:template});if e!=nil{return Receipt{},e}
  e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state='done',attempts=0,due_at=clock_timestamp()+(CASE WHEN $5::text<>'' THEN least($4::bigint,2592000) ELSE $4::bigint END*interval '1 second'),refresh_interval_seconds=$4,lease_token=NULL,lease_until=NULL,etag_v1=$5,etag_revision_id=CASE WHEN $5::text<>'' THEN $6::bigint ELSE NULL END,etag_full_at=CASE WHEN $5::text<>'' THEN clock_timestamp() ELSE NULL END WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,int64(interval/time.Second),etag,out.RevisionID).Scan(&jobID)
  if errors.Is(e,sql.ErrNoRows){return Receipt{},ErrRejected};if e!=nil{return Receipt{},e}
  if e=tx.Commit();e!=nil{return Receipt{},e};return out,nil
