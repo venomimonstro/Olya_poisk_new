@@ -1,0 +1,9 @@
+# A1 — cgroup v2 resource baseline
+
+Local read-only diagnostic, not a daemon or controller. No dependencies beyond Python stdlib, no DB/network/privileged writes. Specify actual canonical cgroup paths (obtain them from reviewed systemd ControlGroup values). Example only:
+
+    python3 scripts/resource_baseline.py --component search=/sys/fs/cgroup/system.slice/oly-search.service --component crawl=/sys/fs/cgroup/system.slice/oly-crawl.service --seconds 2
+
+Schema 1 JSON reports latest CPU counters, memory current/high/max/events, per-device IO counters, CPU/memory/IO PSI when available, mean CPU cores used and read/write bytes/s between snapshots, OOM-kill delta. CPU cores is not percent of allocated quota. PSI avg10/60/300 are kernel percentages. Null is unknown/invalid, not zero. Rates suppressed on counter regression, cgroup replacement or changed IO device set. Empty io.stat yields zero known-device IO, not proof of all physical I/O. Stacked devices may double count. No network counters or query latency. Sequential reads are not atomic across components. Use only trusted cgroupfs; paths are fixed to /sys/fs/cgroup in CLI, nonoverlapping and bounded; max 16 components, 64 KiB per metric, 256 IO devices, interval 1–30 seconds. Not a hard I/O timeout. No automatic resource control.
+
+Local Python 3.13.5: python3 -m unittest -v (3 tests, 7 subtest cases PASS); py_compile PASS. Exact tested blobs c6a87ed7792cd6a4d09cfcde577e9a5dbf24cf12 and 98a925fadcf51961212a5b8caeec8c1455e603c3. Real container cgroup root smoke (not AIONET VPS): 1s interval, same inode, CPU/memory/IO counters available, CPU usage ~0.0074 cores, no observed OOM kills in interval, all PSI null. No installed AIONET services or actual workload measured. Existing local verification discovers test_*.py automatically. Production gate CLOSED; full build, DB/index count reconciliation, real staging workload and resource governor pending.

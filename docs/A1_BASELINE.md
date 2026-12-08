@@ -17,3 +17,6 @@ Local Python 3.13.5: python3 -m unittest -v (3 tests PASS; 4 named subtest cases
 1. Complete exact source build, dependency review, migration/role and HTTP integration audit; repair failures including pending S11 regressions before real corpus measurements.
 2. Add scoped registry/index count reconciliation and per-relation PostgreSQL measurements, engine segment footprint, process/cgroup CPU/RAM/IO and bounded network/queue metrics. Keep snapshots consistent and privacy safe.
 3. Run real staging baseline at 100k then 500k useful documents under concurrent search and ingestion, record corpus provenance, quality, disk peak, load and soak. Compare actual cost with budget. Only then accept A1 or allow dependent changes to pass their gates.
+
+## Resource snapshot tool
+Implemented bounded cgroup v2 diagnostics; see [A1_RESOURCE_BASELINE.md](A1_RESOURCE_BASELINE.md). No actual AIONET service workload measured; count reconciliation and staging remain pending.
