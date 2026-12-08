@@ -28,3 +28,6 @@ No external secrets, raw private corpus or actual evidence committed.
 
 ## Local evidence
 Python unittest: 7 tests PASS, py_compile PASS. Exact tested Git blobs scale_acceptance.py 5f0ced9925d88de47d89afb1f11be66f3cd680fd, test_scale_acceptance.py 602596985be37b390bd2303096a9f1e59cb593ed. Tests use synthetic data, no actual host/load/quality/restore or full build. A13 live acceptance remains blocked by A1 staging and the workload limitations above. No signed release produced.
+
+## S17 follow-up
+A private multi-project harness now exists (scripts/load_api_multi.py, docs/S17_HANDOFF.md). It addresses the earlier single-project planning limitation without changing production quotas; actual project verification, transport and sustained workload still require a real private staging environment. Earlier sections describe the state before this follow-up.

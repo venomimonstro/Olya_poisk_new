@@ -47,3 +47,5 @@ A11 private governor initial implementation; no production control or measured s
 A12 private read-only infrastructure dashboard and separately audited temporary caps implemented; real service/DB/permissions, install/upgrade/restore and full build acceptance pending. No automatic release activation.
 
 A13 initial offline scale/economics evidence evaluator and ordered candidate ladder implemented (docs/A13_HANDOFF.md); live 100k–20m tests, independent quality/restore/security review and full S17–S19 acceptance remain. Existing single-project API quota cannot sustain the required 2h test: no bypass or relabeling. No measured maximum or signed release. The evaluator never approves production.
+
+S17 follow-up: scripts/load_api_multi.py supplies a legitimate multi-project private API workload plan (3 independently authorized projects with 48k remaining quota each for 20 QPS x 2h). See docs/S17_HANDOFF.md; actual entitlement/key/project verification and isolated endpoint/load/soak tests remain mandatory. No live result, no quota changes, no launch authorization.

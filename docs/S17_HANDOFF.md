@@ -1,0 +1,14 @@
+# S17 — capacity implementation handoff
+
+Initial capacity tooling: existing bounded SSR and single-project API generators, baseline and storage reports, A13 evaluator, and new multi-project API generator. Production gate remains CLOSED.
+
+Run on dedicated private staging only:
+python3 scripts/load_api_multi.py --projects /private/staging/projects.json --queries /private/staging/queries.txt --qps 20 --duration 7200 --workers 16 --confirm-independent-private-projects
+
+Manifest is a caller-owned regular file mode 0600 (no symlink, 64KiB cap). JSON array of 2–32 records with exactly project_id, origin (canonical HTTPS hostname, no scheme/port), key_file (absolute path to private key file), daily_remaining, monthly_remaining (integer actual remaining request quotas). Each project must be an independently authorized staging tenant with a distinct verified property and key, no commercial spending; review key-to-project and property mapping against authoritative state before test. The harness checks declared identity and key-ID uniqueness, not ownership in the DB. Do not create dummy identities to evade quotas or use on public endpoints. Reserve headroom, prevent parallel workloads from consuming these budgets, and verify actual remaining quotas both before and after run. Server remains authoritative. No changes to API, entitlement, billing or quota settings.
+
+20 QPS x 7200s = 144000 requests, balanced across three independently authorized staging projects (48000 each). Insufficient allowance or duplicate IDs refused before sending. Dispatch is bounded and locked; no retry or reallocation after failures; the existing open-loop generator counts dropped requests and reuses real API response validation and literal loopback restrictions. Each project must satisfy <0.5% failures among its attempted requests, aggregate gate also counts generator drops and checks success and attempted P95 <=300ms. Results contain only ordinal per-project counts, no keys/origins. Query rotation is per project. Empty results may be legitimate; separate independent retrieval and quality assertions remain mandatory. API smoke is not S17 acceptance. Confirm effective quotas and no charges; do not use this tool for public load.
+
+Required live evidence: lawful reconciled 500k servable documents, simultaneous crawler and writer, API and SSR 20 QPS for 2h, SSR 24h soak, cold/warm and saturation metrics, storage/RAM/IO/CPU/freshness and quality, fault/restore and no P0/P1. A13 requires these at each claimed rung. Full Go build and migrations must precede real tests.
+
+Local verification: Python 3.13.5, 4 unit tests and py_compile PASS. Exact Git blobs df81947e5f47b55a96e82e49e64b324a759cdd54 and c52787c04d952531b3d0b847b5a5f7fde5d30591. Pure plan/dispatcher tests, no real HTTP integration or live benchmarks. Local Go 1.23.2 vs required Go 1.26+, no psql/searchd, Git DNS unavailable. No actual capacity figure, no signed release.
