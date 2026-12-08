@@ -25,6 +25,7 @@ import (
 func run(ctx context.Context,args []string)error{
  if len(args)==0{return errors.New("usage: oly-service search|worker|crawl|api -config (or plan grant|revoke, siterank -dsn-file) /absolute/config.json")}
  mode:=args[0]
+ if mode=="billing"{return runBilling(ctx,args[1:])}
  if mode=="business"{return runBusiness(ctx,args[1:])}
  if mode=="api"{return runAPI(ctx,args[1:])}
  if mode=="plan"{return runPlan(ctx,args[1:])}

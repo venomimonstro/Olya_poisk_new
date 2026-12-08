@@ -1,0 +1,41 @@
+[Unit]
+Description=AIONET isolated prepaid billing worker
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+[Service]
+Type=simple
+User=oly-billing
+Group=oly-billing
+# Explicit operator configuration required. Do not enable with example values.
+Environment=AIONET_BILLING_CONFIRM=REVIEWED_MERCHANT_AND_FISCAL_PROFILE
+EnvironmentFile=/etc/oly/billing.env
+LoadCredential=postgres_dsn:/etc/oly/secrets/billing/postgres_dsn
+LoadCredential=provider_key:/etc/oly/secrets/billing/provider_key
+ExecStart=/opt/oly/bin/oly-service billing serve -dsn-file /run/credentials/oly-billing.service/postgres_dsn -secret-file /run/credentials/oly-billing.service/provider_key -shop ${AIONET_SHOP_ID} -return-url ${AIONET_RETURN_URL} -proxy http://127.0.0.1:3128
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=20s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/etc/oly/secrets
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=32
+LimitNOFILE=256
+MemoryHigh=64M
+MemoryMax=96M
+CPUQuota=25%
+[Install]
+WantedBy=multi-user.target
