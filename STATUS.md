@@ -38,15 +38,17 @@
 | A3 Predictive scheduling | IN_PROGRESS | Профили, traps, templates |
 | A4 AIONET Sync | PLANNED | Scoped API/IndexNow |
 | A5 CMS & Common Crawl | PLANNED | CMS integration и selective import |
-| A6 Compact storage | PLANNED | CAS lifecycle и измерения codecs |
-| A7 Engine abstraction | PLANNED | Manticore/Tantivy/PISA comparison |
+| A6 Compact storage | IN_PROGRESS | CAS lifecycle и измерения codecs |
+| A7 Engine abstraction | IN_PROGRESS | Manticore/Tantivy/PISA comparison |
 | A8 Ranking & sharding | PLANNED | LTR/merge/quality |
 | A9 Frontier | IN_PROGRESS | Durable compact queue |
 | A10 Incremental SiteRank | PLANNED | Delta graph и reference tests |
-| A11 Governor | PLANNED | Adaptive resource control и workers |
+| A11 Governor | IN_PROGRESS | Adaptive resource control и workers |
 | A12 Ops & installer | PLANNED | Admin UI, upgrade/restore |
 | A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
 
 Изменение документации не требует изменения runtime или схемы БД. Проверка — наличие всех A1–A13 и внутренних ссылок, отсутствие удаления S0–S19, сохранение закрытого production gate. Нагрузочные испытания новой программы не запускались.
 
 A2/A3/A9 independent lab: conservative Last-Modified hint, bounded predictive change profile and URL Bloom filter. 3 isolated Go tests/7 subtests race/vet PASS, synthetic 10k Bloom: 15k bytes, 0 false negatives, 34/10k false positives. No runtime activation or SQL changes; A1/live gates remain blocked. docs/A2_A3_A9_LAB.md.
+
+A6/A7/A11 isolated lab: bounded delta-uvarint postings, top-K ID comparison, shadow governor; 3 isolated Go tests/race/vet PASS. Synthetic 100k monotonic IDs: 800k→100k bytes payload, exact roundtrip. No real index compression claim, alternative engine activation or resource actuation. docs/A6_A7_A11_LAB.md. A1/live gate remains blocked.
