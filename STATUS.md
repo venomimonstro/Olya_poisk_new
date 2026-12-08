@@ -149,3 +149,5 @@ S1 still IN_PROGRESS; no new runtime tests executed. Bootstrap lock and service 
 ## S1 staged provisioning/recovery
 
 Added provision.py package planning/install (reviewed APT), atomic fresh database migration/role/SCRAM credential provisioning against preconfigured local TLS cluster, core config and token generation, loopback TLS preparation, current deny-only exclusion snapshot and isolated replay. S1 remains IN_PROGRESS: dedicated cluster setup and authenticated Manticore initialization are not yet automated; private core startup/readiness/failure cleanup added; full build and live acceptance pending. docs/SPRINT_01_PROVISION.md.
+
+S1: dedicated PostgreSQL cluster bootstrap added (loopback TLS/SCRAM, separate port, private admin profile); Manticore initialization and full build/live acceptance still pending. IN_PROGRESS.
