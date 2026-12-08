@@ -194,10 +194,42 @@ def check_or_restore(root, identity, expected, limit, parent, restore):
     return {'authenticated_and_listable': True, 'staging_restore_executed': restore, 'production_ready': False}
 
 
+def replicate(root, destination, expected, limit):
+    # Separate device is not proof of geographically independent storage.
+    if root.stat().st_dev == destination.stat().st_dev:
+        raise ValueError('separate mounted backup device required')
+    checked_manifest(root, expected, limit)
+    work = pathlib.Path(tempfile.mkdtemp(prefix='aionet-copy-', dir=destination))
+    done = False
+    try:
+        for name in (*FILES, 'manifest.json'):
+            source = private(root / name)
+            with source.open('rb') as src, (work / name).open('xb') as dst:
+                n = 0
+                for chunk in iter(lambda: src.read(1 << 20), b''):
+                    n += len(chunk)
+                    if n > limit or shutil.disk_usage(destination).free < GIB:
+                        raise ValueError('replication capacity exceeded')
+                    dst.write(chunk)
+                dst.flush()
+                os.fsync(dst.fileno())
+        checked_manifest(work, expected, limit)
+        for path in (work, destination):
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            try: os.fsync(fd)
+            finally: os.close(fd)
+        done = True
+        return {'directory': str(work), 'manifest_sha256': expected, 'copy_verified': True, 'offsite_verified': False}
+    finally:
+        if not done:
+            shutil.rmtree(work)
+
+
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('mode', choices=['backup', 'check', 'restore'])
+    p.add_argument('mode', choices=['backup', 'check', 'restore', 'replicate'])
+    p.add_argument('--destination', help='separately mounted private backup directory')
     p.add_argument('--parent', required=True, help='existing private directory on encrypted disk')
     p.add_argument('--recipients')
     p.add_argument('--identity')
@@ -209,7 +241,11 @@ def main():
     if not 1 <= a.max_gib <= 100:
         raise ValueError('invalid size budget')
     limit = a.max_gib * GIB
-    if a.mode == 'backup':
+    if a.mode == 'replicate':
+        if not a.destination or not a.bundle or not a.manifest_sha256 or a.identity or a.recipients:
+            raise ValueError('replicate requires bundle, trusted hash and destination')
+        result = replicate(private(a.bundle, True), private(a.destination, True), a.manifest_sha256, limit)
+    elif a.mode == 'backup':
         if not a.recipients or a.identity or a.bundle or a.manifest_sha256:
             raise ValueError('backup requires recipients only')
         result = backup(parent, private(a.recipients), limit)

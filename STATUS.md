@@ -139,3 +139,9 @@ Responsive home/results, configured service navigation, help/about/data notice, 
 ## S2 initial implementation handoff
 
 0064 account security session list/revocation, session event audit, owner-only invitation cancellation and audit, consent-based project owner transfer, bounded retention, ID edge limits. Initial implementation IMPLEMENTED_PENDING_ACCEPTANCE; no hard account deletion/email change, real SQL/RLS/concurrency/SMTP/full build pending; new HTTP regression added, not executed. docs/SPRINT_02_HANDOFF.md.
+
+## S1 infrastructure implementation progress
+
+Managed signed-payload host bootstrap plan/setup, complete service stop list, same-schema reverified binary rollback with retained-version install floor, encrypted backup replication with manifest verification. S1 remains IN_PROGRESS: unattended clean-server package/DB/TLS provisioning, real restore/exclusion replay and live acceptance remain. docs/SPRINT_01_HANDOFF.md.
+
+S1 still IN_PROGRESS; no new runtime tests executed. Bootstrap lock and service group handling corrected before publication.

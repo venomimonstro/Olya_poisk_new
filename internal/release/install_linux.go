@@ -54,6 +54,7 @@ func Install(releases,current,filename,minimum string,raw,sig []byte,key ed25519
  defer syscall.Flock(int(lock.Fd()),syscall.LOCK_UN)
  old,e:=installedVersion(releases,current);if e!=nil{return m,e}
  if old!=""&&lowerVersion(minimum,old){minimum=old}
+ entries,e:=os.ReadDir(releases);if e!=nil{return m,e};for _,v:=range entries{if v.IsDir()&&versionRE.MatchString(v.Name())&&lowerVersion(minimum,v.Name()){minimum=v.Name()}}
  if e=quiescent();e!=nil{return m,e}
  work,e:=os.MkdirTemp(releases,".prepare-");if e!=nil{return m,e};defer os.RemoveAll(work)
  staged,m,e:=Stage(work,filename,minimum,raw,sig,key,artifact);if e!=nil{return m,e}

@@ -82,7 +82,7 @@ func verify(args []string) error {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: olyctl doctor | verify | stage | install | sign")
+		fmt.Fprintln(os.Stderr, "usage: olyctl doctor | verify | stage | install | rollback | sign")
 		os.Exit(2)
 	}
 	var err error
@@ -95,6 +95,8 @@ func main() {
 		err = stage(os.Args[2:])
 	case "install":
 		err = install(os.Args[2:])
+	case "rollback":
+		err = rollback(os.Args[2:])
 	case "sign":
 		err = sign(os.Args[2:])
 	default:
