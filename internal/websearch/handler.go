@@ -25,7 +25,9 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool }
+type Handler struct{ engine Searcher; directory bool; observer func(context.Context,string) }
+// SetObserver is configured once before the HTTP listener starts.
+func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
 
 func New(engine Searcher) (*Handler, error) { return NewWithDirectory(engine,false) }
 func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
@@ -40,6 +42,7 @@ type page struct {
 	Results                    []resultView
 	Searched                   bool
  Directory                  bool
+ Wordstat                   bool
 	Number                     int
 	Previous, Next             string
 }
@@ -138,6 +141,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.render(w, 503, p)
 	default:
 		p.Results = makeResults(hits, plan)
+        if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
 			p.Previous = pageURL(q, number-1)
 		}
@@ -153,7 +157,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
-	p.Directory=h.directory
+	p.Directory=h.directory;p.Wordstat=h.observer!=nil
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil {
 		http.Error(w, "Page unavailable", 500)

@@ -15,7 +15,7 @@ No public production installation, commercial payment or AI spending is authoriz
 - S7–S10: correction/expansion, language/quality calibration, complete SiteRank, Coverage, product UI and safe cache.
 - S12: Counter creation/key registration and scoped daily reports implemented in code. Counter/key state UI, per-key reports, installation snippet and edge configuration implemented; actual HTTPS activation, SQL/HTTP/retention integration and measurement quality acceptance remain.
 - S13–S14: S13 initial source lifecycle/import/operator audit and optional public directory plus quota-gated Growth Engine API implemented; external dataset rights, crawler enrichment and live acceptance pending. S14 prepaid YooKassa client, orders, owner checkout, verified settlement, webhook wake-up, reconciliation and refund suspension implemented; merchant/fiscal configuration and actual payment/SQL/security acceptance pending. No auto-debits.
-- S15: Wordstat, generative answer quality beyond extractive mode, authenticated AI endpoint and per-user limits, provider billing caps and reconciliation.
+- S15: initial authenticated extractive RAG, per-user quota, spend reconciliation and curated Wordstat implemented; provider-side verified caps, live acceptance, broader generative synthesis and statistics extensions pending.
 - S16: map interface, licensed tile provider, organization source import and spatial load tests.
 - S17–S19: capacity/security/fault/restore evidence, signed release, complete deployment rehearsal and production gate.
 

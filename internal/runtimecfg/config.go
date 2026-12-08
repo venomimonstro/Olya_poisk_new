@@ -16,6 +16,12 @@ type Config struct {
  IndexEndpoint string `json:"index_endpoint"`
  IndexUser string `json:"index_user"`
  IndexPasswordFile string `json:"index_password_file"`
+ AIDSNFile string `json:"ai_dsn_file"`
+ AIKeyFile string `json:"ai_key_file"`
+ AIModel string `json:"ai_model"`
+ AIOrigin string `json:"ai_origin"`
+ AIProxy string `json:"ai_proxy"`
+ WordstatDSNFile string `json:"wordstat_dsn_file"`
  BusinessDSNFile string `json:"business_dsn_file"`
  PostgresDSNFile string `json:"postgres_dsn_file"`
  PostgresRole string `json:"postgres_role"`
@@ -49,6 +55,8 @@ func Load(path,mode string)(Config,error){
 }
 func(c Config)Validate(mode string)error{
  if c.PostgresRole==""||c.PostgresDSNFile==""||c.PostgresRole=="postgres"{return errors.New("dedicated PostgreSQL identity required")}
+ if mode!="search"&&(c.AIDSNFile!=""||c.AIKeyFile!=""||c.AIModel!=""||c.AIOrigin!=""||c.AIProxy!=""||c.WordstatDSNFile!=""){return errors.New("AI/Wordstat only supported by search")}
+ if c.AIDSNFile==""&&(c.AIKeyFile!=""||c.AIModel!=""||c.AIOrigin!=""||c.AIProxy!="")||c.AIDSNFile!=""&&(c.AIKeyFile==""||c.AIModel==""||c.AIOrigin==""||c.AIProxy==""){return errors.New("incomplete AI configuration")}
  if mode!="search"&&c.BusinessDSNFile!=""{return errors.New("business directory only supported by search")}
  if mode=="crawl"{
   if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}

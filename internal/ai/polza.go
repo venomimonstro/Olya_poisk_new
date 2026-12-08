@@ -9,6 +9,7 @@ import (
  "math/big"
  "net"
  "net/http"
+ "net/url"
  "regexp"
  "strings"
  "time"
@@ -22,6 +23,13 @@ func NewPolza(key,model string)(*Polza,error){
  if len(key)<16||len(key)>512||strings.ContainsAny(key," \t\r\n")||!modelPattern.MatchString(model){return nil,errors.New("invalid AI provider configuration")}
  tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:5*time.Second}).DialContext,TLSHandshakeTimeout:5*time.Second,MaxIdleConns:2,MaxIdleConnsPerHost:2,MaxConnsPerHost:2,MaxResponseHeaderBytes:32768}
  return &Polza{key,model,&http.Client{Transport:tr,Timeout:45*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+}
+// NewPolzaProxy confines external egress to a reviewed loopback CONNECT proxy.
+func NewPolzaProxy(key,model,proxy string)(*Polza,error){
+ p,e:=NewPolza(key,model);if e!=nil{return nil,e}
+ u,e:=url.Parse(proxy);if e!=nil||u.Scheme!="http"||u.User!=nil||u.Port()==""||u.Path!=""||u.RawQuery!=""||u.Fragment!=""||u.ForceQuery{return nil,ErrBudget}
+ ip:=net.ParseIP(u.Hostname());if ip==nil||!ip.IsLoopback(){return nil,ErrBudget}
+ p.http.Transport.(*http.Transport).Proxy=http.ProxyURL(u);return p,nil
 }
 // CostMicro rounds an exact decimal provider charge UP to micro-rubles.
 // Missing, negative, malformed and excessively large charges are unknown.
