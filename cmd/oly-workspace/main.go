@@ -27,7 +27,7 @@ func run(ctx context.Context,args []string)error{
   if network!="udp"&&network!="tcp"{return nil,errors.New("unsupported DNS transport")}
   return (&net.Dialer{Timeout:2*time.Second}).DialContext(ctx,network,c.DNSResolver)
  }}
- handler,e:=workspaceweb.New(webmaster.Store{DB:db},c.Origin,resolver,c.Parallel);if e!=nil{return e}
+ handler,e:=workspaceweb.NewWithMetrics(webmaster.Store{DB:db},c.Origin,resolver,c.Parallel,c.MetricsOrigin);if e!=nil{return e}
  l,e:=net.Listen("tcp",c.Listen);if e!=nil{return errors.New("workspace listener failed")};defer l.Close()
  s:=&http.Server{Handler:handler,ReadHeaderTimeout:2*time.Second,ReadTimeout:4*time.Second,WriteTimeout:15*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
  done:=make(chan error,1);go func(){done<-s.Serve(l)}()

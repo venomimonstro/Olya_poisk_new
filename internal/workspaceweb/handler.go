@@ -56,12 +56,26 @@ type CounterSetup interface{
  RegisterMetricKey(context.Context,string,string,string,string,string)error
  CounterConfig(context.Context,string,string,string)(*webmaster.Counter,error)
 }
+type MetricLifecycle interface{
+ SetMetricState(context.Context,string,string,string,string,string,bool)error
+ MetricKeyReport(context.Context,string,string,string,int)([]webmaster.MetricTotal,error)
+}
 type Reporter interface{Report(context.Context,string,string,string,int)(webmaster.Report,error)}
-type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{}}
+type Handler struct{store Backend;origin string;dns webmaster.TXTResolver;slots chan struct{};metricsOrigin string}
 func New(s Backend,origin string,dns webmaster.TXTResolver,n int)(*Handler,error){
  canonical,e:=registry.Normalize(origin)
  if s==nil||dns==nil||e!=nil||canonical!=origin+"/"||!strings.HasPrefix(origin,"https://")||n<1||n>8{return nil,errors.New("invalid workspace configuration")}
- return &Handler{s,origin,dns,make(chan struct{},n)},nil
+ return &Handler{store:s,origin:origin,dns:dns,slots:make(chan struct{},n)},nil
+}
+// NewWithMetrics validates the operator-selected public collector origin, not a user input.
+func NewWithMetrics(s Backend,origin string,dns webmaster.TXTResolver,n int,metricsOrigin string)(*Handler,error){
+ h,e:=New(s,origin,dns,n);if e!=nil{return nil,e}
+ if metricsOrigin!=""{
+  scope,e:=webmaster.ParseScope(metricsOrigin)
+  if e!=nil||scope.Origin!=metricsOrigin||metricsOrigin==origin{return nil,errors.New("invalid separate metrics origin")}
+  h.metricsOrigin=metricsOrigin
+ }
+ return h,nil
 }
 type view struct{
  CSRF,Project,Message,TXTName,Property string
@@ -69,6 +83,10 @@ type view struct{
  Report *webmaster.Report
  Counter *webmaster.Counter
  CounterSetup bool
+ MetricLifecycle bool
+ MetricTotals []webmaster.MetricTotal
+ MetricsSnippet string
+ MetricsOrigin string
  TeamSetup bool
  APISetup bool
  API webmaster.APISettings
@@ -108,7 +126,7 @@ var layout=template.Must(template.New("workspace").Parse(`<!doctype html>
 {{with .Duplicates}}<div class="panel"><h2>Дубли страницы</h2><p><code>{{.URL}}</code></p><p>Сравнение с актуальными допустимыми ревизиями среди первых 2000 сохранённых документов сайта. Не полный аудит живого сайта.</p>{{range .Matches}}<article><div><code>{{.URL}}</code><p>{{if .SameTitle}}Одинаковый Title. {{end}}{{if .SameDescription}}Одинаковый Description. {{end}}{{if .SameBody}}Одинаковый хеш нормализованного текста.{{end}}</p></div></article>{{else}}<p>Совпадений в проверенной выборке не найдено либо нет доступной ревизии.</p>{{end}}{{if .More}}<p>Показаны первые 50 совпадений; есть дополнительные результаты.</p>{{end}}</div>{{end}}
 {{with .Audit}}<div class="panel"><h2>SEO-аудит страницы</h2><p><code>{{.URL}}</code></p>{{if .Available}}<p>Сохранённая ревизия от {{.RevisionAt.Format "02.01.2006 15:04 MST"}}. {{if .Published}}Указатель публикации соответствует ревизии.{{else}}Эта ревизия ещё не опубликована.{{end}}</p><dl><dt>Title ({{.TitleChars}} символов)</dt><dd>{{if .Title}}{{.Title}}{{else}}Отсутствует{{end}}</dd><dt>Description ({{.DescriptionChars}} символов)</dt><dd>{{if .Description}}{{.Description}}{{else}}Отсутствует{{end}}</dd><dt>Символов в извлечённом тексте заголовков</dt><dd>{{.HeadingChars}}</dd><dt>Структура H1–H6</dt><dd>{{if .HeadingStructure.Observed}}H1: {{index .HeadingStructure.Counts 0}} · H2: {{index .HeadingStructure.Counts 1}} · H3: {{index .HeadingStructure.Counts 2}} · H4: {{index .HeadingStructure.Counts 3}} · H5: {{index .HeadingStructure.Counts 4}} · H6: {{index .HeadingStructure.Counts 5}}. Пропусков уровней: {{.HeadingStructure.Skips}}.{{else}}Нет данных; требуется обход новым парсером.{{end}}</dd><dt>Размер нормализованного текста</dt><dd>{{.BodyBytes}} байт</dd><dt>Предполагаемая CMS</dt><dd>{{if .CMS}}{{.CMS}} (сила признаков {{.CMSConfidence}}/2){{else}}Не определена{{end}}</dd><dt>Признаки Schema.org (битовая маска)</dt><dd>{{.SchemaTypes}} — 1 Product, 2 Organization, 4 LocalBusiness, 8 Article, 16 Service</dd></dl><h3>Рекомендации</h3>{{range .Suggestions}}<p>{{.}}</p>{{else}}<p>По проверенным параметрам дополнительных рекомендаций нет.</p>{{end}}<small>Рекомендации по длине — ориентиры, не правила ранжирования. Старые ревизии могут не содержать новых сигналов. Это сохранённые данные, не проверка живой страницы.</small>{{else}}<p>Нет доступной актуальной ревизии для аудита.</p>{{end}}</div>{{end}}
 {{if .Report}}<div class="panel"><h2>Индексация</h2>{{if not .Report.Coverage.Registered}}<p>Сайт ещё не зарегистрирован в системе обхода.</p>{{else}}{{if not .Report.Coverage.Approved}}<p>Источник не допущен к индексации.</p>{{end}}<div class="stats"><div><small>Известные URL</small><strong>{{.Report.Coverage.Known}}</strong></div><div><small>Опубликовано</small><strong>{{.Report.Coverage.Published}}</strong></div><div><small>В очереди</small><strong>{{.Report.Coverage.Queued}}</strong></div><div><small>Ошибки обхода</small><strong>{{.Report.Coverage.Failed}}</strong></div></div><p>Обрабатывается: {{.Report.Coverage.Leased}} · Приостановлено: {{.Report.Coverage.Paused}} · Завершено: {{.Report.Coverage.Done}} · Документов: {{.Report.Coverage.Documents}} · Скрыто: {{.Report.Coverage.Hidden}}</p>{{if .Report.Coverage.LastChecked}}<p>Последняя проверка: {{.Report.Coverage.LastChecked.Format "02.01.2006 15:04 MST"}}</p>{{end}}<small>Приостановленные задания исключены из активной очереди, но остаются в числе известных URL. Данные реестра публикаций PostgreSQL, не независимая сверка поискового индекса.</small>{{end}}</div>
-<div class="panel"><h2>AIONET Metrics</h2>{{if .CounterSetup}}{{if .Counter}}<p>Идентификатор счётчика: <code>{{.Counter.ID}}</code> ({{if .Counter.Active}}активен{{else}}отключён{{end}})</p><p>Для установки требуется адрес отдельного HTTPS-коллектора, заданный оператором. После установки вызовите <code>OLYMetrics.pageview("home")</code> или <code>OLYMetrics.goal("lead")</code> для зарегистрированной цели.</p><p>Зарегистрированные ключи:</p><ul>{{range .Counter.Keys}}<li><code>{{.Kind}} / {{.Key}}</code>{{if not .Active}} (отключён){{end}}</li>{{end}}</ul>{{if and .Owner .Counter.Active}}<form method="post" action="/workspace/key"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><label for="kind">Тип события</label><select id="kind" name="kind"><option value="pageview">Просмотр</option><option value="goal">Цель</option></select><label for="key">Ключ (без персональных данных)</label><input id="key" name="key" pattern="[a-z][a-z0-9_-]{0,47}" maxlength="48" required><button>Добавить ключ</button></form>{{end}}{{else}}<p>Счётчик ещё не создан.</p>{{if .Owner}}<form method="post" action="/workspace/counter"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><button>Создать счётчик</button></form>{{end}}{{end}}{{end}}<nav aria-label="Период отчёта"><a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=7">7 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=30">30 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=90">90 дней</a></nav><p>Период: {{.Period}} дней, UTC. Сегодняшние данные неполные.</p><div class="stats"><div><small>Просмотры</small><strong>{{.Report.Pageviews}}</strong></div><div><small>Цели</small><strong>{{.Report.Goals}}</strong></div></div><small>Количество зарегистрированных событий, не уникальные посетители. Нулевые значения могут означать отсутствие установленного счётчика.</small><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Просмотры</th><th>Цели</th></tr></thead><tbody>{{range .Report.Days}}<tr><td>{{.Date}}</td><td>{{.Pageviews}}</td><td>{{.Goals}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+<div class="panel"><h2>AIONET Metrics</h2>{{if .CounterSetup}}{{if .Counter}}<p>Идентификатор счётчика: <code>{{.Counter.ID}}</code> ({{if .Counter.Active}}активен{{else}}отключён{{end}})</p>{{if and .Owner .MetricLifecycle}}<form method="post" action="/workspace/metric-state"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><input type="hidden" name="kind" value=""><input type="hidden" name="key" value=""><input type="hidden" name="active" value="{{if .Counter.Active}}false{{else}}true{{end}}"><button class="secondary">{{if .Counter.Active}}Приостановить счётчик{{else}}Возобновить счётчик{{end}}</button><small>История и квоты сохраняются.</small></form>{{end}}{{if .MetricsSnippet}}<h3>Код установки</h3><pre><code>{{.MetricsSnippet}}</code></pre><small>Разместите скрипт на подтверждённом сайте. Если используете CSP, разрешите этот HTTPS-источник в script-src и connect-src. Вызывайте методы только после получения необходимых разрешений посетителя.</small>{{else}}<p>Адрес отдельного HTTPS-коллектора ещё не настроен оператором.</p>{{end}}<p>После загрузки скрипта вызовите <code>OLYMetrics.pageview("home")</code> или <code>OLYMetrics.goal("lead")</code> для зарегистрированной цели.</p><p>Зарегистрированные ключи:</p><ul>{{range .Counter.Keys}}<li><code>{{.Kind}} / {{.Key}}</code>{{if not .Active}} (отключён){{end}}{{if and $.Owner $.MetricLifecycle}}<form method="post" action="/workspace/metric-state"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="property" value="{{$.Property}}"><input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="active" value="{{if .Active}}false{{else}}true{{end}}"><button class="secondary">{{if .Active}}Отключить{{else}}Включить{{end}}</button></form>{{end}}</li>{{end}}</ul>{{if and .Owner .Counter.Active}}<form method="post" action="/workspace/key"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><label for="kind">Тип события</label><select id="kind" name="kind"><option value="pageview">Просмотр</option><option value="goal">Цель</option></select><label for="key">Ключ (без персональных данных)</label><input id="key" name="key" pattern="[a-z][a-z0-9_-]{0,47}" maxlength="48" required><button>Добавить ключ</button></form>{{end}}{{else}}<p>Счётчик ещё не создан.</p>{{if .Owner}}<form method="post" action="/workspace/counter"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="project" value="{{.Project}}"><input type="hidden" name="property" value="{{.Property}}"><button>Создать счётчик</button></form>{{end}}{{end}}{{end}}<nav aria-label="Период отчёта"><a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=7">7 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=30">30 дней</a> · <a href="/workspace/report?project={{.Project}}&amp;property={{.Property}}&amp;days=90">90 дней</a></nav><p>Период: {{.Period}} дней, UTC. Сегодняшние данные неполные.</p><div class="stats"><div><small>Просмотры</small><strong>{{.Report.Pageviews}}</strong></div><div><small>Цели</small><strong>{{.Report.Goals}}</strong></div></div>{{if .MetricLifecycle}}<h3>Просмотры и цели по ключам</h3><div class="table-wrap"><table><thead><tr><th>Тип</th><th>Ключ</th><th>Статус</th><th>События</th></tr></thead><tbody>{{range .MetricTotals}}<tr><td>{{.Kind}}</td><td>{{.Key}}</td><td>{{if .Active}}Включён{{else}}Отключён{{end}}</td><td>{{.Events}}</td></tr>{{else}}<tr><td colspan="4">Нет зарегистрированных ключей</td></tr>{{end}}</tbody></table></div>{{end}}<small>Количество зарегистрированных событий, не уникальные посетители. Нулевые значения могут означать отсутствие установленного счётчика.</small><div class="table-wrap"><table><thead><tr><th>Дата</th><th>Просмотры</th><th>Цели</th></tr></thead><tbody>{{range .Report.Days}}<tr><td>{{.Date}}</td><td>{{.Pageviews}}</td><td>{{.Goals}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
 {{if and .Owner .APISetup}}<div class="panel"><h2>AIONET API</h2><p>Ключи для серверной интеграции. Не размещайте секрет в браузере или публичном коде.</p>{{range .API.Plans}}<article><div><strong>{{.Product}}</strong><small>{{if .Active}}Активен{{else}}Недоступен{{end}} · Использовано: {{.Used}} / {{.Limit}} за месяц UTC</small><small>До {{.Until.Format "02.01.2006"}}</small></div></article>{{else}}<p>Нет подключённых тарифов API.</p>{{end}}
 {{range .API.Plans}}{{if .Active}}{{if eq .Product "business_search"}}<form method="post" action="/workspace/api-issue"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="product" value="business_search"><input type="hidden" name="property" value=""><button>Создать ключ Business Search</button></form>{{else if eq .Product "site_search"}}<form method="post" action="/workspace/api-issue"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="project" value="{{$.Project}}"><input type="hidden" name="product" value="site_search"><label for="api_property">Подтверждённый сайт</label><select id="api_property" name="property" required><option value="">Выберите сайт</option>{{range $.Properties}}{{if .Verified}}<option value="{{.ID}}">{{.Origin}}</option>{{end}}{{end}}</select><button>Создать ключ Site Search</button></form>{{end}}{{end}}{{end}}
 {{if .APIToken}}<div class="notice"><strong>Секрет нового ключа (показывается один раз)</strong><p><code>{{.APIToken}}</code></p><p>Сохраните его в защищённом серверном хранилище.</p></div>{{end}}
@@ -229,7 +247,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if !hasTeam||!p.Owner||!fields(r,"csrf","project","member","role")||!idPattern.MatchString(r.PostForm.Get("member")){w.WriteHeader(403);return}
    if e:=team.ChangeMember(ctx,session,p.Project,r.PostForm.Get("member"),r.PostForm.Get("role"));e!=nil{w.WriteHeader(409);return}
    http.Redirect(w,r,"/workspace?project="+p.Project,303);return
-  case "/workspace/counter","/workspace/key":
+  case "/workspace/counter","/workspace/key","/workspace/metric-state":
    setup,ok:=h.store.(CounterSetup);if !ok{w.WriteHeader(503);return}
    property:=r.PostForm.Get("property")
    if !p.Owner||!idPattern.MatchString(property){w.WriteHeader(403);return}
@@ -239,6 +257,11 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if r.URL.Path=="/workspace/counter"{
     if !fields(r,"csrf","project","property"){w.WriteHeader(400);return}
     _,e=setup.CreateCounter(ctx,session,p.Project,property)
+   }else if r.URL.Path=="/workspace/metric-state"{
+    lifecycle,ok:=h.store.(MetricLifecycle);if !ok{w.WriteHeader(503);return}
+    active:=r.PostForm.Get("active")
+    if !fields(r,"csrf","project","property","kind","key","active")||(active!="true"&&active!="false"){w.WriteHeader(400);return}
+    e=lifecycle.SetMetricState(ctx,session,p.Project,property,r.PostForm.Get("kind"),r.PostForm.Get("key"),active=="true")
    }else{
     if !fields(r,"csrf","project","property","kind","key"){w.WriteHeader(400);return}
     e=setup.RegisterMetricKey(ctx,session,p.Project,property,r.PostForm.Get("kind"),r.PostForm.Get("key"))
@@ -358,6 +381,14 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   p.Report=&report
   if setup,ok:=h.store.(CounterSetup);ok{
    p.CounterSetup=true;p.Counter,e=setup.CounterConfig(ctx,session,p.Project,p.Property)
+   if e!=nil{w.WriteHeader(503);return}
+   if p.Counter!=nil && h.metricsOrigin!=""{
+    p.MetricsOrigin=h.metricsOrigin
+    p.MetricsSnippet=metricsSnippet(h.metricsOrigin,p.Counter.ID)
+   }
+  }
+  if lifecycle,ok:=h.store.(MetricLifecycle);ok{
+   p.MetricLifecycle=true;p.MetricTotals,e=lifecycle.MetricKeyReport(ctx,session,p.Project,p.Property,p.Period)
    if e!=nil{w.WriteHeader(503);return}
   }
   }

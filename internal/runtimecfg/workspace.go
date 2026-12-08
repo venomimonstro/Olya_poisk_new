@@ -11,6 +11,7 @@ import (
 type WorkspaceConfig struct{
  Listen string `json:"listen"`
  Origin string `json:"origin"`
+ MetricsOrigin string `json:"metrics_origin"`
  DNSResolver string `json:"dns_resolver"`
  PostgresDSNFile string `json:"postgres_dsn_file"`
  PostgresRole string `json:"postgres_role"`

@@ -46,3 +46,5 @@
 | A13 | Ступенчатые capacity/quality/security испытания |
 
 Порядок перехода определяется зависимостями полного ТЗ; не внедрять непроверенные эксперименты в рабочий профиль. Бюджет 3–5 тыс. ₽/мес. 10–20 млн страниц — экспериментальная цель, не обещанный объём.
+
+Implementation status is distinct from server acceptance. `IMPLEMENTED_PENDING_ACCEPTANCE` means initial defined functionality is present in source; `VERIFIED` still requires all original gates. See STATUS.md.

@@ -1,6 +1,7 @@
 {
  "listen":"127.0.0.1:8084",
  "origin":"https://id.example.invalid",
+ "metrics_origin":"https://metrics.example.invalid",
  "dns_resolver":"127.0.0.53:53",
  "postgres_role":"oly_workspace",
  "postgres_dsn_file":"/run/credentials/oly-workspace.service/postgres_dsn",
