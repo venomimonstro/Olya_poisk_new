@@ -23,3 +23,6 @@ Implemented bounded cgroup v2 diagnostics; see [A1_RESOURCE_BASELINE.md](A1_RESO
 
 ## Index count evidence
 Existing reconciliation now reports classified fully processed candidate counts; see [A1_INDEX_COUNTS.md](A1_INDEX_COUNTS.md). No live index denominator confirmed.
+
+## Integrated staging evidence
+See [A1_STAGING_RUNBOOK.md](A1_STAGING_RUNBOOK.md) for SQL snapshot, role, count/footprint consistency report, static frontier findings and remaining gates.

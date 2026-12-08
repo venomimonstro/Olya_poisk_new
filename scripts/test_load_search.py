@@ -10,7 +10,7 @@ class TestLoad(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Type","text/html")
                 self.end_headers()
-                self.wfile.write(b"<html>OLY</html>")
+                self.wfile.write(b"<html><title>AIONET search</title></html>")
             def log_message(self,*args):
                 pass
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)

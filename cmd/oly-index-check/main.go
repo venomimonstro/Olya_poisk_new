@@ -35,7 +35,7 @@ func run(ctx context.Context,args []string)error{
  index,e:=indexwriter.NewManticore(c.IndexEndpoint,c.IndexUser,password);if e!=nil{return e}
  ctx,cancel:=context.WithTimeout(ctx,2*time.Minute);defer cancel()
  result,e:=indexwriter.ReconcilePage(ctx,indexwriter.ReconcilePostgres{DB:db,Codec:codec},index,*after,*limit,*apply)
- if err:=json.NewEncoder(os.Stdout).Encode(map[string]any{"apply":*apply,"result":result,"complete_page":e==nil,"publication_changed":false});err!=nil{return err}
+ if err:=json.NewEncoder(os.Stdout).Encode(map[string]any{"after":*after,"apply":*apply,"result":result,"complete_page":e==nil,"publication_changed":false});err!=nil{return err}
  if e!=nil{return errors.New("reconciliation page incomplete; resume from last_revision after diagnosis")}
  return nil
 }

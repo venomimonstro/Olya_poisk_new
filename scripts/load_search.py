@@ -18,7 +18,7 @@ def request(host, port, query):
         response = conn.getresponse()
         body = response.read((1 << 20) + 1)
         ok = (response.status == 200 and len(body) <= 1 << 20 and
-              "text/html" in response.getheader("Content-Type", "") and b"OLY" in body)
+              "text/html" in response.getheader("Content-Type", "") and b"<title>AIONET " in body)
         return ok, (time.monotonic()-start)*1000, str(response.status)
     except (OSError, http.client.HTTPException):
         return False, (time.monotonic()-start)*1000, "transport_error"
