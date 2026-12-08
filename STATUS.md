@@ -45,7 +45,7 @@
 | A10 Incremental SiteRank | IMPLEMENTED_PENDING_ACCEPTANCE | Compact CSR, versioned checkpoint, bounded residual propagation and periodic full reference; private diagnostic only, real corpus acceptance pending. |
 | A11 Governor | IMPLEMENTED_PENDING_ACCEPTANCE | Private host/search telemetry, shadow/apply optional crawl/refresh admission, disk reserve and conservative fallback; remote agents and live acceptance deferred. |
 | A12 Ops & installer | IMPLEMENTED_PENDING_ACCEPTANCE | Private operator dashboard, bounded aggregate telemetry, PostgreSQL cost/disk scenario and audited TTL caps; clean install/upgrade/restore and host acceptance pending. |
-| A13 Scale & acceptance | PLANNED | Реальные ступени 100k–20m, экономическая и качественная оценка |
+| A13 Scale & acceptance | IMPLEMENTED_PENDING_ACCEPTANCE | Offline evidence ladder, resource/quality gates, infrastructure economics and disk-only scenario; real 100k–20m runs, API workload and independent release acceptance pending. |
 
 Изменение документации не требует изменения runtime или схемы БД. Проверка — наличие всех A1–A13 и внутренних ссылок, отсутствие удаления S0–S19, сохранение закрытого production gate. Нагрузочные испытания новой программы не запускались.
 
@@ -230,3 +230,6 @@ A12 initial implementation: private /ops dashboard, root-collected aggregate sna
 
 Local Python 3.13.5: unittest -v test_ops PASS (2 tests: forecast and TTL validation, including six invalid cap cases); py_compile PASS. Exact Git blobs ops_model.py 8b4bc6978287e2b6674b08ef86f73cd95d74cb83, ops_limits.py 2a5ded9fee5cdf27c0c8521c61e2d223cbf6fca2, test_ops.py 2cbfda9675f1c644520b29b20034688f0a38bb77. Privileged bootstrap dependency replaced in isolated test directory by a fail-on-use stub; no root operations executed. UI template regression added, not executed; live systemd/cgroup/PostgreSQL, full build, installer/upgrade/restore acceptance pending.
 27 initial sprint implementations pending acceptance; 6 remain. Production gate closed.
+
+A13 initial implementation: offline scale acceptance evaluator, sequential 100k–20m evidence, physical disk/RAM reserves, API/SSR/soak/quality gates, artifact integrity, budget and unit economics. No host workload or production release. See docs/A13_HANDOFF.md.
+Local unittest -v: 7 tests PASS; py_compile PASS. Exact tested blobs scale_acceptance.py 5f0ced9925d88de47d89afb1f11be66f3cd680fd and test_scale_acceptance.py 602596985be37b390bd2303096a9f1e59cb593ed. Existing single-project API quota cannot support 20 QPS x 2h; legitimate staging harness remains necessary. A1/full build/live acceptance blocked; maximum measured corpus capacity unknown. 28 initial sprint implementations pending acceptance; 5 remain. Production gate closed.

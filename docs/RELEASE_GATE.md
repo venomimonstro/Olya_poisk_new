@@ -45,3 +45,5 @@ A10 private numerical incremental graph diagnostic implemented; complete current
 A11 private governor initial implementation; no production control or measured savings, broader disk guard/remote workers and live overload acceptance pending.
 
 A12 private read-only infrastructure dashboard and separately audited temporary caps implemented; real service/DB/permissions, install/upgrade/restore and full build acceptance pending. No automatic release activation.
+
+A13 initial offline scale/economics evidence evaluator and ordered candidate ladder implemented (docs/A13_HANDOFF.md); live 100k–20m tests, independent quality/restore/security review and full S17–S19 acceptance remain. Existing single-project API quota cannot sustain the required 2h test: no bypass or relabeling. No measured maximum or signed release. The evaluator never approves production.
