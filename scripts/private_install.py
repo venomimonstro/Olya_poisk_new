@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Run the reviewed fresh private installation profile from a signed payload."""
+import argparse
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+import bootstrap
+
+def stages(version):
+    if not re.fullmatch(r'[1-9][0-9]?',version):
+        raise ValueError('explicit PostgreSQL major required')
+    return (
+        ('bootstrap.py',('setup',),'AIONET_BOOTSTRAP','REVIEWED_SIGNED_RELEASE_STOPPED_SERVICES',120),
+        ('postgres_cluster.py',('setup','--version',version),'AIONET_PROVISION','REVIEWED_DEDICATED_POSTGRES_CLUSTER',600),
+        ('provision.py',('db-init','--service-file','/etc/oly/secrets/postgres-admin.conf'),'AIONET_PROVISION','REVIEWED_EMPTY_DEDICATED_TLS_DATABASE',2100),
+        ('provision.py',('core-config',),'AIONET_PROVISION','REVIEWED_PRIVATE_CORE_CONFIG',120),
+        ('manticore_setup.py',('setup',),'AIONET_PROVISION','REVIEWED_EMPTY_LOCAL_AUTHENTICATED_INDEX',300),
+        ('private_tls.py',('setup',),'AIONET_TLS','REVIEWED_LOOPBACK_PRIVATE_TLS',120),
+        ('core_start.py',('start',),'AIONET_CORE_START','REVIEWED_PRIVATE_DB_INDEX_FIREWALL_AND_CONFIG',300),
+    )
+
+def run_stage(payload,stage):
+    script,args,key,value,timeout=stage
+    if bootstrap.payload()!=payload:raise ValueError('release changed during installation')
+    # Each underlying command holds its own activation lock where needed.
+    # Do not inherit arbitrary database, Python, proxy or secret environment.
+    env=dict(bootstrap.ENV)
+    env[key]=value
+    result=subprocess.run(['/usr/bin/python3','-I',str(payload/'scripts'/script),*args],
+        env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+        timeout=timeout,check=False)
+    if result.returncode or len(result.stdout)>128<<10:
+        raise ValueError('failed stage: '+script+' '+args[0])
+    response=json.loads(result.stdout)
+    if not isinstance(response,dict):raise ValueError('invalid stage result')
+    return response
+
+def execute(payload,version,run=run_stage):
+    completed=[]
+    for stage in stages(version):
+        run(payload,stage)
+        completed.append(stage[0]+':'+stage[1][0])
+    return {'completed':completed,'private_core_started':True,'tls_prepared':True,
+        'public_access_enabled':False,'production_ready':False}
+
+def main():
+    os.umask(0o077)
+    a=argparse.ArgumentParser(description=__doc__)
+    a.add_argument('mode',choices=('plan','install'))
+    a.add_argument('--postgres-version',required=True)
+    args=a.parse_args()
+    if os.geteuid()!=0:raise ValueError('root required')
+    p=bootstrap.payload()
+    plan=stages(args.postgres_version)
+    if args.mode=='plan':
+        print(json.dumps({'stages':[{'script':x[0],'arguments':x[1]} for x in plan],
+            'prerequisites':'reviewed packages installed, fresh dedicated host, independent firewall and signed release',
+            'public_access_enabled':False,'applied':False}))
+        return
+    if os.environ.get('AIONET_PRIVATE_INSTALL')!='REVIEWED_FRESH_DEDICATED_HOST_PACKAGES_FIREWALL_AND_SIGNED_RELEASE':
+        raise ValueError('explicit private install confirmation required')
+    for binary in ('/usr/bin/searchd','/usr/bin/openssl','/usr/bin/psql','/usr/bin/pg_createcluster','/usr/bin/nft','/usr/bin/nginx',
+                   '/usr/lib/postgresql/'+args.postgres_version+'/bin/postgres'):
+        if not pathlib.Path(binary).is_file():raise ValueError('required package missing')
+    # One fresh installation at a time. A different privileged operator can
+    # still interfere: the external maintenance window remains mandatory.
+    fd=os.open(p.parent.parent/'.private-install.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        bootstrap.fcntl.flock(fd,bootstrap.fcntl.LOCK_EX|bootstrap.fcntl.LOCK_NB)
+        bootstrap.stopped()
+        print(json.dumps(execute(p,args.postgres_version)))
+    finally:os.close(fd)
+
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:
+        # Error message from child is intentionally not echoed. Never delete
+        # partial state or retry initialization over an existing cluster.
+        print('Private installation stopped; inspect protected host state and resume reviewed individual stages.',file=sys.stderr)
+        sys.exit(1)

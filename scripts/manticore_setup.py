@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Initialize a fresh, dedicated authenticated Manticore RT index.
+Requires reviewed Manticore >=27.1.5 with SSL/auth and Russian morphology.
+Never modifies vendor config, existing data, or public listeners.
+"""
+import argparse
+import base64
+import http.client
+import json
+import os
+import pathlib
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import time
+
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+import bootstrap
+import provision
+
+UNIT='oly-index.service'
+CONF=pathlib.Path('/etc/oly/manticore.conf')
+DATA=pathlib.Path('/var/lib/oly-index')
+LOG=pathlib.Path('/var/log/oly-index')
+BIN='/usr/bin/searchd'
+ADMIN=pathlib.Path('/etc/oly/secrets/index/admin_password')
+USERS={'oly_search':'search','oly_index_writer':'worker','oly_api_search':'api'}
+CONFIG=b"""searchd {
+ listen = 127.0.0.1:9308:http
+ data_dir = /var/lib/oly-index
+ pid_file = /run/oly-index/searchd.pid
+ log = /var/log/oly-index/searchd.log
+ auth = 1
+ auth_password_policy = MEDIUM
+ auth_password_min_length = 32
+ auth_log_level = warning
+}
+"""
+def command(*args, data=None, timeout=60):
+    return provision.run(list(args),data=data,timeout=timeout)
+def password():
+    # Safe SQL literal alphabet and mandatory complexity, 256 random bits.
+    return 'Aa1!'+secrets.token_hex(32)
+def http(path,body,cred=None,content_type='application/json'):
+    c=http.client.HTTPConnection('127.0.0.1',9308,timeout=5)
+    headers={'Content-Type':content_type}
+    if cred:
+        headers['Authorization']='Basic '+base64.b64encode(cred.encode()).decode()
+    try:
+        c.request('POST',path,body,headers)
+        r=c.getresponse();raw=r.read((128<<10)+1)
+        if len(raw)>128<<10:raise ValueError('engine response limit')
+        return r.status,raw
+    finally:c.close()
+def sql(statement,cred):
+    code,raw=http('/sql?mode=raw',statement.encode(),cred,'text/plain')
+    if code!=200:raise ValueError('engine SQL rejected')
+    result=json.loads(raw)
+    if not isinstance(result,list) or len(result)!=1 or not isinstance(result[0],dict) or result[0].get('error') or result[0].get('warning'):
+        raise ValueError('invalid engine SQL acknowledgment')
+    return result[0]
+def query(cred):
+    return http('/search',json.dumps({'table':'oly_web','query':{'equals':{'id':1}},'limit':1,'_source':False}),cred)
+def verify(users,admin):
+    for who in (None,'oly_search:invalid-password'):
+        code,_=query(who)
+        if code!=401:raise ValueError('engine anonymous/invalid authentication not denied')
+    for name,pw in users.items():
+        code,raw=query(name+':'+pw)
+        if code!=200:raise ValueError('engine read grant unavailable')
+        obj=json.loads(raw)
+        if not isinstance(obj,dict) or obj.get('error') or obj.get('warning') or obj.get('timed_out') or not isinstance(obj.get('hits'),dict):
+            raise ValueError('engine read response invalid')
+    # Fresh empty table only. A harmless nonexistent ID tests actual write
+    # denial and writer permission without creating a visible document.
+    for name,pw in users.items():
+        code,raw=http('/delete',json.dumps({'table':'oly_web','id':1}),name+':'+pw)
+        if name=='oly_index_writer':
+            if code!=200:raise ValueError('writer delete permission missing')
+            obj=json.loads(raw)
+            if not isinstance(obj,dict) or obj.get('error') or obj.get('warning'):raise ValueError('writer response invalid')
+        elif code!=403:raise ValueError('read-only account can write')
+    # The empty index is not yet serving users. A failed permission probe
+    # stops setup even if a misconfigured account created an empty probe table.
+    for name,pw in users.items():
+        info=sql("SHOW PERMISSIONS FOR '"+name+"'",admin)
+        if 'data' not in info:raise ValueError('permission inspection missing')
+        for stmt in ('CREATE TABLE oly_permission_probe (title text)', 'SHOW USERS'):
+            code,_=http('/sql?mode=raw',stmt.encode(),name+':'+pw,'text/plain')
+            if code!=403:raise ValueError('runtime schema/admin permission not denied')
+def ensure_free():
+    for p in (CONF,DATA,LOG,pathlib.Path('/run/oly-index'),pathlib.Path('/etc/systemd/system')/UNIT,ADMIN):
+        if p.exists() or p.is_symlink():raise ValueError('existing or partial index setup')
+    # Any listener on the target port (including wildcard) is incompatible.
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as s:
+        s.bind(('127.0.0.1',9308))
+    # Do not touch the packaged daemon; require the operator to stop it.
+    for name in ('manticore.service','manticoresearch.service',UNIT):
+        result=subprocess.run(['/usr/bin/systemctl','show','-p','ActiveState','-p','LoadState',name],
+            env=bootstrap.ENV,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,text=True)
+        values=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+        if values.get('ActiveState')!='inactive' or values.get('LoadState') not in ('loaded','not-found') or result.returncode and values.get('LoadState')!='not-found':
+            raise ValueError('index daemon not confirmed inactive')
+def setup(payload):
+    bootstrap.stopped()
+    ensure_free()
+    schema=bootstrap.read(payload/'db/manticore/001_web.sql').decode()
+    ddl='\n'.join(line for line in schema.splitlines() if not line.lstrip().startswith('--')).strip()
+    if not ddl.startswith('CREATE TABLE oly_web (') or ddl.count(';')!=1 or not ddl.endswith(';'):
+        raise ValueError('unexpected index schema')
+    # Dedicated system identity, refuse preexisting accounts with unsafe groups.
+    import pwd,grp
+    try:g=grp.getgrnam('oly-index')
+    except KeyError:
+        command('/usr/sbin/groupadd','--system','oly-index');g=grp.getgrnam('oly-index')
+    try:u=pwd.getpwnam('oly-index')
+    except KeyError:
+        command('/usr/sbin/useradd','--system','--no-create-home','--home-dir','/nonexistent','--shell','/usr/sbin/nologin','--gid','oly-index','oly-index')
+        u=pwd.getpwnam('oly-index')
+    if not 0<u.pw_uid<1000 or not 0<g.gr_gid<1000 or u.pw_gid!=g.gr_gid or u.pw_shell not in ('/usr/sbin/nologin','/sbin/nologin','/bin/false'):
+        raise ValueError('unsafe index identity')
+    for name,path in USERS.items():
+        dest=pathlib.Path('/etc/oly/secrets')/path/'index_password'
+        if dest.exists() or dest.is_symlink():raise ValueError('existing index credential')
+    bootstrap.atomic(CONF,CONFIG,0o644)
+    bootstrap.atomic(pathlib.Path('/etc/systemd/system')/UNIT,bootstrap.read(payload/'deploy/systemd'/UNIT),0o644)
+    command('/usr/bin/systemctl','daemon-reload')
+    admin_pw=password();users={n:password() for n in USERS}
+    provision.private_secret(ADMIN,(admin_pw+'\n').encode())
+    for name,pw in users.items():
+        provision.private_secret(pathlib.Path('/etc/oly/secrets')/USERS[name]/'index_password',(pw+'\n').encode())
+    try:
+        command('/usr/bin/systemctl','start',UNIT)
+        deadline=time.monotonic()+30
+        while True:
+            try:
+                code,_=query(None)
+                if code==401:break
+                raise ValueError('engine started without authentication')
+            except (OSError,http.client.HTTPException):
+                if time.monotonic()>=deadline:raise ValueError('engine readiness timeout')
+                time.sleep(.5)
+        # Native bootstrap: password is passed exclusively through stdin.
+        command('/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive',
+                data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode(),timeout=30)
+        admin='oly_admin:'+admin_pw
+        sql(ddl,admin)
+        for name,pw in users.items():
+            sql("CREATE USER '"+name+"' IDENTIFIED BY '"+pw+"'",admin)
+            sql("GRANT read ON 'oly_web' TO '"+name+"'",admin)
+            if name=='oly_index_writer':sql("GRANT write ON 'oly_web' TO '"+name+"'",admin)
+        verify(users,admin)
+        return {'index':'oly_web','authenticated':True,'reader_write_denied':True,'index_started':True,'public_access_enabled':False}
+    except BaseException:
+        # Preserve partial data and secrets for diagnosis; never wipe or retry
+        # over an existing authentication store.
+        try:command('/usr/bin/systemctl','stop',UNIT)
+        except (OSError,ValueError,subprocess.SubprocessError):pass
+        raise
+def main():
+    os.umask(0o077)
+    a=argparse.ArgumentParser(description=__doc__)
+    a.add_argument('mode',choices=('plan','setup'))
+    args=a.parse_args()
+    if os.geteuid()!=0:raise ValueError('root required')
+    p=bootstrap.payload()
+    version=command(BIN,'--version').decode(errors='replace')
+    m=re.search(r'Manticore\s+([0-9]+)\.([0-9]+)\.([0-9]+)',version)
+    if not m or tuple(map(int,m.groups()))<(27,1,5):raise ValueError('native authentication requires supported engine version')
+    if args.mode=='plan':
+        print(json.dumps({'version':m.group(0),'listen':'127.0.0.1:9308','users':list(USERS),'applied':False}));return
+    provision.confirm('REVIEWED_EMPTY_LOCAL_AUTHENTICATED_INDEX')
+    fd=os.open(p.parent.parent/'.install.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        bootstrap.fcntl.flock(fd,bootstrap.fcntl.LOCK_EX|bootstrap.fcntl.LOCK_NB)
+        if bootstrap.payload()!=p:raise ValueError('active release changed')
+        print(json.dumps(setup(p)))
+    finally:os.close(fd)
+if __name__=='__main__':
+    try:main()
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError,http.client.HTTPException):
+        print('Index setup refused or incomplete; inspect protected host state.',file=sys.stderr);sys.exit(1)
