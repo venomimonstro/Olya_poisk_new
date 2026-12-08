@@ -68,7 +68,7 @@ func (s Store) Sitemaps(ctx context.Context, session, project, property string) 
 			return nil, ErrProof
 		}
 		u, e := url.Parse(n)
-		if e != nil || u.RawQuery != "" || u.ForceQuery || len(u.EscapedPath()) > 512 || strings.Count(u.Path, "/") > 6 || !strings.HasSuffix(strings.ToLower(u.Path), ".xml") {
+		if e != nil || u.RawQuery != "" || u.ForceQuery || len(u.EscapedPath()) > 512 || strings.Count(u.Path, "/") > 6 || !sitemapPath(u.Path) {
 			return nil, ErrProof
 		}
 		scope, e := ParseScope(u.Scheme + "://" + u.Host)

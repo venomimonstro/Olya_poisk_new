@@ -20,7 +20,7 @@ func TestSitemapRefreshAdapter(t *testing.T) {
 	var failure error
 	db := sql.OpenDB(reportConnector{func(q string, args []driver.NamedValue) (driver.Rows, error) {
 		calls++
-		if q != `SELECT workspace.request_sitemap_refresh($1,$2::uuid,$3::uuid,$4)` || len(args) != 4 || string(args[0].Value.([]byte)) != string(digest[:]) || args[1].Value != reportProject || args[2].Value != reportProperty || args[3].Value != "https://example.org/nested/Sitemap.XML" {
+		if q != `SELECT workspace.request_sitemap_refresh($1,$2::uuid,$3::uuid,$4)` || len(args) != 4 || string(args[0].Value.([]byte)) != string(digest[:]) || args[1].Value != reportProject || args[2].Value != reportProperty || args[3].Value != "https://example.org/nested/Sitemap.XML.GZ" {
 			t.Fatal(q, args)
 		}
 		if failure != nil {
@@ -31,7 +31,7 @@ func TestSitemapRefreshAdapter(t *testing.T) {
 	defer db.Close()
 	s := Store{DB: db}
 	ctx := context.Background()
-	for _, raw := range []string{"http://example.org/a.xml", "https://example.org/a.xml?q=1", "https://example.org/a.xml?", "https://example.org/a.xml#x", "https://example.org/a.xml.gz", "https://example.org/a.html", "https://example.org/a/b/c/d/e/f/g.xml"} {
+	for _, raw := range []string{"http://example.org/a.xml", "https://example.org/a.xml?q=1", "https://example.org/a.xml?", "https://example.org/a.xml#x", "https://example.org/a.tar.gz", "https://example.org/a.html", "https://example.org/a/b/c/d/e/f/g.xml"} {
 		if _, e := s.RequestSitemapRefresh(ctx, session, reportProject, reportProperty, raw); !errors.Is(e, ErrProof) {
 			t.Fatal(raw, e)
 		}
@@ -40,7 +40,7 @@ func TestSitemapRefreshAdapter(t *testing.T) {
 		t.Fatal(e, calls)
 	}
 	run := func() (string, error) {
-		return s.RequestSitemapRefresh(ctx, session, reportProject, reportProperty, "https://EXAMPLE.org:443/nested/Sitemap.XML")
+		return s.RequestSitemapRefresh(ctx, session, reportProject, reportProperty, "https://EXAMPLE.org:443/nested/Sitemap.XML.GZ")
 	}
 	for _, v := range []string{"scheduled", "already_due", "not_eligible", "cooldown", "quota", "invalid"} {
 		t.Run(v, func(t *testing.T) {

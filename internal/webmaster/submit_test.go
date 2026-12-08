@@ -17,7 +17,7 @@ func TestSubmissionURL(t *testing.T) {
 		valid      bool
 	}{
 		{"/", "page", true}, {"/catalog/item-2.html", "page", true}, {"/sitemap.XML", "sitemap", true}, {"/nested/sitemap.xml", "sitemap", true},
-		{"/sitemap.xml", "page", false}, {"/sitemap.xml.gz", "sitemap", false}, {"/page", "sitemap", false}, {"/a?q=1", "page", false}, {"/a?", "page", false}, {"/a#x", "page", false}, {"/a/%2e%2e/b", "page", false}, {"/a/../b", "page", false}, {"/a//b", "page", false}, {"/.git/config", "page", false}, {"/admin/sitemap.xml", "sitemap", false}, {"/wp-login.php", "page", false}, {"/robots.txt", "page", false}, {"/doc.pdf/", "page", false}, {"/a/b/c/d/e/f/g", "page", false}, {"/" + strings.Repeat("a", 512), "page", false}, {"/страница", "page", false}, {"/a", "other", false},
+		{"/sitemap.xml", "page", false}, {"/sitemap.xml.gz", "sitemap", true}, {"/sitemap.xml.gz", "page", false}, {"/archive.gz", "sitemap", false}, {"/page", "sitemap", false}, {"/a?q=1", "page", false}, {"/a?", "page", false}, {"/a#x", "page", false}, {"/a/%2e%2e/b", "page", false}, {"/a/../b", "page", false}, {"/a//b", "page", false}, {"/.git/config", "page", false}, {"/admin/sitemap.xml", "sitemap", false}, {"/wp-login.php", "page", false}, {"/robots.txt", "page", false}, {"/doc.pdf/", "page", false}, {"/a/b/c/d/e/f/g", "page", false}, {"/" + strings.Repeat("a", 512), "page", false}, {"/страница", "page", false}, {"/a", "other", false},
 	} {
 		t.Run(tc.path+"/"+tc.kind, func(t *testing.T) {
 			got, e := submissionURL("https://EXAMPLE.org:443"+tc.path, tc.kind)
@@ -74,7 +74,7 @@ func TestSubmitURLAdapter(t *testing.T) {
 			}
 		})
 	}
-	raw, kind, status = "https://example.org/sitemap.xml", "sitemap", "queued"
+	raw, kind, status = "https://example.org/sitemap.xml.gz", "sitemap", "queued"
 	if got, e := s.SubmitURL(ctx, session, reportProject, reportProperty, raw, kind); got != "queued" || e != nil {
 		t.Fatal(got, e)
 	}

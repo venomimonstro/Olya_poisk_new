@@ -14,7 +14,7 @@ import (
 
 type submitStore struct{reportStore; submissions int}
 func(s *submitStore) SubmitURL(_ context.Context,_ string,project,property,raw,kind string)(string,error){
- if project!=own||property!=challenge||raw!="https://example.org/sitemap.xml"||kind!="sitemap"{return "",webmaster.ErrProof}
+ if project!=own||property!=challenge||raw!="https://example.org/sitemap.xml.gz"||kind!="sitemap"{return "",webmaster.ErrProof}
  s.submissions++;return "queued",nil
 }
 func TestSubmissionHTTP(t *testing.T){
@@ -22,7 +22,7 @@ func TestSubmissionHTTP(t *testing.T){
  h,e:=New(s,"https://id.example.org",fakeDNS{},1);if e!=nil{t.Fatal(e)}
  session,_,e:=identity.NewSession();if e!=nil{t.Fatal(e)}
  token,_,e:=identity.NewSession();if e!=nil{t.Fatal(e)}
- v:=url.Values{"csrf":{token},"project":{own},"property":{challenge},"url":{"https://example.org/sitemap.xml"},"kind":{"sitemap"}}
+ v:=url.Values{"csrf":{token},"project":{own},"property":{challenge},"url":{"https://example.org/sitemap.xml.gz"},"kind":{"sitemap"}}
  request:=func(method,path,origin string,form url.Values)*httptest.ResponseRecorder{
  r:=httptest.NewRequest(method,path,strings.NewReader(form.Encode()))
  r.AddCookie(&http.Cookie{Name:sessionName,Value:session})

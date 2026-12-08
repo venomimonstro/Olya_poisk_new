@@ -38,7 +38,7 @@ func submissionURL(raw, kind string) (string, error) {
 		}
 	}
 	if kind == "sitemap" {
-		if !strings.HasSuffix(p, ".xml") {
+		if !sitemapPath(p) {
 			return "", ErrProof
 		}
 	} else if excludedPageExtension.MatchString(p) {

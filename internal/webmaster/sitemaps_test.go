@@ -61,7 +61,7 @@ func TestSitemapReport(t *testing.T) {
 	if e != nil || got == nil || len(got) != 0 {
 		t.Fatal(got, e)
 	}
-	data = [][]driver.Value{{"https://example.org/a.xml", "failed", int64(1), int64(5), int64(12), true, now, now, now}, {"https://example.org/b.xml", "queued", int64(2), int64(0), nil, nil, nil, now, nil}}
+	data = [][]driver.Value{{"https://example.org/a.xml.gz", "failed", int64(1), int64(5), int64(12), true, now, now, now}, {"https://example.org/b.xml", "queued", int64(2), int64(0), nil, nil, nil, now, nil}}
 	got, e = run()
 	if e != nil || len(got) != 2 || got[0].ResultLabel() != "Частичная обработка" || *got[0].Entries != 12 || got[1].ResultLabel() != "Нет сохранённого успешного разбора" {
 		t.Fatal(got, e)

@@ -15,10 +15,10 @@ import (
 
 type refreshMapStore struct{reportStore; refreshes int}
 func(s *refreshMapStore) Sitemaps(context.Context,string,string,string)([]webmaster.SitemapRow,error){
- return []webmaster.SitemapRow{{URL:"https://example.org/sitemap.xml",Queue:"done",Depth:1,DueAt:time.Now()}},nil
+ return []webmaster.SitemapRow{{URL:"https://example.org/sitemap.xml.gz",Queue:"done",Depth:1,DueAt:time.Now()}},nil
 }
 func(s *refreshMapStore) RequestSitemapRefresh(_ context.Context,_ string,project,property,raw string)(string,error){
- if project!=own||property!=challenge||raw!="https://example.org/sitemap.xml"{return "",webmaster.ErrProof}
+ if project!=own||property!=challenge||raw!="https://example.org/sitemap.xml.gz"{return "",webmaster.ErrProof}
  s.refreshes++;return "scheduled",nil
 }
 func TestSitemapRefreshHTTP(t *testing.T){
@@ -26,7 +26,7 @@ func TestSitemapRefreshHTTP(t *testing.T){
  h,e:=New(s,"https://id.example.org",fakeDNS{},1);if e!=nil{t.Fatal(e)}
  session,_,e:=identity.NewSession();if e!=nil{t.Fatal(e)}
  token,_,e:=identity.NewSession();if e!=nil{t.Fatal(e)}
- v:=url.Values{"csrf":{token},"project":{own},"property":{challenge},"url":{"https://example.org/sitemap.xml"}}
+ v:=url.Values{"csrf":{token},"project":{own},"property":{challenge},"url":{"https://example.org/sitemap.xml.gz"}}
  request:=func(method,path,origin string,form url.Values)*httptest.ResponseRecorder{
  r:=httptest.NewRequest(method,path,strings.NewReader(form.Encode()))
  r.AddCookie(&http.Cookie{Name:sessionName,Value:session})

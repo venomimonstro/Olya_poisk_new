@@ -20,7 +20,7 @@ func (s Store) RequestSitemapRefresh(ctx context.Context, session, project, prop
 		return "", err
 	}
 	u, err := url.Parse(normalized)
-	if err != nil || u.RawQuery != "" || u.ForceQuery || len(u.EscapedPath()) > 512 || strings.Count(u.Path, "/") > 6 || !strings.HasSuffix(strings.ToLower(u.Path), ".xml") {
+	if err != nil || u.RawQuery != "" || u.ForceQuery || len(u.EscapedPath()) > 512 || strings.Count(u.Path, "/") > 6 || !sitemapPath(u.Path) {
 		return "", ErrProof
 	}
 	var status string

@@ -13,6 +13,8 @@ import stat
 import subprocess
 import sys
 
+from migration_checks import check_dollar_quotes
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[0-9]{4}_[a-z0-9_]+\.sql")
 SERVICE = re.compile(r"[a-zA-Z0-9_-]{1,64}")
@@ -35,6 +37,7 @@ def migrations(directory):
         body = lines[meaningful[0] + 1:meaningful[-1]]
         if any(line.lstrip().startswith("\\") or re.fullmatch(r"\s*(BEGIN|COMMIT|ROLLBACK);\s*", line, re.I) for line in body):
             raise ValueError("nested transaction or psql command forbidden")
+        check_dollar_quotes("\n".join(body))
         out.append((p.name, hashlib.sha256(data).hexdigest(), "\n".join(body)))
     return out
 
