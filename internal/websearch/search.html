@@ -1,4 +1,4 @@
-{{define "brandmark"}}<svg class="brand-mark" viewBox="0 0 104 60" aria-hidden="true" focusable="false"><path class="orbit-base" d="M52 30 C38 8 29 8 20 12 C-2 22 6 49 24 49 C36 49 45 40 52 30 C65 11 74 9 84 12 C106 22 98 49 80 49 C67 49 59 40 52 30"/><path class="orbit-light" d="M52 30 C65 11 74 9 84 12 C106 22 98 49 80 49 C67 49 59 40 52 30 C38 8 29 8 20 12"/><circle class="orbit-core" cx="84" cy="12" r="3"/></svg>{{end}}{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
+{{define "brandmark"}}<svg class="brand-mark galaxy" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="galaxy-arm" d="M5 30C2 18 15 7 28 8C40 9 44 20 34 27C27 32 19 29 19 24"/><path class="galaxy-arm galaxy-second" d="M43 18C46 30 33 41 20 40C8 39 4 28 14 21C21 16 29 19 29 24"/><circle class="galaxy-core" cx="24" cy="24" r="3.3"/></svg>{{end}}{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
 <html lang="ru">
 <head>
  <meta charset="utf-8">
@@ -10,19 +10,19 @@
 <body{{if .Searched}} class="search-page"{{end}}>
  <a class="skip" href="#main">К основному содержанию</a>
  <header class="topbar">
-  <a class="brand" href="/" aria-label="AIONET — главная">{{template "brandmark"}}<span>aionet</span></a>
+  <a class="brand" href="/" aria-label="AIONET — главная">{{template "brandmark"}}<span>AIONET</span></a>
   <nav class="services" aria-label="Сервисы">
    <a href="/"{{if and (not .Info) (not .Searched)}} aria-current="page"{{end}}>Поиск</a>
    {{if .Directory}}<a href="/business">Компании</a>{{end}}
    {{if .Maps}}<a href="/maps">Карты</a>{{end}}
    {{if .Wordstat}}<a href="/wordstat">Wordstat</a>{{end}}
    {{if .AI}}<a href="{{.AI}}/workspace/ai">Оля AI</a>{{end}}
-   {{if .Portal}}<a class="account" href="{{.Portal}}/workspace">Кабинет</a>{{end}}
+   {{if .Portal}}<a class="account" href="{{.Portal}}/workspace">Войти</a>{{else}}<a class="account" href="/account">Войти</a>{{end}}
   </nav>
  </header>
  <main id="main" class="{{if .Info}}info{{else if .Searched}}results{{else}}home{{end}}">
  {{if .Info}}
-  {{if eq .Info "/help"}}<h1>Как искать в AIONET</h1>
+  {{if eq .Info "/account"}}<h1>Вход в AIONET</h1><p>Пользовательские аккаунты пока не подключены. Поиск доступен без регистрации.</p>{{else if eq .Info "/help"}}<h1>Как искать в AIONET</h1>
    <p>Введите несколько слов, название компании, товара или услуги. Поиск выполняется по доступным страницам собственного индекса.</p>
    <dl class="operators"><dt><code>"ремонт квартиры"</code></dt><dd>Фраза с указанным порядком слов.</dd><dt><code>=квартиры</code></dt><dd>Точная словоформа.</dd><dt><code>="ремонт квартиры"</code></dt><dd>Последовательность точных словоформ.</dd><dt><code>ремонт -доставка</code></dt><dd>Исключение слова.</dd><dt><code>ремонт OR отделка</code></dt><dd>Альтернативные запросы.</dd><dt><code>ремонт site:example.org</code></dt><dd>Поиск по точному имени хоста.</dd></dl>
    <p>При отсутствии результатов могут появиться проверенные альтернативные формулировки. Они не заменяют исходный запрос. Выдача ограничена пятью страницами; порядок может измениться при обновлении индекса.</p>
@@ -38,7 +38,7 @@
   {{end}}
   <p><a href="/">Вернуться к поиску</a></p>
  {{else}}
-  {{if not .Searched}}<div class="intro"><div class="hero-brand" aria-hidden="true">{{template "brandmark"}}<span>aionet</span></div><h1>Поиск в интернете</h1><p>Собственный поисковый индекс</p></div>{{end}}
+  {{if not .Searched}}<div class="intro"><h1>Поиск в интернете</h1><p>Собственный поисковый индекс</p></div>{{end}}
   <form action="/search" method="get" role="search" class="search-form">
    <label class="search-label" for="q">{{if .Searched}}Поиск в интернете{{else}}Введите поисковый запрос{{end}}</label>
    <div class="bar"><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="Что вы ищете?"><button type="submit">Найти</button>{{if .AI}}<button class="ai-button" type="submit" formaction="/ask">✦ Оля AI</button>{{end}}</div>

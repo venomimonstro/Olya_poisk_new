@@ -16,6 +16,7 @@ func ParseImport(raw string)([]string,error){
  out:=make([]string,0,100);seen:=map[string]bool{}
  for _,line:=range strings.Split(raw,"\n"){
   line=strings.TrimSpace(line);if line==""{continue}
+  if !strings.Contains(line,"://"){line="https://"+line}
   n,e:=NormalizeOrigin(line);if e!=nil{return nil,e}
   if seen[n]{continue};if len(out)>=100{return nil,ErrInvalid};seen[n]=true;out=append(out,n)
  }

@@ -77,3 +77,13 @@ footer a {color:var(--muted)}
 @media (max-width:400px) {.services {gap:2px 10px}.home,.results,.info {padding-left:12px;padding-right:12px}.bar {flex-wrap:wrap}.bar input {flex:1 0 100%}.bar button {flex:1}}
 @media (prefers-reduced-motion:reduce) {.orbit-light,.orbit-core {animation:none}}
 @media (prefers-color-scheme:dark) {:root {--bg:#101925;--ink:#e9f0fb;--muted:#a7b7cd;--line:#304054;--panel:#192739;--link:#91bdff;--visited:#c8a9f1;--focus:#a8ceff;--search-border:#38689b;--button:#2166d2}}
+
+/* AIONET galaxy identity: compact, static and legible at favicon scale. */
+.brand {letter-spacing:-.035em;font-weight:750;gap:8px}
+.brand-mark.galaxy {width:32px;height:32px}
+.galaxy-arm {fill:none;stroke:#1566d9;stroke-width:4.4;stroke-linecap:round}
+.galaxy-second {stroke:#17a8e1}
+.galaxy-core {fill:#1566d9}
+.intro h1 {font-size:clamp(30px,5vw,46px);font-weight:750;letter-spacing:-.045em;line-height:1.15;margin:0 0 12px}
+.intro p {font-size:16px}
+.home {margin-top:clamp(65px,18vh,180px)}

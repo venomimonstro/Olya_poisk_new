@@ -42,16 +42,16 @@ func(h *Admin) SetProxyOrigin(raw string) error {
  h.proxyHost=u.Host;h.proxyOrigin=raw;return nil
 }
 func(h *Admin) SetOpsSnapshot(path string){h.opsPath=path}
-type adminPage struct{CSRF,Message string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported}
+type adminPage struct{CSRF,Message,SearchURL string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported}
 //go:embed admin.css
 var adminCSS string
-var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"></head><body><header><h1>AIONET / Discovery</h1><p>Управление поисковой системой</p></header><main><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><nav><a href="/status">Обзор</a><a href="/">Источники</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
+var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"></head><body><header><h1>AIONET / Discovery</h1><p>Управление поисковой системой</p></header><main><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><nav><a href="/status">Обзор</a><a href="/">Источники</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
-<form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" required></label><label><input type="checkbox" name="reviewed" value="yes">Права проверены</label><button name="action" value="approve">Разрешить / обновить</button><button name="action" value="revoke">Отозвать</button></form>
+<form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" required></label><label><input type="checkbox" name="reviewed" value="yes">Права проверены</label><button name="action" value="approve">Разрешить / обновить</button><button name="action" value="revoke">Заблокировать сайт / исключить из выдачи</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
 <h3>Состояние очереди</h3><table border="1"><tr><th>Состояние</th><th>Тип</th><th>Количество</th><th>Ближайший due_at</th></tr>{{range .Queue}}<tr><td>{{.State}}</td><td>{{.Kind}}</td><td>{{.Count}}</td><td>{{.Earliest}}</td></tr>{{else}}<tr><td colspan="4">Нет заданий</td></tr>{{end}}</table>
 <h3>История политики (последние 50)</h3>{{range .Audit}}<p>{{.At}} · {{.Actor}} · {{.Action}} · {{.Before}} → {{.After}} · {{.Reason}}</p>{{end}}<h3>История ручных заданий (последние 50)</h3>{{range .Seeds}}<p>{{.At}} · {{.Kind}} · job {{.JobID}} · {{.Actor}} · {{.Reason}}</p>{{end}}
-{{else}}<h2>Импорт источников</h2><form method="post" action="/import"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>До 100 адресов, по одному в строке<br><textarea name="origins" rows="8" cols="55" required></textarea></label><br><label>Основание <input name="reason" maxlength="1024" required></label><button>Зарегистрировать</button></form>
+{{else}}<h2>Импорт источников</h2><form method="post" action="/import"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>До 100 адресов, по одному в строке. Можно вводить домены без https://<br><textarea name="origins" rows="8" cols="55" required></textarea></label><br><label>Основание <input name="reason" maxlength="1024" required></label><button>Зарегистрировать</button></form>
 {{range .Imported}}<p>{{.Origin}} · ID {{.ID}} · {{if .Created}}зарегистрирован без разрешения{{else}}уже существует, политика сохранена{{end}}</p>{{end}}
 <h2>Источники</h2><table border="1"><tr><th>ID</th><th>Источник</th><th>Обход / индекс</th><th>Лимит</th></tr>{{range .Sources}}<tr><td>{{.ID}}</td><td><a href="/source?id={{.ID}}">{{.Origin}}</a></td><td>{{.Allowed}} / {{.IndexApproved}}</td><td>{{.DiscoveryLimit}}</td></tr>{{end}}</table>{{if .Next}}<p><a href="/?after={{.Next}}">Далее</a></p>{{end}}
 <h2>Открытые заявки</h2>{{range .Reviews}}<p>{{.Origin}} · {{.RequestedAt}} · подтверждено: {{.Verified}}</p><form method="post" action="/review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><label>Решение <input name="reason" maxlength="512" required></label><button name="action" value="accepted">Принять после отдельного допуска</button><button name="action" value="rejected">Отклонить</button></form>{{end}}{{if .NextReview}}<a href="/reviews?after={{.NextReview}}">Следующие заявки</a>{{end}}{{end}}
@@ -61,7 +61,7 @@ func formFields(r *http.Request,keys ...string)bool{
  if len(r.PostForm)!=len(keys){return false};for _,k:=range keys{if len(r.PostForm[k])!=1{return false}};return true
 }
 func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
- w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY")
+ w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","same-origin");w.Header().Set("X-Frame-Options","DENY")
  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
  peer,_,err:=net.SplitHostPort(r.RemoteAddr)
  ip:=net.ParseIP(peer)
@@ -71,13 +71,14 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
- page:=adminPage{CSRF:h.csrf}
+ searchURL:="http://127.0.0.1:8080/";if h.proxyOrigin!=""{if u,e:=url.Parse(h.proxyOrigin);e==nil{searchURL="http://"+u.Hostname()+"/"}}
+ page:=adminPage{CSRF:h.csrf,SearchURL:searchURL}
  var e error
  if r.Method=="POST"{
   origin:=h.origin;if h.proxyHost!=""&&r.Host==h.proxyHost{origin=h.proxyOrigin}
-  if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=origin{w.WriteHeader(403);return}
+  if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=origin{http.Error(w,"Недопустимый источник формы. Откройте админку по настроенному HTTPS-адресу.",403);return}
   media,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
-  r.Body=http.MaxBytesReader(w,r.Body,128<<10);if r.ParseForm()!=nil||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{w.WriteHeader(403);return}
+  r.Body=http.MaxBytesReader(w,r.Body,128<<10);if r.ParseForm()!=nil||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{http.Error(w,"Форма устарела. Обновите страницу и повторите действие.",403);return}
   get:=r.PostForm.Get
   switch r.URL.Path{
   case "/import":
@@ -98,7 +99,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
    var state string;state,e=h.store.DecideReview(ctx,id,get("action"),get("reason"));page.Message="Результат модерации: "+state
   default:w.WriteHeader(404);return
   }
-  if e!=nil{w.WriteHeader(409);return}
+  if e!=nil{http.Error(w,"Операция не выполнена: проверьте адреса, лимиты и актуальность версии источника.",409);return}
   if r.URL.Path=="/seed"{http.Redirect(w,r,"/source?id="+get("id"),303);return}
   if r.URL.Path=="/review"{http.Redirect(w,r,"/reviews",303);return}
   page.Sources,e=h.store.List(ctx,0,50)

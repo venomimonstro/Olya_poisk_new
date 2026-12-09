@@ -50,3 +50,13 @@ func TestExplicitHTTPSProxyOrigin(t *testing.T){
  }
  for _,raw:=range []string{"http://192.0.2.1","https://192.0.2.1/path","https://user@192.0.2.1"}{if h.SetProxyOrigin(raw)==nil{t.Fatal("invalid origin",raw)}}
 }
+
+func TestBrowserImportBoundary(t *testing.T){
+ password:=strings.Repeat("p",64)
+ h:=&Admin{host:"127.0.0.1:8090",origin:"http://127.0.0.1:8090",csrf:"token",password:sha256.Sum256([]byte(password)),slots:make(chan struct{},2)}
+ if e:=h.SetProxyOrigin("https://192.0.2.1:8443");e!=nil{t.Fatal(e)}
+ for _,tc:=range []struct{origin,token string;want int}{{"https://192.0.2.1:8443","token",400},{"null","token",403},{"https://evil.example","token",403},{"https://192.0.2.1:8443","old",403}}{
+ r:=httptest.NewRequest("POST","/import",strings.NewReader("csrf="+tc.token));r.Host=h.proxyHost;r.RemoteAddr="127.0.0.1:12345";r.SetBasicAuth("operator",password);r.Header.Set("Origin",tc.origin);r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=tc.want||w.Header().Get("Referrer-Policy")!="same-origin"{t.Fatal(tc,w.Code)}
+ }
+}

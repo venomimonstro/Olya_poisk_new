@@ -90,7 +90,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
         serveCSS(w,r)
 		return
-	case "/help","/about","/privacy":
+	case "/help","/about","/privacy","/account":
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return};h.render(w,200,page{Info:r.URL.Path});return
 	case "/":
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
