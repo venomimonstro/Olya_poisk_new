@@ -39,6 +39,17 @@ TimeoutStopSec=60s
             self.assertIn(unittest.mock.call('/usr/bin/systemctl','daemon-reload'),command.call_args_list)
             reset.assert_called_once_with()
 
+    def test_http_sql_omits_trailing_terminator(self):
+        for statement in ('CREATE TABLE example (title text);', 'CREATE TABLE example (title text);\n', 'CREATE TABLE example (title text)'):
+            with self.subTest(statement=statement), patch.object(m,'http',return_value=(200,b'[{"total":0}]')) as http:
+                self.assertEqual(m.sql(statement,'admin'),{'total':0})
+                http.assert_called_once_with('/sql?mode=raw',b'CREATE TABLE example (title text)','admin','text/plain')
+
+    def test_http_sql_rejects_empty_statement(self):
+        with patch.object(m,'http') as http:
+            with self.assertRaises(ValueError):m.sql(' ; ','admin')
+            http.assert_not_called()
+
     def test_inactive_unit_needs_no_reset(self):
         with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
             run.return_value.stdout='LoadState=loaded\nActiveState=inactive\n'

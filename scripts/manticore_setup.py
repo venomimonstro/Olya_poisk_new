@@ -67,6 +67,11 @@ def sql_error(raw):
     return text or 'no response detail'
 
 def sql(statement,cred):
+    # The raw HTTP SQL endpoint expects a single statement without a
+    # statement terminator (unlike the mysql command-line client).
+    statement=statement.strip()
+    if statement.endswith(';'):statement=statement[:-1].rstrip()
+    if not statement:raise ValueError('empty engine SQL statement')
     code,raw=http('/sql?mode=raw',statement.encode(),cred,'text/plain')
     if code!=200:raise ValueError('engine SQL HTTP '+str(code)+': '+sql_error(raw))
     result=json.loads(raw)
