@@ -1,0 +1,33 @@
+[Unit]
+Description=AIONET Olya AI conversational service
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=oly-chat
+Group=oly-chat
+EnvironmentFile=/etc/oly/chat-preview.env
+ExecStart=/usr/local/lib/aionet/oly-chat -origin ${CHAT_ORIGIN} -admin-origin ${CHAT_ADMIN_ORIGIN} -dsn-file /run/credentials/oly-chat.service/postgres_dsn -admin-secret-file /run/credentials/oly-chat.service/ui_password
+LoadCredential=postgres_dsn:/etc/oly/secrets/chat/postgres_dsn
+LoadCredential=ui_password:/etc/oly/secrets/source-admin/ui_password
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=/etc/oly/secrets
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=160M
+TasksMax=48
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=70s
+[Install]
+WantedBy=multi-user.target

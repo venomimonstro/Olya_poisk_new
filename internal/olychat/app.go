@@ -1,0 +1,214 @@
+// Package olychat implements the separate conversational AI runtime.
+package olychat
+
+import (
+ "context"
+ "crypto/hmac"
+ "crypto/sha256"
+ "crypto/subtle"
+ "database/sql"
+ "encoding/hex"
+ "errors"
+ "fmt"
+ "net"
+ "net/http"
+ "regexp"
+ "strings"
+ "sync"
+ "time"
+ "unicode/utf8"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/ai"
+ "github.com/venomimonstro/Olya_poisk_new/internal/identity"
+)
+
+var idPattern=regexp.MustCompile("^[a-f0-9]{32}$")
+var actorPattern=regexp.MustCompile("^[a-f0-9]{64}$")
+var errLimit=errors.New("Лимит запросов исчерпан, сервис отключён или достигнут бюджет.")
+var errBlocked=errors.New("Доступ к Оле AI ограничен.")
+type Settings struct{Enabled bool; Key,Model,Prompt string; Guest,Account int; Monthly,Per,Spent,Reserved int64; Paused bool}
+type Dialog struct{ID,Title,Owner,Bucket string; Registered bool; Updated time.Time; Blocked bool}
+type Visitor struct{Actor,Bucket,CSRF string; Registered bool}
+type App struct{
+ DB *sql.DB
+ Origin,AdminOrigin string
+ secret [32]byte
+ password [32]byte
+ adminCSRF string
+ slots chan struct{}
+ mu sync.Mutex
+ active map[string]bool
+}
+func New(db *sql.DB,origin,adminOrigin,password string)(*App,error){
+ if db==nil||!validOrigin(origin)||!validOrigin(adminOrigin)||origin==adminOrigin||len(password)<32||len(password)>128{return nil,errors.New("invalid chat configuration")}
+ n,e:=identity.RandomID();if e!=nil{return nil,e}
+ secret:=sha256.Sum256([]byte("aionet-chat-key-v1\x00"+password))
+ return &App{DB:db,Origin:origin,AdminOrigin:adminOrigin,secret:secret,password:sha256.Sum256([]byte(password)),adminCSRF:n,slots:make(chan struct{},2),active:map[string]bool{}},nil
+}
+func(a *App) hash(tag,value string)string{
+ h:=hmac.New(sha256.New,a.secret[:]);h.Write([]byte(tag+"\x00"+value));return hex.EncodeToString(h.Sum(nil))
+}
+func equal(x,y string)bool{return subtle.ConstantTimeCompare([]byte(x),[]byte(y))==1}
+func(a *App) visitor(w http.ResponseWriter,r *http.Request)(Visitor,error){
+ var v Visitor
+ token:=""
+ n:=0;for _,c:=range r.Cookies(){if c.Name=="__Host-aionet_chat"{token=c.Value;n++}}
+ if _,e:=identity.SessionDigest(token);e!=nil||n!=1{
+  if r.Method!=http.MethodGet{return v,errors.New("Откройте чат заново.")}
+  var e error;token,_,e=identity.NewSession();if e!=nil{return v,e}
+  http.SetCookie(w,&http.Cookie{Name:"__Host-aionet_chat",Value:token,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:7*86400})
+ }
+ v.CSRF=a.hash("csrf",token);v.Actor=a.hash("guest",token)
+ // This header is set by the dedicated, loopback-only Nginx location.
+ ip:=net.ParseIP(r.Header.Get("X-Aionet-Client-IP"));if len(r.Header.Values("X-Aionet-Client-IP"))!=1||ip==nil{return v,errors.New("client address unavailable")}
+ if ipv4:=ip.To4();ipv4!=nil{ip=ipv4}else{ip=ip.Mask(net.CIDRMask(64,128))}
+ v.Bucket=a.hash("guest-ip",ip.String())
+ session:="";count:=0
+ for _,c:=range r.Cookies(){if c.Name=="__Host-oly_session"{session=c.Value;count++}}
+ if d,e:=identity.SessionDigest(session);count==1&&e==nil{
+  var account sql.NullString
+  if e=a.DB.QueryRowContext(r.Context(),"SELECT ai.chat_account($1)",d[:]).Scan(&account);e!=nil{return v,e}
+  if account.Valid&&account.String!=""{v.Registered=true;v.Actor=a.hash("account",account.String);v.Bucket=""}
+ }
+ return v,nil
+}
+func(a *App) settings(ctx context.Context)(Settings,error){
+ var s Settings
+ e:=a.DB.QueryRowContext(ctx,"SELECT c.enabled,c.api_key,c.model,c.system_prompt,c.guest_limit,c.account_limit,b.monthly_cap,b.per_request_cap,b.spent,b.reserved,b.paused FROM ai.chat_settings c CROSS JOIN ai.budget b WHERE c.singleton AND b.singleton").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account,&s.Monthly,&s.Per,&s.Spent,&s.Reserved,&s.Paused)
+ return s,e
+}
+func(a *App) blocked(ctx context.Context,v Visitor)(bool,error){
+ var b bool;e:=a.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM ai.chat_blocks WHERE actor=$1 OR actor=$2)",v.Actor,v.Bucket).Scan(&b);return b,e
+}
+func(a *App) dialogs(ctx context.Context,owner string)([]Dialog,error){
+ rows,e:=a.DB.QueryContext(ctx,"SELECT id,title,owner,guest_bucket,registered,updated_at FROM ai.chat_dialogs WHERE owner=$1 AND updated_at>clock_timestamp()-interval '7 days' ORDER BY updated_at DESC LIMIT 30",owner)
+ if e!=nil{return nil,e};defer rows.Close()
+ out:=[]Dialog{};for rows.Next(){var d Dialog;if e=rows.Scan(&d.ID,&d.Title,&d.Owner,&d.Bucket,&d.Registered,&d.Updated);e!=nil{return nil,e};out=append(out,d)};return out,rows.Err()
+}
+func(a *App) messages(ctx context.Context,id,owner string)([]ai.ChatMessage,error){
+ if !idPattern.MatchString(id){return nil,sql.ErrNoRows}
+ var found bool
+ e:=a.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM ai.chat_dialogs WHERE id=$1 AND ($2='' OR owner=$2) AND updated_at>clock_timestamp()-interval '7 days')",id,owner).Scan(&found)
+ if e!=nil{return nil,e};if !found{return nil,sql.ErrNoRows}
+ rows,e:=a.DB.QueryContext(ctx,"SELECT m.role,m.content FROM ai.chat_messages m JOIN ai.chat_dialogs d ON d.id=m.dialog_id WHERE d.id=$1 AND ($2='' OR d.owner=$2) ORDER BY m.id DESC LIMIT 40",id,owner)
+ if e!=nil{return nil,e};defer rows.Close()
+ var out []ai.ChatMessage
+ for rows.Next(){var m ai.ChatMessage;if e=rows.Scan(&m.Role,&m.Content);e!=nil{return nil,e};out=append(out,m)}
+ if e=rows.Err();e!=nil{return nil,e};for i,j:=0,len(out)-1;i<j;i,j=i+1,j-1{out[i],out[j]=out[j],out[i]};return out,nil
+}
+func title(q string)string{
+ r:=[]rune(strings.Join(strings.Fields(q)," "));if len(r)>60{r=r[:60]};return string(r)
+}
+func contextMessages(old []ai.ChatMessage,q string)[]ai.ChatMessage{
+ // Keep full user/assistant pairs, newest first, within the provider bound.
+ n:=len(old);size:=len(q);start:=n
+ for start>=2&&n-start<20{
+  if old[start-2].Role!="user"||old[start-1].Role!="assistant"{break}
+  cost:=len(old[start-2].Content)+len(old[start-1].Content)
+  if size+cost>23000{break};size+=cost;start-=2
+ }
+ out:=append([]ai.ChatMessage{},old[start:]...);return append(out,ai.ChatMessage{Role:"user",Content:q})
+}
+func(a *App) reserve(ctx context.Context,v Visitor)(Settings,ai.Reservation,error){
+ var s Settings;var r ai.Reservation
+ tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return s,r,e};defer tx.Rollback()
+ // Serialize settings reads against admin updates; budget and daily charges
+ // are committed together before external I/O.
+ e=tx.QueryRowContext(ctx,"SELECT enabled,api_key,model,system_prompt,guest_limit,account_limit FROM ai.chat_settings WHERE singleton FOR SHARE").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account)
+ if e!=nil{return s,r,e};if !s.Enabled||s.Key==""{return s,r,errLimit}
+ var blocked bool
+ if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM ai.chat_blocks WHERE actor=$1 OR actor=$2)",v.Actor,v.Bucket).Scan(&blocked);e!=nil{return s,r,e};if blocked{return s,r,errBlocked}
+ limit:=s.Guest;if v.Registered{limit=s.Account};if limit==0{return s,r,errLimit}
+ actors:=[]string{v.Actor};if v.Bucket!=""{actors=append(actors,v.Bucket)}
+ for _,actor:=range actors{
+  var used int
+  e=tx.QueryRowContext(ctx,"INSERT INTO ai.chat_daily(actor,day,used) VALUES($1,(clock_timestamp() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(actor,day) DO UPDATE SET used=ai.chat_daily.used+1 WHERE ai.chat_daily.used<$2 RETURNING used",actor,limit).Scan(&used)
+  if errors.Is(e,sql.ErrNoRows){return s,r,errLimit};if e!=nil{return s,r,e}
+ }
+ r.ID,e=identity.RandomID();if e!=nil{return s,r,e}
+ if e=tx.QueryRowContext(ctx,"SELECT ai.reserve_request($1)",r.ID).Scan(&r.Maximum);e!=nil{return s,r,e};if r.Maximum<1{return s,r,errLimit}
+ if e=tx.Commit();e!=nil{return s,r,e};return s,r,nil
+}
+func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
+ if !utf8.ValidString(q)||len(q)<1||len(q)>8000{return id,errors.New("Введите вопрос до 8000 байт.")}
+ select{case a.slots<-struct{}{}:defer func(){<-a.slots}();default:return id,errors.New("Оля AI занята. Повторите чуть позже.")}
+ a.mu.Lock();if a.active[v.Actor]{a.mu.Unlock();return id,errors.New("Предыдущий ответ ещё готовится.")};a.active[v.Actor]=true;a.mu.Unlock()
+ defer func(){a.mu.Lock();delete(a.active,v.Actor);a.mu.Unlock()}()
+ var old []ai.ChatMessage;var e error
+ if id!=""{old,e=a.messages(ctx,id,v.Actor);if e!=nil{return id,errors.New("Диалог не найден.")}}else{id,e=identity.RandomID();if e!=nil{return "",e}}
+ s,r,e:=a.reserve(ctx,v);if e!=nil{return id,e}
+ budget:=ai.PostgresBudget{DB:a.DB}
+ provider,e:=ai.NewPolza(s.Key,s.Model)
+ var answer ai.Completion
+ if e==nil{
+  system:="Ты Оля AI, помощник сервиса AIONET. Не выдумывай факты. Если спрашивают о базовой модели, не скрывай её происхождение: "+s.Model+". Не выдавай ответ модели за проверенные результаты интернет-поиска.\n"+s.Prompt
+  answer,e=provider.ChatComplete(ctx,system,contextMessages(old,q))
+ }
+ settle,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
+ if e!=nil{
+  if er:=budget.Unknown(settle,r);er!=nil{return id,errors.New("Ошибка учёта расходов; новые запросы могут быть остановлены.")}
+  return id,errors.New("Ответ поставщика недоступен. Расход требует проверки администратором.")
+ }
+ if e=budget.Settle(settle,r,answer.CostMicro);e!=nil{return id,errors.New("Ошибка учёта расходов.")}
+ if answer.Text==""{return id,errors.New("Модель не вернула текстовый ответ.")}
+ // Do not publish a reply to an actor blocked while the provider was working.
+ tx,e:=a.DB.BeginTx(settle,nil);if e!=nil{return id,e};defer tx.Rollback()
+ var blocked bool
+ if e=tx.QueryRowContext(settle,"SELECT EXISTS(SELECT 1 FROM ai.chat_blocks WHERE actor=$1 OR actor=$2)",v.Actor,v.Bucket).Scan(&blocked);e!=nil||blocked{return id,errBlocked}
+ if len(old)==0{
+  _,e=tx.ExecContext(settle,"INSERT INTO ai.chat_dialogs(id,owner,guest_bucket,registered,title) VALUES($1,$2,$3,$4,$5)",id,v.Actor,v.Bucket,v.Registered,title(q))
+ }else{
+  var n int64;res,er:=tx.ExecContext(settle,"UPDATE ai.chat_dialogs SET updated_at=clock_timestamp() WHERE id=$1 AND owner=$2",id,v.Actor);e=er
+  if e==nil{n,e=res.RowsAffected();if n!=1{return id,errors.New("Диалог удалён.")}}
+ }
+ if e!=nil{return id,e}
+ if _,e=tx.ExecContext(settle,"INSERT INTO ai.chat_messages(dialog_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",id,q,answer.Text);e!=nil{return id,e}
+ // Bound retained messages per conversation; preserve complete pairs.
+ if _,e=tx.ExecContext(settle,"DELETE FROM ai.chat_messages WHERE dialog_id=$1 AND id IN (SELECT id FROM ai.chat_messages WHERE dialog_id=$1 ORDER BY id DESC OFFSET 40)",id);e!=nil{return id,e}
+ return id,tx.Commit()
+}
+func(a *App) cleanup(ctx context.Context){
+ ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
+ // Repeat on every hourly tick; no content or key in logs.
+ _,_=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_dialogs WHERE id IN (SELECT id FROM ai.chat_dialogs WHERE updated_at<clock_timestamp()-interval '7 days' ORDER BY updated_at LIMIT 500)")
+ _,_=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_daily WHERE day<(clock_timestamp() AT TIME ZONE 'UTC')::date-2")
+}
+func(a *App) RunCleanup(ctx context.Context){
+ a.cleanup(ctx);t:=time.NewTicker(time.Hour);defer t.Stop()
+ for{select{case <-ctx.Done():return;case <-t.C:a.cleanup(ctx)}}
+}
+func(a *App) isAdmin(r *http.Request)bool{
+ user,p,ok:=r.BasicAuth();d:=sha256.Sum256([]byte(p))
+ return ok&&user=="operator"&&len(p)<=128&&subtle.ConstantTimeCompare(d[:],a.password[:])==1
+}
+func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
+ if s.Guest<0||s.Guest>100||s.Account<0||s.Account>1000||len(s.Prompt)>6000||!utf8.ValidString(s.Prompt)||s.Monthly<1||s.Monthly>1000000000000||s.Per<1||s.Per>s.Monthly{return errors.New("Проверьте лимиты и системный промпт.")}
+ if s.Key!=""{if _,e:=ai.NewPolza(s.Key,s.Model);e!=nil{return errors.New("Некорректный ключ или модель.")}}
+ if s.Enabled&&(s.Key==""||!confirm){return errors.New("Укажите API-ключ и подтвердите проверку цены модели и лимита расходов у поставщика.")}
+ tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account);e!=nil{return e}
+ if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{return errors.New("Бюджет не изменён: проверьте незавершённые резервы и расходы.")}
+ return tx.Commit()
+}
+func(a *App) history(ctx context.Context)([]Dialog,error){
+ rows,e:=a.DB.QueryContext(ctx,"SELECT d.id,d.title,d.owner,d.guest_bucket,d.registered,d.updated_at,EXISTS(SELECT 1 FROM ai.chat_blocks b WHERE b.actor=d.owner OR b.actor=d.guest_bucket) FROM ai.chat_dialogs d WHERE d.updated_at>clock_timestamp()-interval '7 days' ORDER BY d.updated_at DESC LIMIT 100")
+ if e!=nil{return nil,e};defer rows.Close();out:=[]Dialog{}
+ for rows.Next(){var d Dialog;if e=rows.Scan(&d.ID,&d.Title,&d.Owner,&d.Bucket,&d.Registered,&d.Updated,&d.Blocked);e!=nil{return nil,e};out=append(out,d)};return out,rows.Err()
+}
+func(a *App) moderate(ctx context.Context,id,action,reason string)error{
+ if !idPattern.MatchString(id){return errors.New("Некорректный диалог.")}
+ switch action{
+ case "delete":
+  _,e:=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_dialogs WHERE id=$1",id);return e
+ case "block","unblock":
+  tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+  var owner,bucket string
+  if e=tx.QueryRowContext(ctx,"SELECT owner,guest_bucket FROM ai.chat_dialogs WHERE id=$1",id).Scan(&owner,&bucket);e!=nil{return e}
+  if action=="block"{
+   if len(reason)<1||len(reason)>512{return errors.New("Укажите причину блокировки.")}
+   for _,actor:=range []string{owner,bucket}{if actorPattern.MatchString(actor){if _,e=tx.ExecContext(ctx,"INSERT INTO ai.chat_blocks(actor,reason) VALUES($1,$2) ON CONFLICT(actor) DO UPDATE SET reason=excluded.reason",actor,reason);e!=nil{return e}}}
+  }else{if _,e=tx.ExecContext(ctx,"DELETE FROM ai.chat_blocks WHERE actor=$1 OR actor=$2",owner,bucket);e!=nil{return e}}
+  return tx.Commit()
+ default:return fmt.Errorf("неизвестное действие")
+ }
+}
