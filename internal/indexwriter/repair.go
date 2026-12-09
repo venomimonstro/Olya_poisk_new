@@ -2,7 +2,6 @@ package indexwriter
 
 import (
  "context"
- "database/sql"
  "errors"
 )
 
