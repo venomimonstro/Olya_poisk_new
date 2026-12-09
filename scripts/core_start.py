@@ -14,6 +14,7 @@ import time
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
+import index_probe
 from host_safety import CORE, rollback_core
 def unit(action,name):
     return bootstrap.command('/usr/bin/systemctl',action,name)
@@ -29,7 +30,7 @@ def request(port,path,body=None,credential=None):
         return r.status,data
     finally:conn.close()
 def index_guard():
-    q=json.dumps({'table':'oly_web','query':{'equals':{'id':1}},'limit':1,'_source':False})
+    q=index_probe.body()
     for login,secret in [('oly_search','search'),('oly_index_writer','worker')]:
         p=pathlib.Path('/etc/oly/secrets')/secret/'index_password'
         raw=bootstrap.read(p,256)
@@ -37,9 +38,10 @@ def index_guard():
         password=raw.decode().strip()
         if not 16<=len(password)<=128 or any(c.isspace() for c in password):raise ValueError('invalid index credential')
         code,data=request(9308,'/search',q,login+':'+password)
-        obj=json.loads(data)
-        if code!=200 or not isinstance(obj,dict) or obj.get('error') or obj.get('timed_out') or not isinstance(obj.get('hits'),dict):
-            raise ValueError('authenticated engine schema probe failed')
+        try:index_probe.check(code,data)
+        except ValueError as e:
+            print('Authenticated engine probe failed: '+str(e),file=sys.stderr,flush=True)
+            raise
     for credential in (None,'oly_search:invalid-probe-password'):
         code,_=request(9308,'/search',q,credential)
         if code not in (401,403):raise ValueError('engine authentication not enforced')

@@ -50,6 +50,19 @@ TimeoutStopSec=60s
             with self.assertRaises(ValueError):m.sql(' ; ','admin')
             http.assert_not_called()
 
+    def test_probe_uses_documented_manticore_json(self):
+        import json
+        with patch.object(m,'http',return_value=(200,b'{"hits":{"total":0,"hits":[]}}')) as http:
+            self.assertEqual(m.index_probe.check(*m.query('admin')),0)
+            args=http.call_args.args
+            self.assertEqual(args[0],'/search')
+            self.assertEqual(json.loads(args[1]),{'table':'oly_web','query':{'match_all':{}},'limit':1,'_source':['document_id']})
+
+    def test_probe_rejects_error(self):
+        for code,raw in ((400,b'{}'),(200,b'{"error":"failure"}'),(200,b'{"hits":{"total":0}}')):
+            with self.subTest(code=code,raw=raw),self.assertRaises(ValueError):
+                m.index_probe.check(code,raw)
+
     def test_inactive_unit_needs_no_reset(self):
         with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
             run.return_value.stdout='LoadState=loaded\nActiveState=inactive\n'

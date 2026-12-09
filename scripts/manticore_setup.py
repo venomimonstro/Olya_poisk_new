@@ -19,6 +19,7 @@ import time
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
 import provision
+import index_probe
 
 UNIT='oly-index.service'
 CONF=pathlib.Path('/etc/oly/manticore.conf')
@@ -84,17 +85,14 @@ def sql(statement,cred):
         raise ValueError('engine SQL error: '+msg)
     return item
 def query(cred):
-    return http('/search',json.dumps({'table':'oly_web','query':{'equals':{'id':1}},'limit':1,'_source':False}),cred)
+    return http('/search',index_probe.body(),cred)
 def verify(users,admin):
     for who in (None,'oly_search:invalid-password'):
         code,_=query(who)
         if code!=401:raise ValueError('engine anonymous/invalid authentication not denied')
     for name,pw in users.items():
         code,raw=query(name+':'+pw)
-        if code!=200:raise ValueError('engine read grant unavailable')
-        obj=json.loads(raw)
-        if not isinstance(obj,dict) or obj.get('error') or obj.get('warning') or obj.get('timed_out') or not isinstance(obj.get('hits'),dict):
-            raise ValueError('engine read response invalid')
+        index_probe.check(code,raw)
     # Fresh empty table only. A harmless nonexistent ID tests actual write
     # denial and writer permission without creating a visible document.
     for name,pw in users.items():
@@ -150,7 +148,21 @@ def recoverable_prebootstrap_state():
     for d,label in ((DATA,'data-permissions'),(LOG,'log-permissions')):
         st=d.stat()
         if st.st_uid!=uid or st.st_mode&0o077:return False,label
+    # The earlier create-table phase may already have succeeded. Resume
+    # permits only the dedicated local index, never an unrelated table.
+    try:
+        meta=json.loads(read_index_owned(DATA/'manticore.json'))
+    except (ValueError,TypeError,OSError,KeyError):return False,'index-metadata-invalid'
+    if not isinstance(meta,dict) or meta.get('clusters')!={} or not isinstance(meta.get('indexes'),dict):
+        return False,'index-metadata-invalid'
+    indexes=meta['indexes']
+    if set(indexes)-{'oly_web'}:return False,'unexpected-index'
     allowed={'auth.json','binlog','manticore.json','state.sql'}
+    if 'oly_web' in indexes:
+        table=DATA/'oly_web'
+        if not table.is_dir() or table.is_symlink() or table.stat().st_uid!=uid:
+            return False,'index-directory-invalid'
+        allowed.add('oly_web')
     extra=set(p.name for p in DATA.iterdir())-allowed
     if extra:return False,'unexpected-data-entry'
     state=DATA/'state.sql'
@@ -355,14 +367,29 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
                 if not admin_ready(admin):raise ValueError('administrator unavailable after bootstrap/restart')
         else:raise ValueError('invalid recovery auth state')
         phase='create-index-schema'
+        # SHOW TABLES uses the live engine, not merely the on-disk files.
+        tables=sql('SHOW TABLES',admin).get('data')
+        if not isinstance(tables,list) or any(not isinstance(row,dict) for row in tables):
+            raise ValueError('invalid table inventory')
+        names={str(row.get('Index',row.get('Table',row.get('index',row.get('table',''))))) for row in tables}
+        if names-{'oly_web'}:raise ValueError('unexpected tables in dedicated index')
+        if 'oly_web' not in names:
+            try:sql(ddl,admin)
+            except ValueError as e:
+                print(str(e),file=sys.stderr,flush=True)
+                raise
+        phase='verify-index-schema'
         try:
-            sql(ddl,admin)
+            fields=sql('DESCRIBE oly_web',admin).get('data')
+            required={'id','document_id','site_id','host','active_hint','revision_digest','title','headings','body','url','snippet'}
+            if not isinstance(fields,list) or any(not isinstance(row,dict) for row in fields) or {row.get('Field') for row in fields}!=required:
+                raise ValueError('unexpected oly_web field inventory')
+            code,raw=query(admin)
+            if code!=200:raise ValueError('index search probe HTTP '+str(code)+': '+sql_error(raw))
+            if index_probe.check(code,raw)!=0:raise ValueError('initial installation requires an empty index')
         except ValueError as e:
             print(str(e),file=sys.stderr,flush=True)
             raise
-        phase='verify-index-schema'
-        probe=query(admin)
-        if probe[0]!=200:raise ValueError('index schema not queryable after create')
         phase='create-runtime-users'
         for name,pw in users.items():
             try:sql("CREATE USER '"+name+"' IDENTIFIED BY '"+pw+"'",admin)
@@ -373,9 +400,11 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
         phase='verify-permissions'
         verify(users,admin)
         return {'index':'oly_web','authenticated':True,'reader_write_denied':True,'index_started':True,'public_access_enabled':False}
-    except BaseException:
-        # Preserve partial data and secrets for diagnosis; never wipe or retry
-        # over an existing authentication store.
+    except BaseException as e:
+        # Do not log SQL containing passwords or raw tokens. Fixed phase and
+        # exception class are safe for other stages.
+        print('Index stage error type: '+type(e).__name__,file=sys.stderr,flush=True)
+        # Preserve partial data and secrets for diagnosis.
         try:command('/usr/bin/systemctl','stop',UNIT)
         except (OSError,ValueError,subprocess.SubprocessError):pass
         print('Index initialization failed at: '+phase,file=sys.stderr,flush=True)
