@@ -12,3 +12,13 @@ func TestCatalogJob(t *testing.T){
  if startCatalog(dir,catalogURL,100)==nil{t.Fatal("duplicate job")}
  for _,s:=range []string{"https://example.com/","https://www.liveinternet.ru/rating/ru/?x=1","http://www.liveinternet.ru/rating/ru/"}{if validCatalogURL(s){t.Fatal(s)}}
 }
+
+func TestCatalogCategoryURL(t *testing.T){
+ raw:="https://www.liveinternet.ru/rating/ru/#period=month;geo=ru;group=auto;"
+ j,e:=parseCatalogURL(raw);if e!=nil||catalogTarget(j)!="https://www.liveinternet.ru/rating/ru/auto/month.tsv?page=1"{t.Fatal(j,e)}
+ dir:=t.TempDir();if e=startCatalog(dir,raw,100);e!=nil{t.Fatal(e)}
+ j,e=loadCatalog(dir);if e!=nil||j.Group!="auto"||j.Period!="month"||j.RatingURL!=raw{t.Fatal(j,e)}
+ j.Page=2;if e=saveCatalog(dir,j);e!=nil{t.Fatal(e)}
+ j,e=loadCatalog(dir);if e!=nil||catalogTarget(j)!="https://www.liveinternet.ru/rating/ru/auto/month.tsv?page=2"{t.Fatal(j,e)}
+ for _,f:=range []string{"group=../auto","group=auto;group=other","geo=us","period=bad","page=0","group=auto%2Ffoo","unknown=x"}{if validCatalogURL("https://www.liveinternet.ru/rating/ru/#"+f){t.Fatal(f)}}
+}

@@ -14,6 +14,8 @@ import (
  "net/url"
  "os"
  "path/filepath"
+ "regexp"
+ "strconv"
  "strings"
  "syscall"
  "time"
@@ -28,12 +30,33 @@ const catalogURL="https://www.liveinternet.ru/rating/ru/#geo=ru;"
 type CatalogJob struct{
  Limit,Page,Found,Added,Existing,Skipped int
  State,Message string
+ Geo,Group,Period,RatingURL string
+ StartPage int
  Seen map[string]bool
  Pages map[string]bool
 }
-func validCatalogURL(raw string)bool{
+var catalogGroup=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
+func parseCatalogURL(raw string)(CatalogJob,error){
+ j:=CatalogJob{Geo:"ru",Period:"today",Page:1,StartPage:1,RatingURL:raw}
  u,e:=url.Parse(raw)
- return e==nil&&u.Scheme=="https"&&u.Host==catalogHost&&u.User==nil&&u.Path=="/rating/ru/"&&u.RawQuery==""&&!u.ForceQuery&&(u.Fragment==""||u.Fragment=="geo=ru;")
+ if len(raw)>1024||e!=nil||u.Scheme!="https"||u.Host!=catalogHost||u.User!=nil||u.Path!="/rating/ru/"||u.RawQuery!=""||u.ForceQuery{return j,ErrInvalid}
+ seen:=map[string]bool{}
+ for _,item:=range strings.Split(strings.TrimSuffix(u.Fragment,";"),";"){
+  if item==""{if u.Fragment==""{continue};return j,ErrInvalid}
+  k,v,ok:=strings.Cut(item,"=");if !ok||seen[k]{return j,ErrInvalid};seen[k]=true
+  switch k{
+  case "geo":if v!="ru"{return j,ErrInvalid};j.Geo=v
+  case "group":if !catalogGroup.MatchString(v){return j,ErrInvalid};j.Group=v
+  case "period":switch v{case "today","day","week","month":j.Period=v;default:return j,ErrInvalid}
+  case "page":n,e:=strconv.Atoi(v);if e!=nil||n<1||n>2000||strconv.Itoa(n)!=v{return j,ErrInvalid};j.Page=n;j.StartPage=n
+  default:return j,ErrInvalid
+  }
+ }
+ return j,nil
+}
+func validCatalogURL(raw string)bool{_,e:=parseCatalogURL(raw);return e==nil}
+func catalogTarget(j CatalogJob)string{
+ return fmt.Sprintf("https://%s/rating/%s/%s/%s.tsv?page=%d",catalogHost,j.Geo,j.Group,j.Period,j.Page)
 }
 func catalogLock(dir string)(*os.File,error){
  f,e:=os.OpenFile(filepath.Join(dir,"lock"),os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW,0600);if e!=nil{return nil,e}
@@ -43,7 +66,10 @@ func loadCatalog(dir string)(CatalogJob,error){
  var j CatalogJob
  f,e:=os.OpenFile(filepath.Join(dir,"job.json"),os.O_RDONLY|syscall.O_NOFOLLOW,0);if e!=nil{return j,e};defer f.Close()
  b,e:=io.ReadAll(io.LimitReader(f,8<<20));if e!=nil{return j,e};e=json.Unmarshal(b,&j)
- if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||j.Seen==nil||j.Pages==nil{return j,ErrInvalid};return j,nil
+ if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||j.Seen==nil||j.Pages==nil{return j,ErrInvalid}
+ if j.RatingURL==""{j.RatingURL=catalogURL;j.Geo="ru";j.Period="today";j.StartPage=1}
+ spec,e:=parseCatalogURL(j.RatingURL);if e!=nil||j.Geo!=spec.Geo||j.Group!=spec.Group||j.Period!=spec.Period||j.StartPage!=spec.StartPage||j.Page<j.StartPage{return j,ErrInvalid}
+ return j,nil
 }
 func saveCatalog(dir string,j CatalogJob)error{
  b,e:=json.Marshal(j);if e!=nil{return e}
@@ -53,12 +79,12 @@ func saveCatalog(dir string,j CatalogJob)error{
  d,e:=os.Open(dir);if e!=nil{return e};defer d.Close();return d.Sync()
 }
 func startCatalog(dir,raw string,limit int)error{
- if !validCatalogURL(raw)||limit<1||limit>30000{return ErrInvalid}
+ j,err:=parseCatalogURL(raw);if err!=nil||limit<1||limit>30000{return ErrInvalid}
  f,e:=catalogLock(dir);if e!=nil{return e};defer f.Close()
  old,e:=loadCatalog(dir)
  if e==nil&&old.State=="queued"{return errors.New("import already queued")}
  if e!=nil&&!os.IsNotExist(e){return e}
- return saveCatalog(dir,CatalogJob{Limit:limit,Page:1,State:"queued",Seen:map[string]bool{},Pages:map[string]bool{}})
+ j.Limit=limit;j.State="queued";j.Seen=map[string]bool{};j.Pages=map[string]bool{};return saveCatalog(dir,j)
 }
 func catalogClient()*http.Client{
  tr:=&http.Transport{DisableKeepAlives:true,Proxy:nil,DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){
@@ -113,7 +139,7 @@ func RunCatalog(ctx context.Context,s Store)error{
  raw,status,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
  if e!=nil||status!=200{return fail("robots.txt недоступен: импорт остановлен")}
  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
- target:=fmt.Sprintf("https://%s/rating/ru//today.tsv?page=%d",catalogHost,j.Page)
+ target:=catalogTarget(j)
  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
  if robots.CrawlDelay>30*time.Second{return fail("Crawl-delay превышает интервал импортера")}
  b,status,e:=catalogFetch(ctx,c,target,512<<10);if e!=nil||status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
@@ -127,7 +153,7 @@ func RunCatalog(ctx context.Context,s Store)error{
   batch=append(batch,site)
  }
  if len(batch)>0{
-  rows,e:=s.Import(ctx,strings.Join(batch,"\n"),"LiveInternet: обнаружение кандидатов; индексация не разрешена")
+  rows,e:=s.Import(ctx,strings.Join(batch,"\n"),"LiveInternet: "+j.Geo+"/"+j.Group+"/"+j.Period+"; кандидаты без допуска")
   if e!=nil{return fail("Не удалось зарегистрировать пакет источников")}
   for _,row:=range rows{j.Seen[row.Origin]=true;j.Found++;if row.Created{j.Added++}else{j.Existing++}}
  }
