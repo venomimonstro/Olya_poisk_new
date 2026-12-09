@@ -33,11 +33,29 @@ IPAddressAllow=localhost
 TimeoutStopSec=60s
 '''
         expected=current.replace(b'TimeoutStopSec=60s',b'TimeoutStopSec=10s')+b'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n'
-        with patch.object(m.bootstrap,'read',return_value=current), patch.object(m.bootstrap,'atomic') as atomic, patch.object(m,'command') as command:
+        with patch.object(m.bootstrap,'read',return_value=current), patch.object(m.bootstrap,'atomic') as atomic, patch.object(m,'command') as command, patch.object(m,'reset_index_failed') as reset:
             m.reconcile_unit(Path('/etc/systemd/system/oly-index.service'),expected)
             atomic.assert_called_once_with(Path('/etc/systemd/system/oly-index.service'),expected,0o644)
             self.assertIn(unittest.mock.call('/usr/bin/systemctl','daemon-reload'),command.call_args_list)
-            self.assertIn(unittest.mock.call('/usr/bin/systemctl','reset-failed',m.UNIT),command.call_args_list)
+            reset.assert_called_once_with()
+
+    def test_inactive_unit_needs_no_reset(self):
+        with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
+            run.return_value.stdout='LoadState=loaded\nActiveState=inactive\n'
+            m.reset_index_failed()
+            command.assert_not_called()
+
+    def test_failed_unit_reset(self):
+        with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
+            run.return_value.stdout='LoadState=loaded\nActiveState=failed\n'
+            m.reset_index_failed()
+            command.assert_called_once_with('/usr/bin/systemctl','reset-failed',m.UNIT)
+
+    def test_unchanged_unit_skips_rewrite(self):
+        with patch.object(m.bootstrap,'read',return_value=b'unit'), patch.object(m.bootstrap,'atomic') as atomic, patch.object(m,'reset_index_failed') as reset:
+            m.reconcile_unit(Path('/etc/systemd/system/oly-index.service'),b'unit')
+            atomic.assert_not_called()
+            reset.assert_called_once_with()
 
     def test_reconcile_refuses_foreign_exec(self):
         current=b'''Description=AIONET dedicated private Manticore index

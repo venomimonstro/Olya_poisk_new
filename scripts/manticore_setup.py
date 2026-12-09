@@ -221,10 +221,24 @@ def saved_password(path):
         raise ValueError('invalid saved index credential')
     return raw.decode().strip()
 
+def reset_index_failed():
+    # systemd garbage-collects inactive units. Querying the unit loads its
+    # definition; an inactive unit has no failed state to reset.
+    result=subprocess.run(['/usr/bin/systemctl','show','--property=LoadState','--property=ActiveState',UNIT],
+        env=bootstrap.ENV,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+        timeout=10,check=True,text=True)
+    state=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+    if state.get('LoadState')!='loaded':
+        raise ValueError('index unit definition not loaded')
+    if state.get('ActiveState')=='failed':
+        command('/usr/bin/systemctl','reset-failed',UNIT)
+    elif state.get('ActiveState')!='inactive':
+        raise ValueError('index unit not inactive')
+
 def reconcile_unit(unit_path,expected):
     current=bootstrap.read(unit_path)
     if current==expected:
-        command('/usr/bin/systemctl','reset-failed',UNIT)
+        reset_index_failed()
         return
     text=current.decode(errors='strict')
     required=(
@@ -248,7 +262,7 @@ def reconcile_unit(unit_path,expected):
         raise ValueError('unexpected executable directive in index unit')
     bootstrap.atomic(unit_path,expected,0o644)
     command('/usr/bin/systemctl','daemon-reload')
-    command('/usr/bin/systemctl','reset-failed',UNIT)
+    reset_index_failed()
 
 def resume(payload):
     phase='stopped-services'
