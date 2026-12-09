@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+from install_permissions import ensure_mode_directory
+
 ROOT=pathlib.Path('/opt/oly')
 UNITS=('oly-search.service','oly-worker.service','oly-crawl.service','oly-fetch.socket','oly-fetch.service','oly-fetch-egress.service','oly-id.service','oly-id-retention.service','oly-id-retention.timer','oly-workspace.service','oly-metrics.service','oly-metrics-retention.service','oly-metrics-retention.timer','oly-api.service','oly-billing.service','oly-siterank.service','oly-siterank.timer','oly-coverage.service','oly-coverage.timer','oly-source-admin.service')
 NAME=re.compile(r'oly-[a-z-]{1,32}')
@@ -106,8 +109,9 @@ def prepare(apply):
             command('/usr/sbin/useradd','--system','--no-create-home','--home-dir','/nonexistent','--shell','/usr/sbin/nologin','--gid',primary.get(u,u),u);record=pwd.getpwnam(u)
         if not 0<record.pw_uid<1000 or record.pw_gid!=grp.getgrnam(primary.get(u,u)).gr_gid or record.pw_shell not in ('/usr/sbin/nologin','/sbin/nologin','/bin/false'):raise ValueError('unsafe existing service account')
     for d,mode in ((ETC,0o755),(ETC/'secrets',0o700),(ETC/'examples',0o755),(ETC/'nginx',0o755)):
-        d.mkdir(mode=mode,exist_ok=True);secure_dir(d)
-        if d.name=='secrets' and d.stat().st_mode&0o077:raise ValueError('secrets directory not private')
+        secure_dir(d.parent)
+        ensure_mode_directory(d,mode)
+        secure_dir(d)
     for f in configs:
         dest=ETC/'examples'/f.name
         if not dest.exists():atomic(dest,read(f),0o644)

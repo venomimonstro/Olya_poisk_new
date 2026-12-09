@@ -81,6 +81,8 @@ def start():
                 code,_=request(8080,'/readyz')
                 if code==204:
                     preview_guard()
+                    if any(unit('is-active',name).strip()!='active' for name in CORE):
+                        raise ValueError('core service stopped during readiness checks')
                     return {'core_started':list(CORE),'search_ready':True,'admin_ready':True,'search_preview_ready':True,'production_ready':False}
             except (OSError,http.client.HTTPException,ValueError):pass
             time.sleep(1)

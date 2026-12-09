@@ -20,7 +20,7 @@ var managedUnits=[]string{
  "oly-search.service","oly-worker.service","oly-crawl.service","oly-fetch.socket","oly-fetch.service","oly-fetch-egress.service",
  "oly-id.service","oly-id-retention.timer","oly-id-retention.service","oly-workspace.service",
  "oly-metrics.service","oly-metrics-retention.timer","oly-metrics-retention.service","oly-api.service",
- "oly-billing.service","oly-siterank.service","oly-siterank.timer","oly-coverage.service","oly-coverage.timer","oly-source-admin.service",
+ "oly-billing.service","oly-siterank.service","oly-siterank.timer","oly-coverage.service","oly-coverage.timer","oly-source-admin.service","oly-index.service",
 }
 
 func stoppedUnits()error{
@@ -50,8 +50,7 @@ func install(args []string)error{
  if e:=release.TrustedDir("/opt");e!=nil{return e}
  // No replacement of an existing unmanaged directory or symlink.
  for _,dir:=range []string{"/opt/aionet","/opt/aionet/releases"}{
-  if e:=os.Mkdir(dir,0755);e!=nil&&!errors.Is(e,os.ErrExist){return e}
-  if e:=release.TrustedDir(dir);e!=nil{return e}
+  if e:=release.EnsureRuntimeDirectory(dir);e!=nil{return e}
  }
  raw,e:=readLimited(*manifest,release.MaxManifest);if e!=nil{return e}
  sigraw,e:=readLimited(*signature,256);if e!=nil{return e}

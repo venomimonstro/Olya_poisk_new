@@ -8,13 +8,16 @@ import (
  "crypto/sha256"
  "encoding/hex"
  "encoding/json"
+ "fmt"
  "os"
  "path/filepath"
  "testing"
 )
 func bundle(t *testing.T,bad string)([]byte,[]byte,[]byte,ed25519.PublicKey){
  t.Helper();var b bytes.Buffer;z:=zip.NewWriter(&b)
- for _,name:=range []string{"bin/olyctl","bin/oly-lab","bin/oly-service","bin/oly-fetch","bin/oly-id","bin/oly-workspace","bin/oly-metrics","bin/oly-seed","bin/oly-source","bin/oly-replay","bin/oly-index-check","db/migrations/0001_identity.sql","deploy/config/search.example.json"}{w,e:=z.Create(name);if e!=nil{t.Fatal(e)};w.Write([]byte("fixture"))}
+ paths:=append([]string(nil),requiredInstallPaths...)
+ for i:=2;i<70;i++{paths=append(paths,fmt.Sprintf("db/migrations/%04d_fixture.sql",i))}
+ for _,name:=range paths{w,e:=z.Create(name);if e!=nil{t.Fatal(e)};w.Write([]byte("fixture"))}
  if bad!=""{h:=&zip.FileHeader{Name:bad};if bad=="docs/link.txt"{h.SetMode(os.ModeSymlink|0777)};w,e:=z.CreateHeader(h);if e!=nil{t.Fatal(e)};w.Write([]byte("invalid"))}
  if e:=z.Close();e!=nil{t.Fatal(e)}
  sum:=sha256.Sum256(b.Bytes());raw,e:=json.Marshal(Manifest{1,"1.0.0","release.zip",int64(b.Len()),hex.EncodeToString(sum[:])});if e!=nil{t.Fatal(e)}

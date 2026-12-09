@@ -12,18 +12,6 @@ import (
  "syscall"
 )
 
-// TrustedDir checks the entire directory chain. No writable-by-other-users
-// ancestor or symlink is allowed in the system installation layout.
-func TrustedDir(dir string) error {
- if !filepath.IsAbs(dir)||filepath.Clean(dir)!=dir{return errors.New("absolute canonical directory required")}
- for p:=dir;;p=filepath.Dir(p){
-  st,e:=os.Lstat(p);if e!=nil{return e}
-  owner,ok:=st.Sys().(*syscall.Stat_t)
-  if !ok||owner.Uid!=0||!st.IsDir()||st.Mode().Perm()&0022!=0{return errors.New("untrusted installation directory")}
-  if p=="/"{return nil}
- }
-}
-
 func syncPath(path string)error{
  f,e:=os.Open(path);if e!=nil{return e};defer f.Close();return f.Sync()
 }
@@ -64,6 +52,7 @@ func Install(releases,current,filename,minimum string,raw,sig []byte,key ed25519
  // Permit runtime users to traverse and execute only the public payload.
  // The signed ZIP and receipt remain private (0600).
  payload:=filepath.Join(staged,"payload")
+ if e=requireInstallPayload(payload);e!=nil{return m,e}
  e=filepath.WalkDir(payload,func(p string,d fs.DirEntry,err error)error{
   if err!=nil{return err}
   if d.IsDir(){return os.Chmod(p,0755)}
