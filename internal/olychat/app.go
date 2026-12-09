@@ -185,6 +185,12 @@ func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
  if s.Guest<0||s.Guest>100||s.Account<0||s.Account>1000||len(s.Prompt)>6000||!utf8.ValidString(s.Prompt)||s.Monthly<1||s.Monthly>1000000000000||s.Per<1||s.Per>s.Monthly{return errors.New("Проверьте лимиты и системный промпт.")}
  if s.Key!=""{if _,e:=ai.NewPolza(s.Key,s.Model);e!=nil{return errors.New("Некорректный ключ или модель.")}}
  if s.Enabled&&(s.Key==""||!confirm){return errors.New("Укажите API-ключ и подтвердите проверку цены модели и лимита расходов у поставщика.")}
+ if s.Enabled{
+  p,e:=ai.NewPolza(s.Key,s.Model);if e!=nil{return e}
+  models,e:=p.Models(ctx);if e!=nil{return e}
+  found:=false;for _,id:=range models{if id==s.Model{found=true;break}}
+  if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}
+ }
  tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account);e!=nil{return e}
  if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{return errors.New("Бюджет не изменён: проверьте незавершённые резервы и расходы.")}
