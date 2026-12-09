@@ -58,9 +58,14 @@ def sql(statement,cred):
     code,raw=http('/sql?mode=raw',statement.encode(),cred,'text/plain')
     if code!=200:raise ValueError('engine SQL rejected')
     result=json.loads(raw)
-    if not isinstance(result,list) or len(result)!=1 or not isinstance(result[0],dict) or result[0].get('error') or result[0].get('warning'):
+    if not isinstance(result,list) or len(result)!=1 or not isinstance(result[0],dict):
         raise ValueError('invalid engine SQL acknowledgment')
-    return result[0]
+    item=result[0]
+    if item.get('warning'):raise ValueError('engine SQL warning')
+    if item.get('error'):
+        msg=str(item.get('error',''))[:240].replace('\n',' ')
+        raise ValueError('engine SQL error: '+msg)
+    return item
 def query(cred):
     return http('/search',json.dumps({'table':'oly_web','query':{'equals':{'id':1}},'limit':1,'_source':False}),cred)
 def verify(users,admin):
@@ -168,6 +173,8 @@ def load_schema(payload):
     ddl='\n'.join(line for line in schema.splitlines() if not line.lstrip().startswith('--')).strip()
     if not ddl.startswith('CREATE TABLE oly_web (') or ddl.count(';')!=1 or not ddl.endswith(';'):
         raise ValueError('unexpected index schema')
+    if "morphology='stem_enru'" not in ddl:
+        raise ValueError('portable built-in morphology required')
     return ddl
 
 def prepare(payload,ddl):
@@ -291,10 +298,23 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
                 if not admin_ready(admin):raise ValueError('administrator unavailable after bootstrap/restart')
         else:raise ValueError('invalid recovery auth state')
         phase='create-index-schema'
-        sql(ddl,admin)
+        try:
+            sql(ddl,admin)
+        except ValueError as e:
+            # Resume is idempotent only when the intended table already exists.
+            # Any other DDL error is fatal and visible as a bounded diagnostic.
+            msg=str(e)
+            if 'already exists' not in msg.lower():
+                print(msg,file=sys.stderr,flush=True)
+                raise
+        phase='verify-index-schema'
+        probe=query(admin)
+        if probe[0]!=200:raise ValueError('index schema not queryable after create')
         phase='create-runtime-users'
         for name,pw in users.items():
-            sql("CREATE USER '"+name+"' IDENTIFIED BY '"+pw+"'",admin)
+            try:sql("CREATE USER '"+name+"' IDENTIFIED BY '"+pw+"'",admin)
+            except ValueError as e:
+                if 'already exists' not in str(e).lower():raise
             sql("GRANT read ON 'oly_web' TO '"+name+"'",admin)
             if name=='oly_index_writer':sql("GRANT write ON 'oly_web' TO '"+name+"'",admin)
         phase='verify-permissions'

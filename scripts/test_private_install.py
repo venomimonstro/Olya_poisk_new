@@ -52,3 +52,13 @@ class ResumeInstallTests(unittest.TestCase):
         self.assertEqual(argv[0][-1],'resume')
         self.assertIn('private_tls.py',argv[1][2])
         self.assertIn('core_start.py',argv[2][2])
+
+class PortableManticoreSchemaTests(unittest.TestCase):
+    def test_schema_uses_builtin_morphology(self):
+        raw=pathlib.Path(__file__).resolve().parents[1].joinpath('db/manticore/001_web.sql').read_text()
+        self.assertIn("morphology='stem_enru'",raw)
+        self.assertNotIn('lemmatize_ru',raw)
+    def test_index_unit_has_bounded_stop(self):
+        raw=pathlib.Path(__file__).resolve().parents[1].joinpath('deploy/systemd/oly-index.service').read_text()
+        self.assertIn('TimeoutStopSec=10s',raw)
+        self.assertIn('AF_NETLINK',raw)
