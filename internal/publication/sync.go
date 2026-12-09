@@ -31,7 +31,7 @@ func (r *Registry) cursor() (int64,bool) {
  r.mu.RLock(); defer r.mu.RUnlock()
  return r.version,r.valid && fresh(r.observed,time.Now())
 }
-func (r *Registry) invalidate() { r.mu.Lock(); r.valid=false; r.mu.Unlock() }
+func (r *Registry) invalidate() { r.mu.Lock(); r.invalidateLocked(); r.mu.Unlock() }
 
 // Step is serialized. A known gap immediately invalidates the registry. A
 // database failure does not refresh its lease; existing results expire at TTL.
@@ -58,11 +58,11 @@ func (s *Synchronizer) Step(ctx context.Context) error {
  // Apply under a single registry lock so readers never see a partial batch.
  r:=s.registry;r.mu.Lock();defer r.mu.Unlock()
  if !r.valid || r.version!=cursor || !fresh(observed,time.Now()) || observed.Before(r.observed) {
-  r.valid=false;return errors.New("publication state changed during synchronization")
+  r.invalidateLocked();return errors.New("publication state changed during synchronization")
  }
  for _,e:=range events {
   if e.RevisionID==0 {delete(r.entries,e.DocumentID)} else {
-   if _,ok:=r.entries[e.DocumentID];!ok&&len(r.entries)>=r.limit {r.valid=false;return errors.New("publication capacity exceeded")}
+   if _,ok:=r.entries[e.DocumentID];!ok&&len(r.entries)>=r.limit {r.invalidateLocked();return errors.New("publication capacity exceeded")}
    r.entries[e.DocumentID]=e.RevisionID
   }
  }
@@ -70,7 +70,17 @@ func (s *Synchronizer) Step(ctx context.Context) error {
  return nil
 }
 func(s *Synchronizer) reload(ctx context.Context) error {
+ // Reload is called only for an invalid, expired or incomplete snapshot.
+ // Drop the obsolete allocation before reading the next one.
+ s.registry.invalidate()
  observed:=time.Now();head,entries,err:=s.source.Snapshot(ctx,s.registry.limit)
  if err!=nil{return err};if ctx.Err()!=nil{return ctx.Err()}
- return s.registry.Replace(head,entries,observed)
+ // PostgresSource allocates a private map per Snapshot and never retains it.
+ // Other Source implementations retain the defensive copy contract.
+ switch s.source.(type){
+ case PostgresSource,*PostgresSource:
+  return s.registry.replace(head,entries,observed,true)
+ default:
+  return s.registry.Replace(head,entries,observed)
+ }
 }
