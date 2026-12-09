@@ -115,8 +115,12 @@ def empty_auth_store(path):
     except (ValueError,TypeError):return False
     if obj=={}:return True
     if not isinstance(obj,dict):return False
+    # Manticore 32.x initializes auth.json as {"version": <int>} before the
+    # first administrator exists. Optional collections, when present, must
+    # still be empty.
+    if 'version' in obj and (type(obj['version']) is not int or obj['version']<1):return False
     users=obj.get('users',[]);perms=obj.get('permissions',[])
-    return isinstance(users,list) and not users and isinstance(perms,list) and not perms and set(obj)<= {'users','permissions'}
+    return isinstance(users,list) and not users and isinstance(perms,list) and not perms and set(obj)<= {'version','users','permissions'}
 
 def recoverable_prebootstrap_state():
     # Return a fixed diagnostic label only; never expose auth material.
@@ -204,9 +208,15 @@ def resume(payload):
         bootstrap.stopped()
         phase='prebootstrap-state'
         ensure_free(resume=True)
+        # Recovery is intentionally driven by the currently reviewed checkout
+        # containing this script, not by the previously activated payload that
+        # caused the interrupted first install.
+        recovery_root=pathlib.Path(__file__).resolve().parents[1]
+        phase='recovery-root'
+        bootstrap.secure_dir(recovery_root)
         phase='config-match'
-        expected_unit=bootstrap.read(payload/'deploy/systemd'/UNIT)
         if bootstrap.read(CONF)!=CONFIG:raise ValueError('prepared index config differs')
+        expected_unit=bootstrap.read(recovery_root/'deploy/systemd'/UNIT)
         phase='unit-match'
         unit_path=pathlib.Path('/etc/systemd/system')/UNIT
         current_unit=bootstrap.read(unit_path)
@@ -220,7 +230,7 @@ def resume(payload):
         phase='saved-runtime-credentials'
         users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
         phase='schema-load'
-        ddl=load_schema(payload)
+        ddl=load_schema(recovery_root)
         phase='initialize'
         return initialize(ddl,admin_pw,users)
     except (ValueError,OSError,KeyError,subprocess.SubprocessError) as e:
