@@ -63,6 +63,29 @@ TimeoutStopSec=60s
             with self.subTest(code=code,raw=raw),self.assertRaises(ValueError):
                 m.index_probe.check(code,raw)
 
+    def test_schema_validation_accepts_raw_http_key_casing_and_int_alias(self):
+        rows=[
+            {'field':'id','type':'bigint','properties':''},
+            {'Field':'document_id','Type':'bigint','Properties':''},
+            {'Field':'site_id','Type':'bigint','Properties':''},
+            {'Field':'host','Type':'string','Properties':'attribute'},
+            {'Field':'active_hint','Type':'uint','Properties':''},
+            {'Field':'revision_digest','Type':'string','Properties':'attribute'},
+            {'Field':'title','Type':'text','Properties':'indexed stored'},
+            {'Field':'headings','Type':'text','Properties':'indexed'},
+            {'Field':'body','Type':'text','Properties':'indexed'},
+            {'Field':'url','Type':'text','Properties':'stored'},
+            {'Field':'snippet','Type':'text','Properties':'stored'},
+        ]
+        self.assertTrue(m.validate_schema_rows(rows))
+
+    def test_schema_validation_rejects_missing_or_wrong_field(self):
+        rows=[
+            {'Field':'id','Type':'bigint','Properties':''},
+            {'Field':'document_id','Type':'bigint','Properties':''},
+        ]
+        with self.assertRaises(ValueError):m.validate_schema_rows(rows)
+
     def test_inactive_unit_needs_no_reset(self):
         with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
             run.return_value.stdout='LoadState=loaded\nActiveState=inactive\n'

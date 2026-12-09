@@ -333,6 +333,39 @@ def admin_ready(admin):
     except (ValueError,OSError,http_client.HTTPException,json.JSONDecodeError):
         return False
 
+
+def validate_schema_rows(rows):
+    if not isinstance(rows,list) or not rows or any(not isinstance(row,dict) for row in rows):
+        raise ValueError('invalid oly_web schema response')
+    normalized={}
+    for row in rows:
+        lower={str(k).lower():v for k,v in row.items()}
+        name=str(lower.get('field','')).strip()
+        typ=str(lower.get('type','')).strip().lower()
+        props=' '.join(str(lower.get('properties','')).lower().split())
+        if not name or name in normalized:raise ValueError('invalid oly_web field row')
+        normalized[name]=(typ,props)
+    expected={
+        'id':({'bigint'},set()),
+        'document_id':({'bigint'},set()),
+        'site_id':({'bigint'},set()),
+        'host':({'string'},set()),
+        'active_hint':({'int','integer','uint'},set()),
+        'revision_digest':({'string'},set()),
+        'title':({'text'}, {'indexed','stored'}),
+        'headings':({'text'}, {'indexed'}),
+        'body':({'text'}, {'indexed'}),
+        'url':({'text'}, {'stored'}),
+        'snippet':({'text'}, {'stored'}),
+    }
+    if set(normalized)!=set(expected):raise ValueError('unexpected oly_web field inventory')
+    for name,(types,required_props) in expected.items():
+        typ,props=normalized[name]
+        if typ not in types:raise ValueError('unexpected oly_web field type: '+name)
+        tokens=set(props.split())
+        if not required_props.issubset(tokens):raise ValueError('unexpected oly_web field properties: '+name)
+    return True
+
 def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
     phase='start-service'
     try:
@@ -381,9 +414,7 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
         phase='verify-index-schema'
         try:
             fields=sql('DESCRIBE oly_web',admin).get('data')
-            required={'id','document_id','site_id','host','active_hint','revision_digest','title','headings','body','url','snippet'}
-            if not isinstance(fields,list) or any(not isinstance(row,dict) for row in fields) or {row.get('Field') for row in fields}!=required:
-                raise ValueError('unexpected oly_web field inventory')
+            validate_schema_rows(fields)
             code,raw=query(admin)
             if code!=200:raise ValueError('index search probe HTTP '+str(code)+': '+sql_error(raw))
             if index_probe.check(code,raw)!=0:raise ValueError('initial installation requires an empty index')
