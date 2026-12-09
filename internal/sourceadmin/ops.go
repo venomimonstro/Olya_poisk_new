@@ -62,8 +62,8 @@ var opsLayout=template.Must(template.New("ops").Funcs(template.FuncMap{
  "mem":func(v *uint64)string{if v==nil{return "нет данных"};return formatMetric(float64(*v)/(1<<20))},
  "u":func(v *uint64)string{if v==nil{return "нет данных"};return formatMetric(float64(*v))},
  "f":func(v *float64)string{if v==nil{return "нет данных"};return formatMetric(*v)},
-}).Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AIONET / Infrastructure</title></head><body>
-<nav><a href="/">Источники</a> · <a href="/reviews">Заявки</a> · <a href="/ops">Обновить отчёт</a></nav>
+}).Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AIONET / Infrastructure</title><link rel="stylesheet" href="/admin.css"></head><body>
+<nav><a href="/status">Обзор</a> · <a href="/">Источники</a> · <a href="/reviews">Заявки</a> · <a href="/ops">Обновить отчёт</a></nav>
 <h1>AIONET / Инфраструктура</h1><p>Версия {{.Release}} · снимок {{.ObservedAt.Format "02.01.2006 15:04:05 MST"}}</p>
 {{if .Stale}}<p role="alert"><strong>Устаревшие данные: снимок старше 5 минут. Не используйте для оперативного управления.</strong></p>{{end}}
 <h2>Сервисы</h2><table border="1"><thead><tr><th>Сервис</th><th>Состояние</th><th>CPU, ядер</th><th>RAM, MiB</th><th>Лимит, MiB</th><th>Задачи</th><th>IO PSI %</th><th>OOM</th></tr></thead><tbody>{{range .Units}}<tr><td>{{.Name}}</td><td>{{.Loaded}} / {{.Active}}</td><td>{{f .CPUCores}}</td><td>{{mem .MemoryBytes}}</td><td>{{mem .MemoryLimit}}</td><td>{{u .Tasks}}</td><td>{{f .IOPressure}}</td><td>{{u .OOMKills}}</td></tr>{{end}}</tbody></table>
@@ -73,7 +73,10 @@ var opsLayout=template.Must(template.New("ops").Funcs(template.FuncMap{
 <h2>Обслуживание</h2><p>Снимок обновляется командой ops_snapshot.py. Изменение лимитов: ops_limits.py. Установка, обновление, резервное копирование и восстановление — только через проверенные операторские процедуры. Веб-панель не исполняет команды.</p></body></html>`))
 func formatMetric(v float64)string{return strconv.FormatFloat(v,'f',2,64)}
 func serveOps(w http.ResponseWriter,path string){
- s,e:=LoadOps(path,time.Now());if e!=nil{http.Error(w,"Infrastructure snapshot unavailable",503);return}
+ s,e:=LoadOps(path,time.Now());if e!=nil{
+ w.Header().Set("Content-Type","text/html; charset=utf-8");w.WriteHeader(503)
+ w.Write([]byte("<!doctype html><html lang='ru'><meta charset='utf-8'><link rel='stylesheet' href='/admin.css'><title>Инфраструктура</title><main><h1>Снимок инфраструктуры недоступен</h1><p>Соберите защищённый снимок командой ops_snapshot.py на сервере. Отсутствие данных не означает отсутствие ошибок.</p><a href='/status'>К обзору</a></main></html>"));return
+ }
  var b bytes.Buffer
  if opsLayout.Execute(&b,s)!=nil||b.Len()>256<<10{w.WriteHeader(500);return}
  w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b.Bytes())

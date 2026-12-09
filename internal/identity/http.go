@@ -33,7 +33,7 @@ func NewHandler(a Authenticator,m Mailer,origin string,parallel int)(*Handler,er
 }
 type SecurityBackend interface{SecurityOverview(context.Context,string)(SecurityView,error);RevokeSessions(context.Context,string,string)(bool,error)}
 type page struct{CSRF,Challenge,Message,Account string;Security *SecurityView}
-var tpl=template.Must(template.New("login").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AIONET ID</title><link rel="stylesheet" href="/auth.css"></head><body><main><h1>AIONET ID</h1>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}{{if .Account}}<p>Вы вошли в AIONET ID.</p><p><a href="/workspace">Перейти в личный кабинет</a> · <a href="/account">Безопасность аккаунта</a></p>{{end}}{{if .Security}}<h2>Безопасность аккаунта</h2><p>{{.Security.Email}}</p><h3>Активные сессии</h3>{{range .Security.Sessions}}<div><p>{{if .Current}}Текущая сессия{{else}}Другая сессия{{end}} · {{.Created.Format "02.01.2006 15:04 MST"}}<br>Активность: {{.Seen.Format "02.01.2006 15:04 MST"}} · до {{.Expires.Format "02.01.2006 15:04 MST"}}</p><form method="post" action="/auth/revoke-session"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="target" value="{{.ID}}"><button>Завершить</button></form></div>{{end}}<form method="post" action="/auth/revoke-session"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="target" value="others"><button>Завершить все другие сессии</button></form><h3>Последние события</h3>{{range .Security.Events}}<p>{{if eq .Action "session_created"}}Создание сессии{{else}}Завершение сессии{{end}} · {{.At.Format "02.01.2006 15:04 MST"}}</p>{{else}}<p>Нет записей.</p>{{end}}{{else if .Challenge}}<form method="post" action="/auth/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><label for="code">Код из письма</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required><button>Войти</button></form>{{else}}<form method="post" action="/auth/request"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="email">Почта @mail.ru</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required><button>Получить код</button></form>{{end}}<div class="actions"><form method="post" action="/auth/session"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Проверить сессию</button></form><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Выйти</button></form></div><a href="/">Начать заново</a> · <a href="/account">Мои сессии</a></main></body></html>`))
+var tpl=template.Must(template.New("login").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AIONET ID</title><link rel="stylesheet" href="/auth.css"></head><body><main><h1>AIONET ID</h1>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}{{if .Account}}<p>Вы вошли в AIONET ID.</p><p><a href="/workspace">Перейти в личный кабинет</a> · <a href="/account">Безопасность аккаунта</a></p>{{end}}{{if .Security}}<h2>Безопасность аккаунта</h2><p>{{.Security.Email}}</p><h3>Активные сессии</h3>{{range .Security.Sessions}}<div><p>{{if .Current}}Текущая сессия{{else}}Другая сессия{{end}} · {{.Created.Format "02.01.2006 15:04 MST"}}<br>Активность: {{.Seen.Format "02.01.2006 15:04 MST"}} · до {{.Expires.Format "02.01.2006 15:04 MST"}}</p><form method="post" action="/auth/revoke-session"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="target" value="{{.ID}}"><button>Завершить</button></form></div>{{end}}<form method="post" action="/auth/revoke-session"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="target" value="others"><button>Завершить все другие сессии</button></form><h3>Последние события</h3>{{range .Security.Events}}<p>{{if eq .Action "session_created"}}Создание сессии{{else}}Завершение сессии{{end}} · {{.At.Format "02.01.2006 15:04 MST"}}</p>{{else}}<p>Нет записей.</p>{{end}}{{else if .Account}}<p>Ваша сессия активна.</p>{{else if .Challenge}}<form method="post" action="/auth/verify"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="challenge" value="{{.Challenge}}"><label for="code">Код из письма</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required><button>Войти</button></form>{{else}}<form method="post" action="/auth/request"><input type="hidden" name="csrf" value="{{.CSRF}}"><label for="email">Почта @mail.ru</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required><button>Получить код</button></form>{{end}}<div class="actions"><form method="post" action="/auth/session"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Проверить сессию</button></form><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Выйти</button></form></div><a href="/">Начать заново</a> · <a href="/account">Мои сессии</a></main></body></html>`))
 const css=`*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#20242b;font:16px/1.5 system-ui,sans-serif}main{max-width:460px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #e0e2e7;border-radius:16px}h1{font-size:30px;margin:0 0 24px}form{display:flex;flex-direction:column;gap:12px;margin:16px 0}input,button{padding:12px;border:1px solid #b8bdc6;border-radius:8px;font:inherit}button{background:#225dc5;color:white;cursor:pointer}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{background:#eef1f6;color:#24272b}a{color:#174ea6}@media(max-width:520px){main{margin:16px;padding:24px}}`
 
 func onlyCookie(r *http.Request,name string)(string,bool){
@@ -73,14 +73,21 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
    token,e:=csrf(w,r);if e!=nil{w.WriteHeader(503);return};h.render(w,200,page{CSRF:token,Account:"active",Security:&v});return
   case "/":
    token,e:=csrf(w,r);if e!=nil{w.WriteHeader(503);return}
-   h.render(w,200,page{CSRF:token});return
+   p:=page{CSRF:token}
+   if session,ok:=onlyCookie(r,sessionCookie);ok{
+    select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
+    account,clear,err:=resumeSession(r.Context(),session,h.auth.Authenticate)
+    if err!=nil{p.Message="Не удалось проверить сессию. Повторите попытку.";h.render(w,503,p);return}
+    if clear{setCookie(w,sessionCookie,"",-1)}else{p.Account=account}
+   }
+   h.render(w,200,p);return
   default:http.NotFound(w,r);return
   }
  }
  if r.Method!=http.MethodPost{w.WriteHeader(405);return}
  if len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"))
- if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+ if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  r.Body=http.MaxBytesReader(w,r.Body,2048)
  if e=r.ParseForm();e!=nil{w.WriteHeader(400);return}
@@ -106,12 +113,15 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if !form(r,"csrf","challenge","code"){w.WriteHeader(400);return}
   id,code:=r.PostForm.Get("challenge"),r.PostForm.Get("code")
   if !noncePattern.MatchString(id)||!codePattern.MatchString(code){w.WriteHeader(400);return}
+  fresh,_,e:=NewSession();if e!=nil{w.WriteHeader(503);return}
   s,e:=h.auth.Verify(ctx,id,code)
   if e!=nil{p.Message="Код недействителен или истёк.";p.Challenge=id;status:=403;if !errors.Is(e,ErrDenied){status=503};h.render(w,status,p);return}
   if _,e=SessionDigest(s.Token);e!=nil||s.AccountID==""{w.WriteHeader(503);return}
   // Rotate CSRF after login, and replace any previous browser session.
-  fresh,_,e:=NewSession();if e!=nil{w.WriteHeader(503);return}
-  if session!=""&&session!=s.Token{if e=h.auth.Logout(ctx,session);e!=nil&&!errors.Is(e,ErrDenied){w.WriteHeader(503);return}}
+  if session!=""&&session!=s.Token{if e=h.auth.Logout(ctx,session);e!=nil&&!errors.Is(e,ErrDenied){
+   cleanup,stop:=context.WithTimeout(context.Background(),2*time.Second)
+   _=h.auth.Logout(cleanup,s.Token);stop();w.WriteHeader(503);return
+  }}
   setCookie(w,sessionCookie,s.Token,86400);setCookie(w,csrfCookie,fresh,3600)
   p.CSRF=fresh;p.Account=s.AccountID;p.Message="Вход выполнен.";h.render(w,200,p)
  case "/auth/session":

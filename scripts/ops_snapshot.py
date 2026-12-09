@@ -13,12 +13,13 @@ import time
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
+from install_permissions import ensure_mode_directory
 import ops_model
 import resource_baseline as resource
 
 OUT = pathlib.Path('/etc/oly/ops/snapshot.json')
 UNITS = ('oly-search.service','oly-worker.service','oly-crawl.service',
-         'oly-fetch.service','oly-index.service','oly-id.service','oly-workspace.service')
+         'oly-fetch.service','oly-fetch.socket','oly-fetch-egress.service','oly-index.service','oly-id.service','oly-workspace.service','oly-source-admin.service')
 MAX = 256 << 10
 
 
@@ -112,7 +113,8 @@ def main():
     bootstrap.payload()
     # Snapshot contains only aggregate infrastructure data, no secrets,
     # URLs, raw SQL or request payloads. Directory readable by local UI user.
-    OUT.parent.mkdir(mode=0o755,exist_ok=True)
+    bootstrap.secure_dir(OUT.parent.parent)
+    ensure_mode_directory(OUT.parent,0o755)
     bootstrap.secure_dir(OUT.parent)
     data=json.dumps(capture(args),ensure_ascii=False,allow_nan=False).encode()
     if len(data)>MAX:raise ValueError('snapshot limit')

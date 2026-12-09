@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from install_profile import network_args
+from startup_preflight import check_ports, checked_stage, StageFailure
 
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C', 'SYSTEMD_PAGER': 'cat'}
 VERSION = re.compile(r'(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})')
@@ -71,7 +72,7 @@ def run_stage(stage):
 def execute(a, run=run_stage):
     completed = []
     for stage in commands(a):
-        verify_receipt(stage[0], run(stage))
+        checked_stage(stage[0], lambda: run(stage), lambda result: verify_receipt(stage[0], result))
         completed.append(stage[0])
     return {'completed': completed, 'admin_url': 'http://127.0.0.1:8090/',
             'search_preview_url': 'http://127.0.0.1:8080/', 'admin_login': 'operator',
@@ -98,6 +99,7 @@ def main():
         for path in ('/opt/oly', '/etc/oly', '/var/lib/oly-index'):
             if os.path.lexists(path):
                 raise ValueError('existing or partial installation: inspect and resume manually')
+        checked_stage('local-port-preflight', check_ports, lambda _: None)
         if a.install_packages:
             policy = trusted_file('/usr/sbin/policy-rc.d')
             with open(policy, 'rb') as f:
@@ -109,6 +111,8 @@ def main():
                 if not pathlib.Path(binary).is_file():
                     raise ValueError('required reviewed package missing')
         print(json.dumps(execute(a), ensure_ascii=False))
+    except StageFailure as exc:
+        p.exit(1, str(exc) + '. Preserve partial state; no public launch.\n')
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         p.exit(1, 'Installation stopped. Preserve partial state; inspect protected host diagnostics. No public launch.\n')
 

@@ -102,18 +102,6 @@ func (c *candidateCache) put(key cacheKey, batches [][]Hit, started, now time.Ti
 	if rows == 0 {
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.purge(now)
-	if el := c.entries[key]; el != nil {
-		if !started.After(el.Value.(*candidateEntry).started) {
-			return
-		}
-		c.remove(el)
-	}
-	for c.lru.Len() >= candidateCacheEntries || c.bytes+size > candidateCacheBytes {
-		c.remove(c.lru.Back())
-	}
 	// Clone strings as well as slices so small substrings cannot retain an
 	// unbounded response buffer. Only the cache owns these immutable batches.
 	owned := make([][]Hit, len(batches))
@@ -126,6 +114,19 @@ func (c *candidateCache) put(key cacheKey, batches [][]Hit, started, now time.Ti
 			h.Snippet = strings.Clone(h.Snippet)
 			owned[i][j] = h
 		}
+	}
+	// Copy outside the global cache mutex; recheck insertion order under lock.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.purge(now)
+	if el := c.entries[key]; el != nil {
+		if !started.After(el.Value.(*candidateEntry).started) {
+			return
+		}
+		c.remove(el)
+	}
+	for c.lru.Len() >= candidateCacheEntries || c.bytes+size > candidateCacheBytes {
+		c.remove(c.lru.Back())
 	}
 	c.entries[key] = c.lru.PushFront(&candidateEntry{key: key, batches: owned, started: started, bytes: size})
 	c.bytes += size

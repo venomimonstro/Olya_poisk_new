@@ -44,3 +44,16 @@ func TestSMTPConfig(t *testing.T){
  for _,host:=range []string{"127.0.0.1","https://smtp.example.org","smtp.example.org:25","x\r\n.example.org"}{if _,e:=NewSMTP(host,"user","secret","sender@example.org");e==nil{t.Fatal(host)}}
  if _,e:=NewSMTP("smtp.example.org","user","secret","sender@example.org\r\nBcc: other@example.org");e==nil{t.Fatal("header injection")}
 }
+
+func TestHomeResumesExistingSession(t *testing.T){
+ a:=&fakeAuth{}
+ h,e:=NewHandler(a,fakeMail{},"https://id.example.org",2);if e!=nil{t.Fatal(e)}
+ token,_,e:=NewSession();if e!=nil{t.Fatal(e)}
+ r:=httptest.NewRequest("GET","/",nil);r.AddCookie(&http.Cookie{Name:sessionCookie,Value:token})
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r)
+ if w.Code!=200||!strings.Contains(w.Body.String(),"Ваша сессия активна.")||strings.Contains(w.Body.String(),"/auth/request"){t.Fatal(w.Code,w.Body.String())}
+ r=httptest.NewRequest("GET","/",nil);r.AddCookie(&http.Cookie{Name:sessionCookie,Value:"invalid"})
+ w=httptest.NewRecorder();h.ServeHTTP(w,r)
+ cleared:=false;for _,c:=range w.Result().Cookies(){if c.Name==sessionCookie&&c.MaxAge<0{cleared=true}}
+ if w.Code!=200||!cleared{t.Fatal("stale cookie was not removed",w.Code)}
+}

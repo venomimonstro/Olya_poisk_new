@@ -27,3 +27,14 @@ func TestPrivateAdminBoundary(t *testing.T){
   if w.Code!=tc.want{t.Fatal(tc,w.Code)}
  }
 }
+
+func TestAdminStylesRequireLogin(t *testing.T){
+ password:=strings.Repeat("p",64)
+ h:=&Admin{host:"127.0.0.1:8090",origin:"http://127.0.0.1:8090",password:sha256.Sum256([]byte(password)),slots:make(chan struct{},2)}
+ for _,auth:=range []bool{false,true}{
+  req:=httptest.NewRequest("GET","/admin.css",nil);req.Host=h.host;req.RemoteAddr="127.0.0.1:50000"
+  if auth{req.SetBasicAuth("operator",password)}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,req)
+  if !auth&&w.Code!=401||auth&&(w.Code!=200||w.Header().Get("Content-Type")!="text/css; charset=utf-8"||!strings.Contains(w.Body.String(),"--blue")){t.Fatal(auth,w.Code)}
+ }
+}

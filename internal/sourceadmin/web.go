@@ -7,6 +7,7 @@ import (
  "crypto/sha256"
  "crypto/subtle"
  "encoding/hex"
+ _ "embed"
  "html/template"
  "mime"
  "net"
@@ -36,7 +37,9 @@ func NewAdmin(s AdminBackend,host,secret string)(*Admin,error){
 }
 func(h *Admin) SetOpsSnapshot(path string){h.opsPath=path}
 type adminPage struct{CSRF,Message string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported}
-var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Discovery</title></head><body><h1>AIONET / Discovery</h1><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><p><a href="/">Реестр</a> · <a href="/reviews">Заявки Webmaster</a> · <a href="/ops">Инфраструктура</a> · <a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">Открыть поиск (через SSH-туннель)</a></p>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
+//go:embed admin.css
+var adminCSS string
+var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"></head><body><header><h1>AIONET / Discovery</h1><p>Управление поисковой системой</p></header><main><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><nav><a href="/status">Обзор</a><a href="/">Источники</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
 <form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" required></label><label><input type="checkbox" name="reviewed" value="yes">Права проверены</label><button name="action" value="approve">Разрешить / обновить</button><button name="action" value="revoke">Отозвать</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
@@ -46,14 +49,14 @@ var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html 
 {{range .Imported}}<p>{{.Origin}} · ID {{.ID}} · {{if .Created}}зарегистрирован без разрешения{{else}}уже существует, политика сохранена{{end}}</p>{{end}}
 <h2>Источники</h2><table border="1"><tr><th>ID</th><th>Источник</th><th>Обход / индекс</th><th>Лимит</th></tr>{{range .Sources}}<tr><td>{{.ID}}</td><td><a href="/source?id={{.ID}}">{{.Origin}}</a></td><td>{{.Allowed}} / {{.IndexApproved}}</td><td>{{.DiscoveryLimit}}</td></tr>{{end}}</table>{{if .Next}}<p><a href="/?after={{.Next}}">Далее</a></p>{{end}}
 <h2>Открытые заявки</h2>{{range .Reviews}}<p>{{.Origin}} · {{.RequestedAt}} · подтверждено: {{.Verified}}</p><form method="post" action="/review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><label>Решение <input name="reason" maxlength="512" required></label><button name="action" value="accepted">Принять после отдельного допуска</button><button name="action" value="rejected">Отклонить</button></form>{{end}}{{if .NextReview}}<a href="/reviews?after={{.NextReview}}">Следующие заявки</a>{{end}}{{end}}
-</body></html>`))
+</main></body></html>`))
 func intParam(s string)(int64,error){n,e:=strconv.ParseInt(s,10,64);if e!=nil||n<0||strconv.FormatInt(n,10)!=s{return 0,ErrInvalid};return n,nil}
 func formFields(r *http.Request,keys ...string)bool{
  if len(r.PostForm)!=len(keys){return false};for _,k:=range keys{if len(r.PostForm[k])!=1{return false}};return true
 }
 func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer");w.Header().Set("X-Frame-Options","DENY")
- w.Header().Set("Content-Security-Policy","default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+ w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
  peer,_,err:=net.SplitHostPort(r.RemoteAddr)
  ip:=net.ParseIP(peer)
  if err!=nil||ip==nil||!ip.IsLoopback()||r.Host!=h.host||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1||r.Header.Get("Sec-Fetch-Site")=="cross-site"{w.WriteHeader(403);return}
@@ -89,11 +92,22 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   default:w.WriteHeader(404);return
   }
   if e!=nil{w.WriteHeader(409);return}
+  if r.URL.Path=="/seed"{http.Redirect(w,r,"/source?id="+get("id"),303);return}
+  if r.URL.Path=="/review"{http.Redirect(w,r,"/reviews",303);return}
+  page.Sources,e=h.store.List(ctx,0,50)
+  if e!=nil{w.WriteHeader(503);return}
+  if len(page.Sources)==50{page.Next=page.Sources[49].ID}
  }else if r.Method!="GET"{w.WriteHeader(405);return}
  if r.Method=="GET"{
   if len(r.URL.RawQuery)>128{w.WriteHeader(400);return}
   q,err:=url.ParseQuery(r.URL.RawQuery);if err!=nil{w.WriteHeader(400);return}
   switch r.URL.Path{
+  case "/admin.css":
+   if len(q)!=0{w.WriteHeader(400);return}
+   w.Header().Set("Content-Type","text/css; charset=utf-8");w.Write([]byte(adminCSS));return
+  case "/status":
+   if len(q)!=0{w.WriteHeader(400);return}
+   h.serveOverview(w,ctx);return
   case "/ops":
    if len(q)!=0||r.URL.ForceQuery{w.WriteHeader(400);return};if h.opsPath==""{w.WriteHeader(404);return};serveOps(w,h.opsPath);return
   case "/source":

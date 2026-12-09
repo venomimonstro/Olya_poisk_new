@@ -12,6 +12,7 @@ sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 import bootstrap
 from host_safety import require_stage_result
 from install_profile import network_args
+from startup_preflight import checked_stage, StageFailure
 
 def stages(version,prefixes,resolver):
     if not re.fullmatch(r'[1-9][0-9]?',version):
@@ -46,7 +47,7 @@ def run_stage(payload,stage):
 def execute(payload,version,prefixes,resolver,run=run_stage):
     completed=[]
     for stage in stages(version,prefixes,resolver):
-        require_stage_result(stage, run(payload,stage))
+        checked_stage(stage[0]+':'+stage[1][0], lambda: run(payload,stage), lambda result: require_stage_result(stage,result))
         completed.append(stage[0]+':'+stage[1][0])
     return {'completed':completed,'private_core_started':True,'tls_prepared':True,
         'admin_ready':True,'search_preview_ready':True,'public_access_enabled':False,'production_ready':False}
@@ -83,6 +84,8 @@ def main():
 
 if __name__=='__main__':
     try:main()
+    except StageFailure as e:
+        print(str(e),file=sys.stderr);sys.exit(1)
     except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:
         # Error message from child is intentionally not echoed. Never delete
         # partial state or retry initialization over an existing cluster.

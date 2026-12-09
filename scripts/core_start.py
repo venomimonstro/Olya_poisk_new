@@ -54,6 +54,9 @@ def preview_guard():
         if code!=401:raise ValueError('administrator authentication not enforced')
     code,body=request(8090,'/',credential='operator:'+password)
     if code!=200 or b'AIONET / Discovery' not in body:raise ValueError('administrator interface not ready')
+    for route,marker in (('/status','AIONET / Обзор'.encode()),('/admin.css',b'--blue')):
+        code,body=request(8090,route,credential='operator:'+password)
+        if code!=200 or marker not in body:raise ValueError('administrator dashboard asset not ready')
     for path,marker in (('/',b'AIONET'),('/search?q=aionet',b'AIONET'),('/assets/search.css',b'--bg')):
         code,body=request(8080,path)
         if code!=200 or marker not in body:raise ValueError('search preview not ready')

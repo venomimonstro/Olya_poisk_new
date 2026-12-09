@@ -20,7 +20,7 @@ func writeInstallFixture(t *testing.T,root string){
 func TestInstallPayloadCompleteness(t *testing.T){
  root:=t.TempDir();writeInstallFixture(t,root)
  if e:=requireInstallPayload(root);e!=nil{t.Fatal(e)}
- for _,name:=range []string{"scripts/private_install.py","bin/oly-index-check","deploy/systemd/oly-index.service","deploy/db/ai_wordstat_roles.sql","db/migrations/0070_ai_budget_boundary.sql","db/migrations/0035_fixture.sql"}{
+ for _,name:=range []string{"scripts/private_install.py","scripts/startup_preflight.py","bin/oly-index-check","deploy/systemd/oly-index.service","deploy/db/ai_wordstat_roles.sql","db/migrations/0070_ai_budget_boundary.sql","db/migrations/0035_fixture.sql"}{
   p:=filepath.Join(root,name)
   if e:=os.Remove(p);e!=nil{t.Fatal(e)}
   if e:=requireInstallPayload(root);e==nil{t.Fatal("missing asset accepted",name)}
