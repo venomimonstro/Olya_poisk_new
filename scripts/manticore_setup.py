@@ -334,38 +334,28 @@ def admin_ready(admin):
         return False
 
 
-def validate_schema_rows(rows):
-    if not isinstance(rows,list) or not rows or any(not isinstance(row,dict) for row in rows):
-        raise ValueError('invalid oly_web schema response')
-    normalized={}
-    for row in rows:
-        lower={str(k).lower():v for k,v in row.items()}
-        name=str(lower.get('field','')).strip()
-        typ=str(lower.get('type','')).strip().lower()
-        props=' '.join(str(lower.get('properties','')).lower().split())
-        if not name or name in normalized:raise ValueError('invalid oly_web field row')
-        normalized[name]=(typ,props)
-    expected={
-        'id':({'bigint'},set()),
-        'document_id':({'bigint'},set()),
-        'site_id':({'bigint'},set()),
-        'host':({'string'},set()),
-        'active_hint':({'int','integer','uint'},set()),
-        'revision_digest':({'string'},set()),
-        'title':({'text'}, {'indexed','stored'}),
-        'headings':({'text'}, {'indexed'}),
-        'body':({'text'}, {'indexed'}),
-        'url':({'text'}, {'stored'}),
-        'snippet':({'text'}, {'stored'}),
-    }
-    if set(normalized)!=set(expected):raise ValueError('unexpected oly_web field inventory')
-    for name,(types,required_props) in expected.items():
-        typ,props=normalized[name]
-        if typ not in types:raise ValueError('unexpected oly_web field type: '+name)
-        tokens=set(props.split())
-        if not required_props.issubset(tokens):raise ValueError('unexpected oly_web field properties: '+name)
-    return True
+def flatten_strings(value):
+    out=[]
+    if isinstance(value,str):out.append(value)
+    elif isinstance(value,dict):
+        for v in value.values():out.extend(flatten_strings(v))
+    elif isinstance(value,list):
+        for v in value:out.extend(flatten_strings(v))
+    return out
 
+def validate_show_create(result):
+    strings=flatten_strings(result)
+    ddl=next((s for s in strings if 'create table' in s.lower() and 'oly_web' in s.lower()),None)
+    if not ddl:raise ValueError('SHOW CREATE TABLE did not return oly_web definition')
+    normalized=' '.join(ddl.lower().replace('`','').replace('\n',' ').split())
+    fields=('document_id','site_id','host','active_hint','revision_digest','title','headings','body','url','snippet')
+    missing=[name for name in fields if not re.search(r'(^|[ ( ,])'+re.escape(name)+r'([ ,)])',normalized)]
+    if missing:raise ValueError('SHOW CREATE TABLE missing required fields')
+    for token in ("morphology='stem_en'","index_exact_words='1'","index_field_lengths='1'"):
+        if token not in normalized:raise ValueError('SHOW CREATE TABLE missing required setting')
+    if 'title text' not in normalized or 'url text' not in normalized or 'snippet text' not in normalized:
+        raise ValueError('SHOW CREATE TABLE missing required text columns')
+    return True
 def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
     phase='start-service'
     try:
@@ -413,8 +403,7 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
                 raise
         phase='verify-index-schema'
         try:
-            fields=sql('DESCRIBE oly_web',admin).get('data')
-            validate_schema_rows(fields)
+            validate_show_create(sql('SHOW CREATE TABLE oly_web',admin))
             code,raw=query(admin)
             if code!=200:raise ValueError('index search probe HTTP '+str(code)+': '+sql_error(raw))
             if index_probe.check(code,raw)!=0:raise ValueError('initial installation requires an empty index')
