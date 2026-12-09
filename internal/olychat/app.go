@@ -187,6 +187,7 @@ func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
  if s.Enabled&&(s.Key==""||!confirm){return errors.New("Укажите API-ключ и подтвердите проверку цены модели и лимита расходов у поставщика.")}
  if s.Enabled{
   p,e:=ai.NewPolza(s.Key,s.Model);if e!=nil{return e}
+  if _,e=p.Balance(ctx);e!=nil{return e}
   models,e:=p.Models(ctx);if e!=nil{return e}
   found:=false;for _,id:=range models{if id==s.Model{found=true;break}}
   if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}

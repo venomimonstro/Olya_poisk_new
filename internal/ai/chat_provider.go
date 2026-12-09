@@ -5,6 +5,7 @@ import(
  "context"
  "encoding/json"
  "errors"
+ "fmt"
  "io"
  "net/http"
  "sort"
@@ -54,4 +55,17 @@ func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMess
  out:=Completion{CostMicro:cost}
  if len(v.Choices)==1&&(v.Choices[0].Finish=="stop"||v.Choices[0].Finish=="length")&&len(v.Choices[0].Message.Content)<=16384{out.Text=strings.TrimSpace(v.Choices[0].Message.Content)}
  return out,nil
+}
+
+ // Balance validates authentication without generating a paid completion.
+func(p *Polza) Balance(ctx context.Context)(string,error){
+ req,e:=http.NewRequestWithContext(ctx,"GET","https://polza.ai/api/v2/balance",nil);if e!=nil{return "",e}
+ req.Header.Set("Authorization","Bearer "+p.key)
+ res,e:=p.http.Do(req);if e!=nil{return "",errors.New("Polza AI: connection failed")};defer res.Body.Close()
+ if res.StatusCode!=200{return "",fmt.Errorf("Polza AI: HTTP %d",res.StatusCode)}
+ raw,e:=io.ReadAll(io.LimitReader(res.Body,32769));if e!=nil||len(raw)>32768{return "",ErrBudget}
+ var v struct{Available string `json:"available"`}
+ if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&v)!=nil{return "",ErrBudget}
+ if _,e=costMicro(json.Number(v.Available));e!=nil{return "",ErrBudget}
+ return v.Available,nil
 }

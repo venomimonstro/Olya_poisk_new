@@ -120,8 +120,8 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
    next.Model=strings.TrimSpace(f.Get("model"));next.Prompt=f.Get("prompt")
    switch f.Get("action"){
    case "check":
-    provider,err:=ai.NewPolza(next.Key,next.Model);if err==nil{p.Models,err=provider.Models(ctx)}
-    if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="Связь установлена. Каталог моделей загружен. Для сохранения нового ключа введите его ещё раз."}
+    provider,err:=ai.NewPolza(next.Key,next.Model);available:="";if err==nil{available,err=provider.Balance(ctx)};if err==nil{p.Models,err=provider.Models(ctx)}
+    if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Каталог моделей загружен. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
     s.Model=next.Model
    case "save":
