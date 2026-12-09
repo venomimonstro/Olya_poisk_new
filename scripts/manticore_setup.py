@@ -90,10 +90,41 @@ def verify(users,admin):
         for stmt in ('CREATE TABLE oly_permission_probe (title text)', 'SHOW USERS'):
             code,_=http('/sql?mode=raw',stmt.encode(),name+':'+pw,'text/plain')
             if code!=403:raise ValueError('runtime schema/admin permission not denied')
+def empty_auth_store(path):
+    if not path.is_file() or path.is_symlink() or path.stat().st_mode&0o077:
+        return False
+    raw=bootstrap.read(path,64<<10).strip()
+    if not raw:return True
+    try:obj=json.loads(raw)
+    except (ValueError,TypeError):return False
+    if obj=={}:return True
+    if not isinstance(obj,dict):return False
+    users=obj.get('users',[]);perms=obj.get('permissions',[])
+    return isinstance(users,list) and not users and isinstance(perms,list) and not perms and set(obj)<= {'users','permissions'}
+
+def recoverable_prebootstrap_state():
+    # Manticore creates a small empty runtime state before the first auth
+    # bootstrap. Recovery is allowed only for that exact no-table condition.
+    if not DATA.is_dir() or DATA.is_symlink() or not LOG.is_dir() or LOG.is_symlink():
+        return False
+    import pwd
+    uid=pwd.getpwnam('oly-index').pw_uid
+    for d in (DATA,LOG):
+        st=d.stat()
+        if st.st_uid!=uid or st.st_mode&0o077:return False
+    allowed={'auth.json','binlog','manticore.json','state.sql'}
+    if set(p.name for p in DATA.iterdir())-allowed:return False
+    state=DATA/'state.sql'
+    if state.exists() and (not state.is_file() or state.stat().st_size!=0):return False
+    if not empty_auth_store(DATA/'auth.json'):return False
+    return True
+
 def ensure_free(resume=False):
-    paths=(DATA,LOG,pathlib.Path('/run/oly-index'))
-    if not resume:paths+=(CONF,pathlib.Path('/etc/systemd/system')/UNIT,ADMIN)
-    for p in paths:
+    if resume:
+        if pathlib.Path('/run/oly-index').exists() or not recoverable_prebootstrap_state():
+            raise ValueError('resume requires exact empty pre-bootstrap index state')
+        return
+    for p in (CONF,DATA,LOG,pathlib.Path('/run/oly-index'),pathlib.Path('/etc/systemd/system')/UNIT,ADMIN):
         if p.exists() or p.is_symlink():raise ValueError('existing or partial index setup')
     # Any listener on the target port (including wildcard) is incompatible.
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as s:
@@ -154,8 +185,18 @@ def resume(payload):
     # recreate an existing index. All prepared files must match the release.
     bootstrap.stopped()
     ensure_free(resume=True)
-    if bootstrap.read(CONF)!=CONFIG or bootstrap.read(pathlib.Path('/etc/systemd/system')/UNIT)!=bootstrap.read(payload/'deploy/systemd'/UNIT):
-        raise ValueError('prepared index config or unit differs')
+    expected_unit=bootstrap.read(payload/'deploy/systemd'/UNIT)
+    if bootstrap.read(CONF)!=CONFIG:
+        raise ValueError('prepared index config differs')
+    unit_path=pathlib.Path('/etc/systemd/system')/UNIT
+    current_unit=bootstrap.read(unit_path)
+    if current_unit!=expected_unit:
+        # First-install recovery may replace only the known prior unit that
+        # differs solely by the AF_NETLINK sandbox fix.
+        old=expected_unit.replace(b' AF_NETLINK\n',b'\n')
+        if current_unit!=old:raise ValueError('prepared index unit differs')
+        bootstrap.atomic(unit_path,expected_unit,0o644)
+        command('/usr/bin/systemctl','daemon-reload')
     admin_pw=saved_password(ADMIN)
     users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
     return initialize(load_schema(payload),admin_pw,users)
