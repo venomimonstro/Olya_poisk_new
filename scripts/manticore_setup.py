@@ -90,37 +90,34 @@ def verify(users,admin):
         for stmt in ('CREATE TABLE oly_permission_probe (title text)', 'SHOW USERS'):
             code,_=http('/sql?mode=raw',stmt.encode(),name+':'+pw,'text/plain')
             if code!=403:raise ValueError('runtime schema/admin permission not denied')
-def empty_auth_store(path):
-    # auth.json is intentionally owned by the unprivileged Manticore account,
-    # not root. Verify it directly instead of bootstrap.read(), whose contract
-    # accepts root-owned release/config files only.
+def read_index_owned(path,limit=64<<10):
     import pwd,stat
+    st=path.lstat();uid=pwd.getpwnam('oly-index').pw_uid
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=uid or st.st_mode&0o077 or st.st_size>limit:
+        raise ValueError('invalid index-owned state file')
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
     try:
-        st=path.lstat()
-        uid=pwd.getpwnam('oly-index').pw_uid
-        if not stat.S_ISREG(st.st_mode) or st.st_uid!=uid or st.st_mode&0o077 or st.st_size>64<<10:
-            return False
-        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
-        try:
-            fst=os.fstat(fd)
-            if fst.st_dev!=st.st_dev or fst.st_ino!=st.st_ino or fst.st_uid!=uid or not stat.S_ISREG(fst.st_mode) or fst.st_mode&0o077:
-                return False
-            raw=os.read(fd,(64<<10)+1).strip()
-        finally:os.close(fd)
-    except (OSError,KeyError):
-        return False
-    if len(raw)>64<<10:return False
-    if not raw:return True
+        fst=os.fstat(fd)
+        if fst.st_dev!=st.st_dev or fst.st_ino!=st.st_ino or fst.st_uid!=uid or not stat.S_ISREG(fst.st_mode) or fst.st_mode&0o077:
+            raise ValueError('index state changed while opening')
+        raw=os.read(fd,limit+1)
+    finally:os.close(fd)
+    if len(raw)>limit:raise ValueError('index state file limit')
+    return raw
+
+def auth_store_state(path):
+    try:raw=read_index_owned(path).strip()
+    except (OSError,KeyError,ValueError):return 'invalid'
+    if not raw:return 'empty'
     try:obj=json.loads(raw)
-    except (ValueError,TypeError):return False
-    if obj=={}:return True
-    if not isinstance(obj,dict):return False
-    # Manticore 32.x initializes auth.json as {"version": <int>} before the
-    # first administrator exists. Optional collections, when present, must
-    # still be empty.
-    if 'version' in obj and (type(obj['version']) is not int or obj['version']<1):return False
+    except (ValueError,TypeError):return 'invalid'
+    if obj=={}:return 'empty'
+    if not isinstance(obj,dict):return 'invalid'
+    if 'version' in obj and (type(obj['version']) is not int or obj['version']<1):return 'invalid'
     users=obj.get('users',[]);perms=obj.get('permissions',[])
-    return isinstance(users,list) and not users and isinstance(perms,list) and not perms and set(obj)<= {'version','users','permissions'}
+    if not isinstance(users,list) or not isinstance(perms,list):return 'nonempty'
+    if not users and not perms and set(obj)<= {'version','users','permissions'}:return 'empty'
+    return 'nonempty'
 
 def recoverable_prebootstrap_state():
     # Return a fixed diagnostic label only; never expose auth material.
@@ -136,8 +133,9 @@ def recoverable_prebootstrap_state():
     if extra:return False,'unexpected-data-entry'
     state=DATA/'state.sql'
     if state.exists() and (not state.is_file() or state.stat().st_size!=0):return False,'state-sql-nonempty'
-    if not empty_auth_store(DATA/'auth.json'):return False,'auth-store-nonempty-or-invalid'
-    return True,'ok'
+    auth=auth_store_state(DATA/'auth.json')
+    if auth=='invalid':return False,'auth-store-invalid'
+    return True,'auth-'+auth
 
 def ensure_free(resume=False):
     if resume:
@@ -145,7 +143,7 @@ def ensure_free(resume=False):
             raise ValueError('resume blocked: runtime-dir-present')
         ok,reason=recoverable_prebootstrap_state()
         if not ok:raise ValueError('resume blocked: '+reason)
-        return
+        return reason
     for p in (CONF,DATA,LOG,pathlib.Path('/run/oly-index'),pathlib.Path('/etc/systemd/system')/UNIT,ADMIN):
         if p.exists() or p.is_symlink():raise ValueError('existing or partial index setup')
     # Any listener on the target port (including wildcard) is incompatible.
@@ -206,8 +204,8 @@ def resume(payload):
     phase='stopped-services'
     try:
         bootstrap.stopped()
-        phase='prebootstrap-state'
-        ensure_free(resume=True)
+        phase='recoverable-state'
+        state=ensure_free(resume=True)
         # Recovery is intentionally driven by the currently reviewed checkout
         # containing this script, not by the previously activated payload that
         # caused the interrupted first install.
@@ -232,7 +230,7 @@ def resume(payload):
         phase='schema-load'
         ddl=load_schema(recovery_root)
         phase='initialize'
-        return initialize(ddl,admin_pw,users)
+        return initialize(ddl,admin_pw,users,auth_state=state)
     except (ValueError,OSError,KeyError,subprocess.SubprocessError) as e:
         msg=str(e)
         if msg.startswith('resume blocked:'):print(msg,file=sys.stderr,flush=True)
@@ -251,7 +249,14 @@ def bootstrap_admin(admin_pw):
         if raw:print('Manticore bootstrap diagnostic: '+raw,file=sys.stderr,flush=True)
         raise ValueError('administrator bootstrap failed')
 
-def initialize(ddl,admin_pw,users):
+def admin_ready(admin):
+    try:
+        result=sql("SHOW USERS",admin)
+        return isinstance(result,dict) and 'data' in result
+    except (ValueError,OSError,http_client.HTTPException,json.JSONDecodeError):
+        return False
+
+def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
     phase='start-service'
     try:
         command('/usr/bin/systemctl','start',UNIT)
@@ -265,10 +270,24 @@ def initialize(ddl,admin_pw,users):
             except (OSError,http_client.HTTPException):
                 if time.monotonic()>=deadline:raise ValueError('engine readiness timeout')
                 time.sleep(.5)
-        phase='bootstrap-administrator'
-        # Native bootstrap: password is passed exclusively through stdin.
-        bootstrap_admin(admin_pw)
         admin='oly_admin:'+admin_pw
+        phase='detect-administrator'
+        ready=admin_ready(admin)
+        if auth_state=='auth-nonempty':
+            if not ready:raise ValueError('existing auth store does not accept saved administrator')
+        elif auth_state=='auth-empty':
+            if ready:raise ValueError('empty auth state unexpectedly accepts administrator')
+            phase='bootstrap-administrator'
+            # Native bootstrap: password is passed exclusively through stdin.
+            bootstrap_admin(admin_pw)
+            # If Manticore wrote auth.json but its reload acknowledgement timed
+            # out, a clean service restart loads the persisted administrator.
+            if not admin_ready(admin):
+                command('/usr/bin/systemctl','restart',UNIT)
+                deadline=time.monotonic()+15
+                while time.monotonic()<deadline and not admin_ready(admin):time.sleep(.5)
+                if not admin_ready(admin):raise ValueError('administrator unavailable after bootstrap/restart')
+        else:raise ValueError('invalid recovery auth state')
         phase='create-index-schema'
         sql(ddl,admin)
         phase='create-runtime-users'
