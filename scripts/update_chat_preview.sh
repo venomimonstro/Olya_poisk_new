@@ -145,6 +145,11 @@ server {
         proxy_set_header Authorization "";
         proxy_read_timeout 70s;
     }
+    location = /ai/chat.js {
+        proxy_pass http://127.0.0.1:8092;
+        proxy_set_header Host @IP@;
+        proxy_set_header Authorization "";
+    }
     location = /ai/style.css {
         proxy_pass http://127.0.0.1:8092;
         proxy_set_header Host @IP@;
