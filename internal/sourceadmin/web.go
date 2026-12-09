@@ -7,6 +7,9 @@ import (
  "crypto/sha256"
  "crypto/subtle"
  "encoding/hex"
+ "errors"
+ "log"
+ "syscall"
  _ "embed"
  "html/template"
  "mime"
@@ -84,7 +87,14 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   case "/catalog":
    if !formFields(r,"csrf","rating","count"){w.WriteHeader(400);return}
    count,err:=intParam(get("count"));if err!=nil||count<1||count>30000{w.WriteHeader(400);return}
-   if err=startCatalog(catalogDir,get("rating"),int(count));err!=nil{http.Error(w,"Импорт уже выполняется или ссылка/лимит недопустимы.",409);return}
+   if err=startCatalog(catalogDir,get("rating"),int(count));err!=nil{
+    switch{
+    case errors.Is(err,ErrInvalid):http.Error(w,"Некорректная ссылка рейтинга, параметры или файл состояния.",400)
+    case errors.Is(err,errCatalogQueued):http.Error(w,"Импорт уже поставлен в очередь. Обновите главную страницу админки для просмотра прогресса.",409)
+    case errors.Is(err,syscall.EWOULDBLOCK):http.Error(w,"Импортёр сейчас сохраняет страницу. Повторите через несколько секунд.",409)
+    default:log.Printf("catalog start: %v",err);http.Error(w,"Ошибка записи состояния импортёра. Проверьте права /var/lib/oly-catalog и настройки systemd.",503)
+    };return
+   }
    http.Redirect(w,r,"/",303);return
   case "/import":
    if !formFields(r,"csrf","origins","reason"){w.WriteHeader(400);return}

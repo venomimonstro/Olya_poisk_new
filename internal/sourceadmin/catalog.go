@@ -78,11 +78,12 @@ func saveCatalog(dir string,j CatalogJob)error{
  if e=os.Rename(f.Name(),filepath.Join(dir,"job.json"));e!=nil{return e}
  d,e:=os.Open(dir);if e!=nil{return e};defer d.Close();return d.Sync()
 }
+var errCatalogQueued=errors.New("catalog already queued")
 func startCatalog(dir,raw string,limit int)error{
- j,err:=parseCatalogURL(raw);if err!=nil||limit<1||limit>30000{return ErrInvalid}
+ j,err:=parseCatalogURL(strings.TrimSpace(raw));if err!=nil||limit<1||limit>30000{return ErrInvalid}
  f,e:=catalogLock(dir);if e!=nil{return e};defer f.Close()
  old,e:=loadCatalog(dir)
- if e==nil&&old.State=="queued"{return errors.New("import already queued")}
+ if e==nil&&old.State=="queued"{return errCatalogQueued}
  if e!=nil&&!os.IsNotExist(e){return e}
  j.Limit=limit;j.State="queued";j.Seen=map[string]bool{};j.Pages=map[string]bool{};return saveCatalog(dir,j)
 }
