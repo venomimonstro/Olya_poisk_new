@@ -65,7 +65,17 @@ def preview_guard():
 
 
 def start():
-    bootstrap.stopped()
+    # The index has already passed installation. Reset only failed core
+    # units; retain the independently installed fetch firewall if active.
+    for name in CORE:
+        state=bootstrap.command('/usr/bin/systemctl','show','-p','ActiveState','--value',name).strip()
+        if state=='failed':
+            unit('reset-failed',name)
+    # A previous activation may leave the independent firewall active.
+    for name in bootstrap.UNITS:
+        if name=='oly-fetch-egress.service':continue
+        state=bootstrap.command('/usr/bin/systemctl','show','-p','ActiveState','--value',name).strip()
+        if state!='inactive':raise ValueError('unit not inactive: '+name)
     for n in ('search','worker','crawl','fetch'):
         p=pathlib.Path('/etc/oly')/(n+'.json')
         cfg=json.loads(bootstrap.read(p))
@@ -77,10 +87,15 @@ def start():
     started=[]
     try:
         for name in CORE:
+            print('Starting '+name,file=sys.stderr,flush=True)
             started.append(name)
-            unit('start',name)
-            if unit('is-active',name).strip()!='active':raise ValueError('core service inactive')
-        deadline=time.monotonic()+30
+            try:
+                unit('start',name)
+                if unit('is-active',name).strip()!='active':raise ValueError('core service inactive')
+            except (OSError,ValueError,subprocess.SubprocessError) as e:
+                raise ValueError('core service failed: '+name) from e
+        deadline=time.monotonic()+60
+        last='no HTTP readiness response'
         while time.monotonic()<deadline:
             try:
                 code,_=request(8080,'/readyz')
@@ -89,9 +104,11 @@ def start():
                     if any(unit('is-active',name).strip()!='active' for name in CORE):
                         raise ValueError('core service stopped during readiness checks')
                     return {'core_started':list(CORE),'search_ready':True,'admin_ready':True,'search_preview_ready':True,'production_ready':False}
-            except (OSError,http.client.HTTPException,ValueError):pass
+                last='search readiness HTTP '+str(code)
+            except (OSError,http.client.HTTPException,ValueError) as e:
+                last=str(e) if isinstance(e,ValueError) else type(e).__name__
             time.sleep(1)
-        raise ValueError('search readiness failed')
+        raise ValueError('search readiness failed: '+last)
     except BaseException as cause:
         # Keep nftables rules and stop the socket before the activated agent.
         failed=rollback_core(started,unit)
@@ -118,5 +135,5 @@ def main():
     finally:os.close(fd)
 if __name__=='__main__':
     try:main()
-    except (ValueError,OSError,TypeError,KeyError,subprocess.SubprocessError,http.client.HTTPException):
-        print('Private core activation refused or failed; inspect all service states.',file=sys.stderr);sys.exit(1)
+    except (ValueError,OSError,TypeError,KeyError,subprocess.SubprocessError,http.client.HTTPException) as e:
+        print('Private core activation failed: '+(str(e) if isinstance(e,ValueError) else type(e).__name__),file=sys.stderr);sys.exit(1)
