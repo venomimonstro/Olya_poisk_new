@@ -55,7 +55,7 @@ def execute(payload,version,prefixes,resolver,run=run_stage):
 def main():
     os.umask(0o077)
     a=argparse.ArgumentParser(description=__doc__)
-    a.add_argument('mode',choices=('plan','install'))
+    a.add_argument('mode',choices=('plan','install','resume'))
     a.add_argument('--postgres-version',required=True)
     a.add_argument('--blocked-prefix',action='append',required=True)
     a.add_argument('--dns-resolver',required=True)
@@ -65,8 +65,26 @@ def main():
     plan=stages(args.postgres_version,args.blocked_prefix,args.dns_resolver)
     if args.mode=='plan':
         print(json.dumps({'stages':[{'script':x[0],'arguments':x[1]} for x in plan],
-            'prerequisites':'reviewed packages installed, fresh dedicated host, independent firewall and signed release',
+            'prerequisites':'reviewed packages installed, dedicated host and local release',
             'public_access_enabled':False,'applied':False}))
+        return
+    if args.mode=='resume':
+        if os.environ.get('AIONET_PRIVATE_INSTALL')!='REVIEWED_RESUME_PARTIAL_PRIVATE_INSTALL':
+            raise ValueError('explicit resume confirmation required')
+        checkout=pathlib.Path(__file__).resolve().parents[1]
+        bootstrap.secure_dir(checkout)
+        env=dict(bootstrap.ENV)
+        env['AIONET_PROVISION']='REVIEWED_EMPTY_LOCAL_AUTHENTICATED_INDEX'
+        subprocess.run(['/usr/bin/python3','-I',str(checkout/'scripts/manticore_setup.py'),'resume'],
+            env=env,stdin=subprocess.DEVNULL,check=True,timeout=300)
+        env=dict(bootstrap.ENV);env['AIONET_TLS']='REVIEWED_LOOPBACK_PRIVATE_TLS'
+        subprocess.run(['/usr/bin/python3','-I',str(p/'scripts/private_tls.py'),'setup'],
+            env=env,stdin=subprocess.DEVNULL,check=True,timeout=120)
+        env=dict(bootstrap.ENV);env['AIONET_CORE_START']='REVIEWED_PRIVATE_DB_INDEX_FIREWALL_AND_CONFIG'
+        subprocess.run(['/usr/bin/python3','-I',str(p/'scripts/core_start.py'),'start'],
+            env=env,stdin=subprocess.DEVNULL,check=True,timeout=300)
+        print(json.dumps({'resumed':True,'private_core_started':True,'admin_ready':True,
+            'search_preview_ready':True,'public_access_enabled':False,'production_ready':False}))
         return
     if os.environ.get('AIONET_PRIVATE_INSTALL')!='REVIEWED_FRESH_DEDICATED_HOST_PACKAGES_FIREWALL_AND_SIGNED_RELEASE':
         raise ValueError('explicit private install confirmation required')
@@ -86,8 +104,6 @@ if __name__=='__main__':
     try:main()
     except StageFailure as e:
         print(str(e),file=sys.stderr);sys.exit(1)
-    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as e:
-        # Error message from child is intentionally not echoed. Never delete
-        # partial state or retry initialization over an existing cluster.
-        print('Private installation stopped; inspect protected host state and resume reviewed individual stages.',file=sys.stderr)
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError):
+        print('Private installation stopped; no destructive rollback was performed.',file=sys.stderr)
         sys.exit(1)

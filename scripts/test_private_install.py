@@ -34,3 +34,21 @@ class InstallPlanTests(unittest.TestCase):
     def test_unauthenticated_engine_refused(self):
         with patch.object(manticore_setup,'query',return_value=(200,b'{}')):
             with self.assertRaises(ValueError):manticore_setup.verify({},'admin')
+
+class ResumeInstallTests(unittest.TestCase):
+    @patch('private_install.subprocess.run')
+    @patch('private_install.bootstrap.secure_dir')
+    @patch('private_install.bootstrap.payload',return_value=pathlib.Path('/opt/aionet/releases/1.0.0/payload'))
+    def test_resume_runs_only_recovery_tls_and_core(self,payload,secure,run):
+        import argparse,os
+        run.return_value.returncode=0
+        with patch.dict(os.environ,{'AIONET_PRIVATE_INSTALL':'REVIEWED_RESUME_PARTIAL_PRIVATE_INSTALL'},clear=False), \
+             patch('sys.argv',['private_install.py','resume','--postgres-version','17','--blocked-prefix','192.0.2.10/32','--dns-resolver','127.0.0.53']), \
+             patch('builtins.print'):
+            private_install.main()
+        argv=[x.args[0] for x in run.call_args_list]
+        self.assertEqual(len(argv),3)
+        self.assertIn('manticore_setup.py',argv[0][2])
+        self.assertEqual(argv[0][-1],'resume')
+        self.assertIn('private_tls.py',argv[1][2])
+        self.assertIn('core_start.py',argv[2][2])

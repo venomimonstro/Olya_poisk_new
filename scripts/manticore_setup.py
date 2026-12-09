@@ -114,10 +114,10 @@ def auth_store_state(path):
     if obj=={}:return 'empty'
     if not isinstance(obj,dict):return 'invalid'
     if 'version' in obj and (type(obj['version']) is not int or obj['version']<1):return 'invalid'
-    users=obj.get('users',[]);perms=obj.get('permissions',[])
-    if not isinstance(users,list) or not isinstance(perms,list):return 'nonempty'
-    if not users and not perms and set(obj)<= {'version','users','permissions'}:return 'empty'
-    return 'nonempty'
+    # Version-only is Manticore 32.x's pristine store. Any additional
+    # persisted field means bootstrap changed the store and must be verified
+    # by authenticating with the saved administrator rather than parsed here.
+    return 'empty' if set(obj)<= {'version'} else 'nonempty'
 
 def recoverable_prebootstrap_state():
     # Return a fixed diagnostic label only; never expose auth material.
@@ -239,15 +239,16 @@ def resume(payload):
 
 def bootstrap_admin(admin_pw):
     data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode()
-    p=subprocess.run(['/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive'],
-        input=data,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=False,env=bootstrap.ENV)
+    try:
+        p=subprocess.run(['/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive'],
+            input=data,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=False,env=bootstrap.ENV)
+    except subprocess.TimeoutExpired:
+        return False
     if p.returncode:
-        # Never echo credential material. Manticore errors are useful for
-        # pid/auth-store/config diagnostics, but redact the generated password.
         raw=(p.stderr+b'\n'+p.stdout).decode(errors='replace').replace(admin_pw,'[REDACTED]')
-        raw=raw[-4096:].strip()
-        if raw:print('Manticore bootstrap diagnostic: '+raw,file=sys.stderr,flush=True)
-        raise ValueError('administrator bootstrap failed')
+        if raw.strip():print('Manticore bootstrap returned nonzero; verifying persisted auth after restart.',file=sys.stderr,flush=True)
+        return False
+    return True
 
 def admin_ready(admin):
     try:
@@ -279,12 +280,13 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
             if ready:raise ValueError('empty auth state unexpectedly accepts administrator')
             phase='bootstrap-administrator'
             # Native bootstrap: password is passed exclusively through stdin.
-            bootstrap_admin(admin_pw)
-            # If Manticore wrote auth.json but its reload acknowledgement timed
-            # out, a clean service restart loads the persisted administrator.
-            if not admin_ready(admin):
+            acknowledged=bootstrap_admin(admin_pw)
+            # Manticore 32 can persist auth successfully but time out waiting
+            # for the daemon reload acknowledgement under systemd. Always
+            # verify persisted state; restart is safe before any index exists.
+            if not acknowledged or not admin_ready(admin):
                 command('/usr/bin/systemctl','restart',UNIT)
-                deadline=time.monotonic()+15
+                deadline=time.monotonic()+20
                 while time.monotonic()<deadline and not admin_ready(admin):time.sleep(.5)
                 if not admin_ready(admin):raise ValueError('administrator unavailable after bootstrap/restart')
         else:raise ValueError('invalid recovery auth state')
