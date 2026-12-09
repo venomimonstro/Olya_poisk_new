@@ -8,6 +8,7 @@ import (
  "errors"
  "fmt"
  "io"
+ "log"
  "net"
  "net/http"
  "net/netip"
@@ -89,16 +90,24 @@ func startCatalog(dir,raw string,limit int)error{
 }
 func catalogClient()*http.Client{
  tr:=&http.Transport{DisableKeepAlives:true,Proxy:nil,DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){
-  host,port,e:=net.SplitHostPort(addr);if e!=nil||host!=catalogHost||port!="443"{return nil,ErrInvalid}
+  host,port,e:=net.SplitHostPort(addr);if e!=nil||(host!=catalogHost&&host!="liveinternet.ru")||port!="443"{return nil,ErrInvalid}
   ips,e:=net.DefaultResolver.LookupNetIP(ctx,"ip",host);if e!=nil{return nil,e}
   d:=net.Dialer{Timeout:4*time.Second}
+  var last error
   for _,ip:=range ips{
    ip=ip.Unmap()
    if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsMulticast()||netip.MustParsePrefix("100.64.0.0/10").Contains(ip)||netip.MustParsePrefix("198.18.0.0/15").Contains(ip)||netip.MustParsePrefix("192.0.0.0/24").Contains(ip){continue}
-   conn,e:=d.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),"443"));if e==nil{return conn,nil}
-  };return nil,errors.New("catalog public address unavailable")
+   conn,e:=d.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),"443"));if e==nil{return conn,nil};last=e
+  };if last!=nil{return nil,last};return nil,errors.New("catalog public address unavailable")
  },TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:8*time.Second,MaxResponseHeaderBytes:32768}
- return &http.Client{Transport:tr,Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+ return &http.Client{Transport:tr,Timeout:15*time.Second,CheckRedirect:catalogRedirect}
+}
+func catalogRedirect(r *http.Request,via []*http.Request)error{
+ if len(via)>=5||r.URL.Scheme!="https"||(r.URL.Host!=catalogHost&&r.URL.Host!="liveinternet.ru")||r.URL.User!=nil{return http.ErrUseLastResponse}
+ // Preserve the exact resource and filter query across canonical redirects.
+ first:=via[0].URL
+ if r.URL.Path!=first.Path||r.URL.RawQuery!=first.RawQuery{return http.ErrUseLastResponse}
+ return nil
 }
 func catalogFetch(ctx context.Context,c *http.Client,raw string,limit int64)([]byte,int,error){
  r,e:=http.NewRequestWithContext(ctx,"GET",raw,nil);if e!=nil{return nil,0,e};r.Header.Set("User-Agent",catalogAgent)
@@ -135,15 +144,18 @@ func parseCatalog(b []byte)([]string,error){
 func RunCatalog(ctx context.Context,s Store)error{
  f,e:=catalogLock(catalogDir);if e!=nil{return e};defer f.Close()
  j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e};if j.State!="queued"{return nil}
- fail:=func(msg string)error{j.State="error";j.Message=msg;return saveCatalog(catalogDir,j)}
+ fail:=func(msg string)error{j.State="error";j.Message=msg;log.Print(msg);return saveCatalog(catalogDir,j)}
  c:=catalogClient()
  raw,status,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
- if e!=nil||status!=200{return fail("robots.txt недоступен: импорт остановлен")}
+ if e!=nil{log.Printf("catalog robots: %v",e);return fail("robots.txt: сетевая ошибка — "+e.Error())}
+ if status!=200{return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))}
  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
  target:=catalogTarget(j)
  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
  if robots.CrawlDelay>30*time.Second{return fail("Crawl-delay превышает интервал импортера")}
- b,status,e:=catalogFetch(ctx,c,target,512<<10);if e!=nil||status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
+ if robots.CrawlDelay>0{timer:=time.NewTimer(robots.CrawlDelay);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}}
+ b,status,e:=catalogFetch(ctx,c,target,512<<10);if e!=nil{log.Printf("catalog rating: %v",e);return fail("Рейтинг: сетевая ошибка — "+e.Error())}
+ if status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
  sites,e:=parseCatalog(b);if e!=nil{return fail("Неизвестный формат рейтинга или конец списка; проверьте источник")}
  sum:=sha256.Sum256([]byte(strings.Join(sites,"\n")));key:=hex.EncodeToString(sum[:])
  if j.Pages[key]{return fail("Повтор страницы рейтинга; пагинация остановлена")}

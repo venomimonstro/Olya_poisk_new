@@ -20,4 +20,4 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
 MemoryMax=128M
 TasksMax=32
-TimeoutStartSec=45s
+TimeoutStartSec=90s
