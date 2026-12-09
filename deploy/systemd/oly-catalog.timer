@@ -1,0 +1,8 @@
+[Unit]
+Description=AIONET catalog import scheduler
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=35s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

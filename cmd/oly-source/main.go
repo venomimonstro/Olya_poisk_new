@@ -23,7 +23,7 @@ import (
 func run(ctx context.Context,args []string)error{
  if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review|import|seed|queue|archive-plan|archive-import|archive-withdraw|serve [options]")}
  action:=args[0]
- if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="seed"&&action!="queue"&&action!="serve"&&action!="archive-plan"&&action!="archive-import"&&action!="archive-withdraw"{return errors.New("invalid source command")}
+ if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="seed"&&action!="queue"&&action!="serve"&&action!="archive-plan"&&action!="archive-import"&&action!="archive-withdraw"&&action!="catalog-step"{return errors.New("invalid source command")}
  fs:=flag.NewFlagSet(action,flag.ContinueOnError)
  dsnFile:=fs.String("dsn-file","","private absolute DSN file")
  origin:=fs.String("origin","","exact source origin")
@@ -53,6 +53,7 @@ func run(ctx context.Context,args []string)error{
  if action=="approve"&&os.Getenv("AIONET_SOURCE_APPROVAL")!="REVIEWED_CRAWL_AND_REUSE_RIGHTS"{return errors.New("explicit rights review required")}
  dsn,e:=runtimecfg.ReadSecret(*dsnFile);if e!=nil{return e}
  db,e:=runtimecfg.OpenDB(ctx,dsn,"oly_source_admin",false);if e!=nil{return e};defer db.Close()
+ if action=="catalog-step"{return sourceadmin.RunCatalog(ctx,sourceadmin.Store{DB:db})}
  if action=="serve"{
   secret,e:=runtimecfg.ReadSecret(*secretFile);if e!=nil{return e};h,e:=sourceadmin.NewAdmin(sourceadmin.Store{DB:db},*listen,secret);if e!=nil{return e}
   if origin:=os.Getenv("AIONET_ADMIN_HTTPS_ORIGIN");origin!=""{if e=h.SetProxyOrigin(origin);e!=nil{return e}}

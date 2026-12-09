@@ -1,4 +1,4 @@
-{{define "brandmark"}}<svg class="brand-mark galaxy" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="galaxy-arm" d="M5 30C2 18 15 7 28 8C40 9 44 20 34 27C27 32 19 29 19 24"/><path class="galaxy-arm galaxy-second" d="M43 18C46 30 33 41 20 40C8 39 4 28 14 21C21 16 29 19 29 24"/><circle class="galaxy-core" cx="24" cy="24" r="3.3"/></svg>{{end}}{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
+{{define "brandmark"}}<svg class="brand-mark galaxy" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="galaxy-arm" fill="none" stroke="#1566d9" stroke-width="4.4" stroke-linecap="round" d="M5 30C2 18 15 7 28 8C40 9 44 20 34 27C27 32 19 29 19 24"/><path class="galaxy-arm galaxy-second" fill="none" stroke="#17a8e1" stroke-width="4.4" stroke-linecap="round" d="M43 18C46 30 33 41 20 40C8 39 4 28 14 21C21 16 29 19 29 24"/><circle class="galaxy-core" fill="#1566d9" cx="24" cy="24" r="3.3"/></svg>{{end}}{{define "parts"}}{{range .}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}<!doctype html>
 <html lang="ru">
 <head>
  <meta charset="utf-8">

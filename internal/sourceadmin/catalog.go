@@ -1,0 +1,137 @@
+package sourceadmin
+
+import (
+ "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "net"
+ "net/http"
+ "net/netip"
+ "net/url"
+ "os"
+ "path/filepath"
+ "strings"
+ "syscall"
+ "time"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
+)
+
+const catalogDir="/var/lib/oly-catalog"
+const catalogHost="www.liveinternet.ru"
+const catalogAgent="AIONET"
+const catalogURL="https://www.liveinternet.ru/rating/ru/#geo=ru;"
+type CatalogJob struct{
+ Limit,Page,Found,Added,Existing,Skipped int
+ State,Message string
+ Seen map[string]bool
+ Pages map[string]bool
+}
+func validCatalogURL(raw string)bool{
+ u,e:=url.Parse(raw)
+ return e==nil&&u.Scheme=="https"&&u.Host==catalogHost&&u.User==nil&&u.Path=="/rating/ru/"&&u.RawQuery==""&&!u.ForceQuery&&(u.Fragment==""||u.Fragment=="geo=ru;")
+}
+func catalogLock(dir string)(*os.File,error){
+ f,e:=os.OpenFile(filepath.Join(dir,"lock"),os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW,0600);if e!=nil{return nil,e}
+ if e=syscall.Flock(int(f.Fd()),syscall.LOCK_EX|syscall.LOCK_NB);e!=nil{f.Close();return nil,e};return f,nil
+}
+func loadCatalog(dir string)(CatalogJob,error){
+ var j CatalogJob
+ f,e:=os.OpenFile(filepath.Join(dir,"job.json"),os.O_RDONLY|syscall.O_NOFOLLOW,0);if e!=nil{return j,e};defer f.Close()
+ b,e:=io.ReadAll(io.LimitReader(f,8<<20));if e!=nil{return j,e};e=json.Unmarshal(b,&j)
+ if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||j.Seen==nil||j.Pages==nil{return j,ErrInvalid};return j,nil
+}
+func saveCatalog(dir string,j CatalogJob)error{
+ b,e:=json.Marshal(j);if e!=nil{return e}
+ f,e:=os.CreateTemp(dir,".job-");if e!=nil{return e};defer os.Remove(f.Name())
+ if _,e=f.Write(b);e==nil{e=f.Sync()};ce:=f.Close();if e!=nil{return e};if ce!=nil{return ce}
+ if e=os.Rename(f.Name(),filepath.Join(dir,"job.json"));e!=nil{return e}
+ d,e:=os.Open(dir);if e!=nil{return e};defer d.Close();return d.Sync()
+}
+func startCatalog(dir,raw string,limit int)error{
+ if !validCatalogURL(raw)||limit<1||limit>30000{return ErrInvalid}
+ f,e:=catalogLock(dir);if e!=nil{return e};defer f.Close()
+ old,e:=loadCatalog(dir)
+ if e==nil&&old.State=="queued"{return errors.New("import already queued")}
+ if e!=nil&&!os.IsNotExist(e){return e}
+ return saveCatalog(dir,CatalogJob{Limit:limit,Page:1,State:"queued",Seen:map[string]bool{},Pages:map[string]bool{}})
+}
+func catalogClient()*http.Client{
+ tr:=&http.Transport{DisableKeepAlives:true,Proxy:nil,DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){
+  host,port,e:=net.SplitHostPort(addr);if e!=nil||host!=catalogHost||port!="443"{return nil,ErrInvalid}
+  ips,e:=net.DefaultResolver.LookupNetIP(ctx,"ip",host);if e!=nil{return nil,e}
+  d:=net.Dialer{Timeout:4*time.Second}
+  for _,ip:=range ips{
+   ip=ip.Unmap()
+   if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsMulticast()||netip.MustParsePrefix("100.64.0.0/10").Contains(ip)||netip.MustParsePrefix("198.18.0.0/15").Contains(ip)||netip.MustParsePrefix("192.0.0.0/24").Contains(ip){continue}
+   conn,e:=d.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),"443"));if e==nil{return conn,nil}
+  };return nil,errors.New("catalog public address unavailable")
+ },TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:8*time.Second,MaxResponseHeaderBytes:32768}
+ return &http.Client{Transport:tr,Timeout:15*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
+}
+func catalogFetch(ctx context.Context,c *http.Client,raw string,limit int64)([]byte,int,error){
+ r,e:=http.NewRequestWithContext(ctx,"GET",raw,nil);if e!=nil{return nil,0,e};r.Header.Set("User-Agent",catalogAgent)
+ resp,e:=c.Do(r);if e!=nil{return nil,0,e};defer resp.Body.Close()
+ b,e:=io.ReadAll(io.LimitReader(resp.Body,limit+1));if e!=nil||int64(len(b))>limit{return nil,resp.StatusCode,errors.New("catalog response limit")};return b,resp.StatusCode,nil
+}
+// Restrict extraction to explicit site URLs and domain-shaped fields in
+// individual rating rows, not free text, title strings or arbitrary HTML.
+func catalogOrigin(v string)string{
+ v=strings.TrimSpace(v)
+ if !strings.Contains(v,"://"){v="https://"+v}
+ u,e:=url.Parse(v);if e!=nil||u.User!=nil||u.Port()!=""||u.RawQuery!=""||u.Fragment!=""||(u.Path!=""&&u.Path!="/"){return ""}
+ n,e:=NormalizeOrigin(u.Scheme+"://"+u.Host);if e!=nil{return ""}
+ host:=strings.ToLower(u.Hostname())
+ for _,d:=range []string{"liveinternet.ru","yadro.ru","yandex.ru","ya.ru","dzen.ru","mail.ru","rambler.ru","2gis.ru","google.com","google.ru","vk.com","ok.ru"}{if host==d||strings.HasSuffix(host,"."+d){return ""}}
+ // Discovery only; no approval or fetching of these sites.
+ return n
+}
+func parseCatalog(b []byte)([]string,error){
+ var out []string;seen:=map[string]bool{}
+ add:=func(s string){if n:=catalogOrigin(s);n!=""&&!seen[n]{seen[n]=true;out=append(out,n)}}
+ // Legacy TSV is row based. Accept only the first explicit URL or domain
+ // field per row, never scrape arbitrary substrings from text.
+ for _,line:=range strings.Split(string(b),"\n"){
+  fields:=strings.Split(strings.TrimSpace(line),"\t");if len(fields)<2{continue}
+  for _,field:=range fields{if catalogOrigin(field)!=""{add(field);break}}
+ }
+ if len(out)==0{return nil,errors.New("unrecognized or empty catalog format")}
+ if len(out)>100{return nil,errors.New("unexpected catalog page size")}
+ return out,nil
+}
+// One bounded page per timer invocation. The database import is idempotent,
+// so interruption before checkpoint cannot duplicate a source.
+func RunCatalog(ctx context.Context,s Store)error{
+ f,e:=catalogLock(catalogDir);if e!=nil{return e};defer f.Close()
+ j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e};if j.State!="queued"{return nil}
+ fail:=func(msg string)error{j.State="error";j.Message=msg;return saveCatalog(catalogDir,j)}
+ c:=catalogClient()
+ raw,status,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
+ if e!=nil||status!=200{return fail("robots.txt недоступен: импорт остановлен")}
+ robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
+ target:=fmt.Sprintf("https://%s/rating/ru//today.tsv?page=%d",catalogHost,j.Page)
+ u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
+ if robots.CrawlDelay>30*time.Second{return fail("Crawl-delay превышает интервал импортера")}
+ b,status,e:=catalogFetch(ctx,c,target,512<<10);if e!=nil||status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
+ sites,e:=parseCatalog(b);if e!=nil{return fail("Неизвестный формат рейтинга или конец списка; проверьте источник")}
+ sum:=sha256.Sum256([]byte(strings.Join(sites,"\n")));key:=hex.EncodeToString(sum[:])
+ if j.Pages[key]{return fail("Повтор страницы рейтинга; пагинация остановлена")}
+ batch:=[]string{}
+ for _,site:=range sites{
+  if j.Found+len(batch)>=j.Limit{break}
+  if j.Seen[site]{j.Skipped++;continue}
+  batch=append(batch,site)
+ }
+ if len(batch)>0{
+  rows,e:=s.Import(ctx,strings.Join(batch,"\n"),"LiveInternet: обнаружение кандидатов; индексация не разрешена")
+  if e!=nil{return fail("Не удалось зарегистрировать пакет источников")}
+  for _,row:=range rows{j.Seen[row.Origin]=true;j.Found++;if row.Created{j.Added++}else{j.Existing++}}
+ }
+ j.Pages[key]=true;j.Page++
+ if j.Found>=j.Limit{j.State="done";j.Message="Лимит достигнут. Источники ожидают проверки."}else if j.Page>2000{j.State="done";j.Message="Достигнут предел пагинации."}
+ return saveCatalog(catalogDir,j)
+}

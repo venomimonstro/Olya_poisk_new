@@ -1,0 +1,23 @@
+[Unit]
+Description=AIONET bounded LiveInternet catalog import
+After=network-online.target
+[Service]
+Type=oneshot
+User=oly-source-admin
+Group=oly-source-admin
+StateDirectory=oly-catalog
+StateDirectoryMode=0700
+ExecStart=/opt/oly/bin/oly-source catalog-step -dsn-file /run/credentials/oly-catalog.service/postgres_dsn
+LoadCredential=postgres_dsn:/etc/oly/secrets/source-admin/postgres_dsn
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=/etc/oly/secrets
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=32
+TimeoutStartSec=45s
