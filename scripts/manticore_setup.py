@@ -54,9 +54,21 @@ def http(path,body,cred=None,content_type='application/json'):
         if len(raw)>128<<10:raise ValueError('engine response limit')
         return r.status,raw
     finally:c.close()
+def sql_error(raw):
+    text=raw.decode(errors='replace')[:1024].replace('\n',' ').strip()
+    try:
+        obj=json.loads(raw)
+        if isinstance(obj,dict):text=str(obj.get('error') or obj.get('message') or text)
+        elif isinstance(obj,list) and obj and isinstance(obj[0],dict):
+            text=str(obj[0].get('error') or obj[0].get('message') or text)
+    except (ValueError,TypeError):
+        pass
+    text=re.sub(r'[^\x20-\x7e\u0400-\u04ff]+',' ',text)[:400].strip()
+    return text or 'no response detail'
+
 def sql(statement,cred):
     code,raw=http('/sql?mode=raw',statement.encode(),cred,'text/plain')
-    if code!=200:raise ValueError('engine SQL rejected')
+    if code!=200:raise ValueError('engine SQL HTTP '+str(code)+': '+sql_error(raw))
     result=json.loads(raw)
     if not isinstance(result,list) or len(result)!=1 or not isinstance(result[0],dict):
         raise ValueError('invalid engine SQL acknowledgment')
@@ -171,8 +183,10 @@ def setup(payload):
 def load_schema(payload):
     schema=bootstrap.read(payload/'db/manticore/001_web.sql').decode()
     ddl='\n'.join(line for line in schema.splitlines() if not line.lstrip().startswith('--')).strip()
-    if not ddl.startswith('CREATE TABLE oly_web (') or ddl.count(';')!=1 or not ddl.endswith(';'):
+    if not ddl.startswith('CREATE TABLE IF NOT EXISTS oly_web (') or ddl.count(';')!=1 or not ddl.endswith(';'):
         raise ValueError('unexpected index schema')
+    if 'title text stored indexed' not in ddl or 'title text indexed stored' in ddl:
+        raise ValueError('invalid Manticore text option order')
     if "morphology='stem_enru'" not in ddl:
         raise ValueError('portable built-in morphology required')
     return ddl
@@ -310,12 +324,8 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
         try:
             sql(ddl,admin)
         except ValueError as e:
-            # Resume is idempotent only when the intended table already exists.
-            # Any other DDL error is fatal and visible as a bounded diagnostic.
-            msg=str(e)
-            if 'already exists' not in msg.lower():
-                print(msg,file=sys.stderr,flush=True)
-                raise
+            print(str(e),file=sys.stderr,flush=True)
+            raise
         phase='verify-index-schema'
         probe=query(admin)
         if probe[0]!=200:raise ValueError('index schema not queryable after create')

@@ -64,3 +64,14 @@ class PortableManticoreSchemaTests(unittest.TestCase):
         raw=pathlib.Path(__file__).resolve().parents[1].joinpath('deploy/systemd/oly-index.service').read_text()
         self.assertIn('TimeoutStopSec=10s',raw)
         self.assertIn('AF_NETLINK',raw)
+
+class ManticoreDDLTests(unittest.TestCase):
+    def test_create_table_is_idempotent_and_option_order_is_valid(self):
+        raw=pathlib.Path(__file__).resolve().parents[1].joinpath('db/manticore/001_web.sql').read_text()
+        self.assertIn('CREATE TABLE IF NOT EXISTS oly_web (',raw)
+        self.assertIn('title text stored indexed',raw)
+        self.assertNotIn('title text indexed stored',raw)
+    def test_sql_http_error_keeps_bounded_reason(self):
+        with patch.object(manticore_setup,'http',return_value=(400,b'{"error":"P01: syntax error near stored"}')):
+            with self.assertRaisesRegex(ValueError,'HTTP 400.*syntax error'):
+                manticore_setup.sql('bad','admin')
