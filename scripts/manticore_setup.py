@@ -226,11 +226,26 @@ def reconcile_unit(unit_path,expected):
     if current==expected:
         command('/usr/bin/systemctl','reset-failed',UNIT)
         return
-    variants={expected}
-    variants.add(expected.replace(b' AF_NETLINK\n',b'\n'))
-    variants.add(expected.replace(b'TimeoutStopSec=10s\n',b'TimeoutStopSec=60s\n'))
-    variants.add(expected.replace(b' AF_NETLINK\n',b'\n').replace(b'TimeoutStopSec=10s\n',b'TimeoutStopSec=60s\n'))
-    if current not in variants:raise ValueError('prepared index unit differs from known installer versions')
+    text=current.decode(errors='strict')
+    required=(
+        'Description=AIONET dedicated private Manticore index',
+        'User=oly-index',
+        'Group=oly-index',
+        'ExecStart=/usr/bin/searchd --config /etc/oly/manticore.conf --nodetach',
+        'StateDirectory=oly-index',
+        'RuntimeDirectory=oly-index',
+        'LogsDirectory=oly-index',
+        'NoNewPrivileges=yes',
+        'ProtectSystem=strict',
+        'InaccessiblePaths=/etc/oly/secrets',
+        'IPAddressDeny=any',
+        'IPAddressAllow=localhost',
+    )
+    if any(x not in text for x in required):
+        raise ValueError('existing index unit is not a trusted AIONET unit')
+    exec_lines=[line for line in text.splitlines() if line.startswith('Exec')]
+    if exec_lines!=['ExecStart=/usr/bin/searchd --config /etc/oly/manticore.conf --nodetach']:
+        raise ValueError('unexpected executable directive in index unit')
     bootstrap.atomic(unit_path,expected,0o644)
     command('/usr/bin/systemctl','daemon-reload')
     command('/usr/bin/systemctl','reset-failed',UNIT)
