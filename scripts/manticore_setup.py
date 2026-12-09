@@ -207,6 +207,20 @@ def saved_password(path):
         raise ValueError('invalid saved index credential')
     return raw.decode().strip()
 
+def reconcile_unit(unit_path,expected):
+    current=bootstrap.read(unit_path)
+    if current==expected:
+        command('/usr/bin/systemctl','reset-failed',UNIT)
+        return
+    variants={expected}
+    variants.add(expected.replace(b' AF_NETLINK\n',b'\n'))
+    variants.add(expected.replace(b'TimeoutStopSec=10s\n',b'TimeoutStopSec=60s\n'))
+    variants.add(expected.replace(b' AF_NETLINK\n',b'\n').replace(b'TimeoutStopSec=10s\n',b'TimeoutStopSec=60s\n'))
+    if current not in variants:raise ValueError('prepared index unit differs from known installer versions')
+    bootstrap.atomic(unit_path,expected,0o644)
+    command('/usr/bin/systemctl','daemon-reload')
+    command('/usr/bin/systemctl','reset-failed',UNIT)
+
 def resume(payload):
     phase='stopped-services'
     try:
@@ -222,14 +236,9 @@ def resume(payload):
         phase='config-match'
         if bootstrap.read(CONF)!=CONFIG:raise ValueError('prepared index config differs')
         expected_unit=bootstrap.read(recovery_root/'deploy/systemd'/UNIT)
-        phase='unit-match'
+        phase='unit-migrate'
         unit_path=pathlib.Path('/etc/systemd/system')/UNIT
-        current_unit=bootstrap.read(unit_path)
-        if current_unit!=expected_unit:
-            old=expected_unit.replace(b' AF_NETLINK\n',b'\n')
-            if current_unit!=old:raise ValueError('prepared index unit differs')
-            bootstrap.atomic(unit_path,expected_unit,0o644)
-            command('/usr/bin/systemctl','daemon-reload')
+        reconcile_unit(unit_path,expected_unit)
         phase='saved-admin-credential'
         admin_pw=saved_password(ADMIN)
         phase='saved-runtime-credentials'

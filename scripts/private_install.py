@@ -78,10 +78,10 @@ def main():
         subprocess.run(['/usr/bin/python3','-I',str(checkout/'scripts/manticore_setup.py'),'resume'],
             env=env,stdin=subprocess.DEVNULL,check=True,timeout=300)
         env=dict(bootstrap.ENV);env['AIONET_TLS']='REVIEWED_LOOPBACK_PRIVATE_TLS'
-        subprocess.run(['/usr/bin/python3','-I',str(p/'scripts/private_tls.py'),'setup'],
+        subprocess.run(['/usr/bin/python3','-I',str(checkout/'scripts/private_tls.py'),'setup'],
             env=env,stdin=subprocess.DEVNULL,check=True,timeout=120)
         env=dict(bootstrap.ENV);env['AIONET_CORE_START']='REVIEWED_PRIVATE_DB_INDEX_FIREWALL_AND_CONFIG'
-        subprocess.run(['/usr/bin/python3','-I',str(p/'scripts/core_start.py'),'start'],
+        subprocess.run(['/usr/bin/python3','-I',str(checkout/'scripts/core_start.py'),'start'],
             env=env,stdin=subprocess.DEVNULL,check=True,timeout=300)
         print(json.dumps({'resumed':True,'private_core_started':True,'admin_ready':True,
             'search_preview_ready':True,'public_access_enabled':False,'production_ready':False}))

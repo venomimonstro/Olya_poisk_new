@@ -52,6 +52,8 @@ class ResumeInstallTests(unittest.TestCase):
         self.assertEqual(argv[0][-1],'resume')
         self.assertIn('private_tls.py',argv[1][2])
         self.assertIn('core_start.py',argv[2][2])
+        self.assertNotIn('/opt/aionet/releases/',argv[1][2])
+        self.assertNotIn('/opt/aionet/releases/',argv[2][2])
 
 class PortableManticoreSchemaTests(unittest.TestCase):
     def test_schema_uses_builtin_morphology(self):
