@@ -70,9 +70,9 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  peer,_,err:=net.SplitHostPort(r.RemoteAddr)
  ip:=net.ParseIP(peer)
  if err!=nil||ip==nil||!ip.IsLoopback()||(r.Host!=h.host&&(h.proxyHost==""||r.Host!=h.proxyHost))||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1{log.Printf("admin request boundary: method=%s path=%q loopback=%t host_allowed=%t absolute=%t",r.Method,r.URL.Path,ip!=nil&&ip.IsLoopback(),r.Host==h.host||h.proxyHost!=""&&r.Host==h.proxyHost,r.URL.IsAbs());http.Error(w,"Запрос отклонён: неверный адрес или прокси административной панели.",403);return}
- // Authenticated GET routes are read-only; a navigation from an opaque
- // browser origin (including an IP preview) must not prevent viewing them.
- if r.Header.Get("Sec-Fetch-Site")=="cross-site"&&r.Method!="GET"{http.Error(w,"Межсайтовая отправка формы запрещена.",403);return}
+ // Fetch metadata is advisory. Read-only navigation is allowed after
+ // authentication; mutations require the exact configured Origin and CSRF.
+ // Do not reject an otherwise valid IP-preview form on a browser hint.
  for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{log.Printf("admin forbidden proxy header: %s",header);http.Error(w,"Запрос отклонён: неожиданный заголовок прокси.",403);return}}
  u,p,ok:=r.BasicAuth();digest:=sha256.Sum256([]byte(p))
  if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}

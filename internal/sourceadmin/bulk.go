@@ -69,7 +69,11 @@ func runBulk(ctx context.Context,s AdminBackend,items []sourceVersion,action str
   if ctx.Err()!=nil{out=append(out,BulkResult{ID:x.ID,Status:"Не обработан: время операции истекло"});continue}
   if action=="block_selected"{
    r:=BulkResult{ID:x.ID}
-   if _,e:=s.Policy(ctx,x.ID,x.Version,false,limit,reason);e!=nil{log.Printf("source %d block: %v",x.ID,e);r.Status="Блокировка не выполнена: обновите список"}else{r.Status="Обход запрещён, источник исключён из выдачи"}
+   rows,e:=s.List(ctx,x.ID-1,1)
+   if e!=nil||len(rows)!=1||rows[0].ID!=x.ID||rows[0].PolicyVersion!=x.Version{r.Status="Источник изменился или недоступен: обновите список"}else{
+    r.Origin=rows[0].Origin
+    if _,e:=s.Policy(ctx,x.ID,x.Version,false,rows[0].DiscoveryLimit,reason);e!=nil{log.Printf("source %d block: %v",x.ID,e);r.Status="Блокировка не выполнена: обновите список"}else{r.Status="Обход запрещён, источник исключён из выдачи"}
+   }
    out=append(out,r)
   }else{out=append(out,activateSource(ctx,s,x,limit,reason))}
  }

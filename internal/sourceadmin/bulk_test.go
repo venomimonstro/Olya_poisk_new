@@ -24,6 +24,6 @@ func TestAdminBrowserCardAndBulk(t *testing.T){
  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200||!strings.Contains(w.Body.String(),"zr.ru"){t.Fatal(path,w.Code,w.Body.String())}
  }
  v:=url.Values{"csrf":{h.csrf},"action":{"start_all"},"limit":{"100"},"reason":{"reviewed"},"reviewed":{"yes"},"visible":{"1:1"}}
- r:=httptest.NewRequest("POST","/bulk",strings.NewReader(v.Encode()));r.Host=h.proxyHost;r.RemoteAddr="127.0.0.1:12345";r.SetBasicAuth("operator",secret);r.Header.Set("Origin",h.proxyOrigin);r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ r:=httptest.NewRequest("POST","/bulk",strings.NewReader(v.Encode()));r.Host=h.proxyHost;r.RemoteAddr="127.0.0.1:12345";r.SetBasicAuth("operator",secret);r.Header.Set("Origin",h.proxyOrigin);r.Header.Set("Sec-Fetch-Site","cross-site");r.Header.Set("Content-Type","application/x-www-form-urlencoded")
  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200||s.calls!=2||!strings.Contains(w.Body.String(),"в очереди"){t.Fatal(w.Code,s.calls,w.Body.String())}
 }
