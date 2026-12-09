@@ -23,3 +23,23 @@ are stopped; it does not migrate or restart existing installations.
 An automated safe GitHub update/backup/migration workflow, local-mode rollback
 and admin ZIP upload still require implementation and tests. Public access
 is not automatically enabled. No live installation acceptance yet.
+
+## Resume the initial index setup after a pre-data failure
+
+If the first setup stopped after creating the dedicated index configuration,
+systemd unit and credentials, but before creating any data/log/runtime
+directories, run the corrected trusted checkout script (not the older
+installed payload copy):
+
+```sh
+AIONET_PROVISION=REVIEWED_EMPTY_LOCAL_AUTHENTICATED_INDEX python3 -I scripts/manticore_setup.py resume
+AIONET_TLS=REVIEWED_LOOPBACK_PRIVATE_TLS python3 -I /opt/oly/scripts/private_tls.py setup
+AIONET_CORE_START=REVIEWED_PRIVATE_DB_INDEX_FIREWALL_AND_CONFIG python3 -I /opt/oly/scripts/core_start.py start
+```
+
+Run sequentially only after each preceding command succeeds. Resume validates
+prepared configuration and credentials against the expected first-install
+state; refuses an existing data, log or runtime directory, or active engine.
+It does not delete data, reset users or print secrets. The HTTP module alias
+fix removes the previous name shadowing exception. Initialization logs a fixed
+phase label on failure. The resume path has not yet been accepted on a live VPS.

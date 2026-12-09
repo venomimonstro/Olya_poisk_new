@@ -5,7 +5,7 @@ Never modifies vendor config, existing data, or public listeners.
 """
 import argparse
 import base64
-import http.client
+import http.client as http_client
 import json
 import os
 import pathlib
@@ -44,7 +44,7 @@ def password():
     # Safe SQL literal alphabet and mandatory complexity, 256 random bits.
     return 'Aa1!'+secrets.token_hex(32)
 def http(path,body,cred=None,content_type='application/json'):
-    c=http.client.HTTPConnection('127.0.0.1',9308,timeout=5)
+    c=http_client.HTTPConnection('127.0.0.1',9308,timeout=5)
     headers={'Content-Type':content_type}
     if cred:
         headers['Authorization']='Basic '+base64.b64encode(cred.encode()).decode()
@@ -90,8 +90,10 @@ def verify(users,admin):
         for stmt in ('CREATE TABLE oly_permission_probe (title text)', 'SHOW USERS'):
             code,_=http('/sql?mode=raw',stmt.encode(),name+':'+pw,'text/plain')
             if code!=403:raise ValueError('runtime schema/admin permission not denied')
-def ensure_free():
-    for p in (CONF,DATA,LOG,pathlib.Path('/run/oly-index'),pathlib.Path('/etc/systemd/system')/UNIT,ADMIN):
+def ensure_free(resume=False):
+    paths=(DATA,LOG,pathlib.Path('/run/oly-index'))
+    if not resume:paths+=(CONF,pathlib.Path('/etc/systemd/system')/UNIT,ADMIN)
+    for p in paths:
         if p.exists() or p.is_symlink():raise ValueError('existing or partial index setup')
     # Any listener on the target port (including wildcard) is incompatible.
     with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as s:
@@ -106,11 +108,18 @@ def ensure_free():
 def setup(payload):
     bootstrap.stopped()
     ensure_free()
+    ddl=load_schema(payload)
+    # Dedicated system identity, refuse preexisting accounts with unsafe groups.
+    return prepare(payload,ddl)
+
+def load_schema(payload):
     schema=bootstrap.read(payload/'db/manticore/001_web.sql').decode()
     ddl='\n'.join(line for line in schema.splitlines() if not line.lstrip().startswith('--')).strip()
     if not ddl.startswith('CREATE TABLE oly_web (') or ddl.count(';')!=1 or not ddl.endswith(';'):
         raise ValueError('unexpected index schema')
-    # Dedicated system identity, refuse preexisting accounts with unsafe groups.
+    return ddl
+
+def prepare(payload,ddl):
     import pwd,grp
     try:g=grp.getgrnam('oly-index')
     except KeyError:
@@ -131,26 +140,53 @@ def setup(payload):
     provision.private_secret(ADMIN,(admin_pw+'\n').encode())
     for name,pw in users.items():
         provision.private_secret(pathlib.Path('/etc/oly/secrets')/USERS[name]/'index_password',(pw+'\n').encode())
+    return initialize(ddl,admin_pw,users)
+
+def saved_password(path):
+    bootstrap.secure_dir(path.parent)
+    raw=bootstrap.read(path,256)
+    if path.stat().st_mode&0o077 or not re.fullmatch(rb'Aa1![0-9a-f]{64}\n',raw):
+        raise ValueError('invalid saved index credential')
+    return raw.decode().strip()
+
+def resume(payload):
+    # Only the pre-data failure is recoverable here. Never reset auth or
+    # recreate an existing index. All prepared files must match the release.
+    bootstrap.stopped()
+    ensure_free(resume=True)
+    if bootstrap.read(CONF)!=CONFIG or bootstrap.read(pathlib.Path('/etc/systemd/system')/UNIT)!=bootstrap.read(payload/'deploy/systemd'/UNIT):
+        raise ValueError('prepared index config or unit differs')
+    admin_pw=saved_password(ADMIN)
+    users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
+    return initialize(load_schema(payload),admin_pw,users)
+
+def initialize(ddl,admin_pw,users):
+    phase='start-service'
     try:
         command('/usr/bin/systemctl','start',UNIT)
+        phase='wait-authenticated-listener'
         deadline=time.monotonic()+30
         while True:
             try:
                 code,_=query(None)
                 if code==401:break
                 raise ValueError('engine started without authentication')
-            except (OSError,http.client.HTTPException):
+            except (OSError,http_client.HTTPException):
                 if time.monotonic()>=deadline:raise ValueError('engine readiness timeout')
                 time.sleep(.5)
+        phase='bootstrap-administrator'
         # Native bootstrap: password is passed exclusively through stdin.
         command('/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive',
                 data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode(),timeout=30)
         admin='oly_admin:'+admin_pw
+        phase='create-index-schema'
         sql(ddl,admin)
+        phase='create-runtime-users'
         for name,pw in users.items():
             sql("CREATE USER '"+name+"' IDENTIFIED BY '"+pw+"'",admin)
             sql("GRANT read ON 'oly_web' TO '"+name+"'",admin)
             if name=='oly_index_writer':sql("GRANT write ON 'oly_web' TO '"+name+"'",admin)
+        phase='verify-permissions'
         verify(users,admin)
         return {'index':'oly_web','authenticated':True,'reader_write_denied':True,'index_started':True,'public_access_enabled':False}
     except BaseException:
@@ -158,11 +194,12 @@ def setup(payload):
         # over an existing authentication store.
         try:command('/usr/bin/systemctl','stop',UNIT)
         except (OSError,ValueError,subprocess.SubprocessError):pass
+        print('Index initialization failed at: '+phase,file=sys.stderr,flush=True)
         raise
 def main():
     os.umask(0o077)
     a=argparse.ArgumentParser(description=__doc__)
-    a.add_argument('mode',choices=('plan','setup'))
+    a.add_argument('mode',choices=('plan','setup','resume'))
     args=a.parse_args()
     if os.geteuid()!=0:raise ValueError('root required')
     p=bootstrap.payload()
@@ -176,9 +213,9 @@ def main():
     try:
         bootstrap.fcntl.flock(fd,bootstrap.fcntl.LOCK_EX|bootstrap.fcntl.LOCK_NB)
         if bootstrap.payload()!=p:raise ValueError('active release changed')
-        print(json.dumps(setup(p)))
+        print(json.dumps(resume(p) if args.mode=='resume' else setup(p)))
     finally:os.close(fd)
 if __name__=='__main__':
     try:main()
-    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError,http.client.HTTPException):
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError,http_client.HTTPException):
         print('Index setup refused or incomplete; inspect protected host state.',file=sys.stderr);sys.exit(1)
