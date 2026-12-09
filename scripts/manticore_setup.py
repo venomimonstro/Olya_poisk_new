@@ -91,9 +91,25 @@ def verify(users,admin):
             code,_=http('/sql?mode=raw',stmt.encode(),name+':'+pw,'text/plain')
             if code!=403:raise ValueError('runtime schema/admin permission not denied')
 def empty_auth_store(path):
-    if not path.is_file() or path.is_symlink() or path.stat().st_mode&0o077:
+    # auth.json is intentionally owned by the unprivileged Manticore account,
+    # not root. Verify it directly instead of bootstrap.read(), whose contract
+    # accepts root-owned release/config files only.
+    import pwd,stat
+    try:
+        st=path.lstat()
+        uid=pwd.getpwnam('oly-index').pw_uid
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=uid or st.st_mode&0o077 or st.st_size>64<<10:
+            return False
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+        try:
+            fst=os.fstat(fd)
+            if fst.st_dev!=st.st_dev or fst.st_ino!=st.st_ino or fst.st_uid!=uid or not stat.S_ISREG(fst.st_mode) or fst.st_mode&0o077:
+                return False
+            raw=os.read(fd,(64<<10)+1).strip()
+        finally:os.close(fd)
+    except (OSError,KeyError):
         return False
-    raw=bootstrap.read(path,64<<10).strip()
+    if len(raw)>64<<10:return False
     if not raw:return True
     try:obj=json.loads(raw)
     except (ValueError,TypeError):return False
