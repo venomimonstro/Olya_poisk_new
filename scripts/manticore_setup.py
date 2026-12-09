@@ -103,26 +103,28 @@ def empty_auth_store(path):
     return isinstance(users,list) and not users and isinstance(perms,list) and not perms and set(obj)<= {'users','permissions'}
 
 def recoverable_prebootstrap_state():
-    # Manticore creates a small empty runtime state before the first auth
-    # bootstrap. Recovery is allowed only for that exact no-table condition.
-    if not DATA.is_dir() or DATA.is_symlink() or not LOG.is_dir() or LOG.is_symlink():
-        return False
+    # Return a fixed diagnostic label only; never expose auth material.
+    if not DATA.is_dir() or DATA.is_symlink():return False,'data-dir'
+    if not LOG.is_dir() or LOG.is_symlink():return False,'log-dir'
     import pwd
     uid=pwd.getpwnam('oly-index').pw_uid
-    for d in (DATA,LOG):
+    for d,label in ((DATA,'data-permissions'),(LOG,'log-permissions')):
         st=d.stat()
-        if st.st_uid!=uid or st.st_mode&0o077:return False
+        if st.st_uid!=uid or st.st_mode&0o077:return False,label
     allowed={'auth.json','binlog','manticore.json','state.sql'}
-    if set(p.name for p in DATA.iterdir())-allowed:return False
+    extra=set(p.name for p in DATA.iterdir())-allowed
+    if extra:return False,'unexpected-data-entry'
     state=DATA/'state.sql'
-    if state.exists() and (not state.is_file() or state.stat().st_size!=0):return False
-    if not empty_auth_store(DATA/'auth.json'):return False
-    return True
+    if state.exists() and (not state.is_file() or state.stat().st_size!=0):return False,'state-sql-nonempty'
+    if not empty_auth_store(DATA/'auth.json'):return False,'auth-store-nonempty-or-invalid'
+    return True,'ok'
 
 def ensure_free(resume=False):
     if resume:
-        if pathlib.Path('/run/oly-index').exists() or not recoverable_prebootstrap_state():
-            raise ValueError('resume requires exact empty pre-bootstrap index state')
+        if pathlib.Path('/run/oly-index').exists():
+            raise ValueError('resume blocked: runtime-dir-present')
+        ok,reason=recoverable_prebootstrap_state()
+        if not ok:raise ValueError('resume blocked: '+reason)
         return
     for p in (CONF,DATA,LOG,pathlib.Path('/run/oly-index'),pathlib.Path('/etc/systemd/system')/UNIT,ADMIN):
         if p.exists() or p.is_symlink():raise ValueError('existing or partial index setup')
@@ -181,25 +183,35 @@ def saved_password(path):
     return raw.decode().strip()
 
 def resume(payload):
-    # Only the pre-data failure is recoverable here. Never reset auth or
-    # recreate an existing index. All prepared files must match the release.
-    bootstrap.stopped()
-    ensure_free(resume=True)
-    expected_unit=bootstrap.read(payload/'deploy/systemd'/UNIT)
-    if bootstrap.read(CONF)!=CONFIG:
-        raise ValueError('prepared index config differs')
-    unit_path=pathlib.Path('/etc/systemd/system')/UNIT
-    current_unit=bootstrap.read(unit_path)
-    if current_unit!=expected_unit:
-        # First-install recovery may replace only the known prior unit that
-        # differs solely by the AF_NETLINK sandbox fix.
-        old=expected_unit.replace(b' AF_NETLINK\n',b'\n')
-        if current_unit!=old:raise ValueError('prepared index unit differs')
-        bootstrap.atomic(unit_path,expected_unit,0o644)
-        command('/usr/bin/systemctl','daemon-reload')
-    admin_pw=saved_password(ADMIN)
-    users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
-    return initialize(load_schema(payload),admin_pw,users)
+    phase='stopped-services'
+    try:
+        bootstrap.stopped()
+        phase='prebootstrap-state'
+        ensure_free(resume=True)
+        phase='config-match'
+        expected_unit=bootstrap.read(payload/'deploy/systemd'/UNIT)
+        if bootstrap.read(CONF)!=CONFIG:raise ValueError('prepared index config differs')
+        phase='unit-match'
+        unit_path=pathlib.Path('/etc/systemd/system')/UNIT
+        current_unit=bootstrap.read(unit_path)
+        if current_unit!=expected_unit:
+            old=expected_unit.replace(b' AF_NETLINK\n',b'\n')
+            if current_unit!=old:raise ValueError('prepared index unit differs')
+            bootstrap.atomic(unit_path,expected_unit,0o644)
+            command('/usr/bin/systemctl','daemon-reload')
+        phase='saved-admin-credential'
+        admin_pw=saved_password(ADMIN)
+        phase='saved-runtime-credentials'
+        users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
+        phase='schema-load'
+        ddl=load_schema(payload)
+        phase='initialize'
+        return initialize(ddl,admin_pw,users)
+    except (ValueError,OSError,KeyError,subprocess.SubprocessError) as e:
+        msg=str(e)
+        if msg.startswith('resume blocked:'):print(msg,file=sys.stderr,flush=True)
+        else:print('Index resume failed at: '+phase,file=sys.stderr,flush=True)
+        raise
 
 def bootstrap_admin(admin_pw):
     data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode()
