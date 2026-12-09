@@ -49,15 +49,23 @@ func TestPoolReuseAndFreshDNS(t *testing.T){
 func TestPoolStaleNeverRetries(t *testing.T){
  pool,e:=NewPool(nil,resolverFunc(func(context.Context,string,string)([]netip.Addr,error){return []netip.Addr{netip.MustParseAddr("8.8.8.8")},nil}),1);if e!=nil{t.Fatal(e)};defer pool.Close()
  dials:=0
+ closePeer:=make(chan struct{})
  serverDone:=make(chan struct{})
  pool.dial=func(context.Context,string,string)(net.Conn,error){
-  dials++;client,server:=net.Pipe()
-  go func(){defer close(serverDone);defer server.Close();req,e:=http.ReadRequest(bufio.NewReader(server));if e!=nil{return};req.Body.Close();fmt.Fprint(server,"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nok")}()
+  dials++
+  if dials!=1{return nil,errors.New("unexpected second dial")}
+  client,server:=net.Pipe()
+  go func(){defer close(serverDone);defer server.Close();req,e:=http.ReadRequest(bufio.NewReader(server));if e!=nil{return};req.Body.Close();if _,e=fmt.Fprint(server,"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nok");e!=nil{return};<-closePeer}()
   return client,nil
  }
  gate:=func(context.Context,*url.URL)error{return nil}
- if _,e=pool.Get(context.Background(),"http://example.org/a","",Page,gate);e!=nil{t.Fatal(e)}
+ _,e=pool.Get(context.Background(),"http://example.org/a","",Page,gate)
+ // Keep the peer open until Get has actually returned the socket to the pool.
+ // Otherwise net.Pipe.SetDeadline can fail on the closed peer during admission.
+ pool.mu.Lock();idle:=len(pool.idle);pool.mu.Unlock()
+ close(closePeer)
  <-serverDone
+ if e!=nil||idle!=1{t.Fatal("first connection was not pooled",idle,e)}
  if _,e=pool.Get(context.Background(),"http://example.org/a","",Page,gate);e==nil||dials!=1{t.Fatal("unexpected retry",dials,e)}
 }
 func TestPoolHeaderBudget(t *testing.T){
