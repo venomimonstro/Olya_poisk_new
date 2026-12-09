@@ -45,7 +45,7 @@ func(h *Handler) serveGrowth(w http.ResponseWriter,r *http.Request){
  if r.Method!=http.MethodPost{w.Header().Set("Allow","GET, POST");w.WriteHeader(405);return}
  if len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.growthOrigin{w.WriteHeader(403);return}
  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"))
- if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+ if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/x-www-form-urlencoded"||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(415);return}
  r.Body=http.MaxBytesReader(w,r.Body,4096)
  if e=r.ParseForm();e!=nil{w.WriteHeader(400);return}
  fields:=[]string{"key","q","category","region","cms","host","after","limit","mode"}

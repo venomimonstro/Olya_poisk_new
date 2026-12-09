@@ -217,7 +217,7 @@ func(h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
   p.Project=q.Get("project");p.CSRF,e=csrf(w,r);if e!=nil{w.WriteHeader(503);return}
  }else{
   if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
-  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/x-www-form-urlencoded"||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(415);return}
   r.Body=http.MaxBytesReader(w,r.Body,2048)
   if e=r.ParseForm();e!=nil{w.WriteHeader(400);return}
   token,valid:=cookie(r,csrfName);if !valid||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(token),[]byte(r.PostForm.Get("csrf")))!=1{w.WriteHeader(403);return}

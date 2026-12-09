@@ -1,10 +1,10 @@
 package ai
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
  "context"
  "encoding/json"
  "errors"
- "io"
  "strings"
  "time"
  "unicode/utf8"
@@ -23,8 +23,7 @@ type selection struct{ID int `json:"id"`;Quote string `json:"quote"`}
 func validateSelection(raw string,hits []search.Hit)([]selection,error){
  if len(raw)==0||len(raw)>8192{return nil,errors.New("invalid AI selection")}
  var reply struct{Excerpts []selection `json:"excerpts"`}
- d:=json.NewDecoder(strings.NewReader(raw));d.DisallowUnknownFields();var extra any
- if d.Decode(&reply)!=nil||d.Decode(&extra)!=io.EOF||reply.Excerpts==nil||len(reply.Excerpts)>6{return nil,errors.New("invalid AI selection")}
+ if strictjson.DecodeObject([]byte(raw),&reply)!=nil||reply.Excerpts==nil||len(reply.Excerpts)>6{return nil,errors.New("invalid AI selection")}
  seen:=map[int]bool{}
  for _,s:=range reply.Excerpts{
   if s.ID<1||s.ID>len(hits)||seen[s.ID]||len(s.Quote)<20||len(s.Quote)>600||!utf8.ValidString(s.Quote)||!strings.Contains(hits[s.ID-1].Snippet,s.Quote){return nil,errors.New("unverified AI quotation")}

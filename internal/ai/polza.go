@@ -1,6 +1,7 @@
 package ai
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
  "bytes"
  "context"
  "encoding/json"
@@ -59,7 +60,7 @@ func(p *Polza) Complete(ctx context.Context,prompt string)(Completion,error){
   Choices []struct{Finish string `json:"finish_reason"`;Message struct{Content string `json:"content"`} `json:"message"`} `json:"choices"`
   Usage *struct{Cost json.Number `json:"cost_rub"`} `json:"usage"`
  }
- if e=json.Unmarshal(raw,&r);e!=nil||len(r.Error)>0&&string(r.Error)!="null"||r.Usage==nil{return Completion{},errors.New("AI response unaccounted")}
+ if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&r)!=nil||len(r.Error)>0&&string(r.Error)!="null"||r.Usage==nil{return Completion{},errors.New("AI response unaccounted")}
  cost,e:=costMicro(r.Usage.Cost);if e!=nil{return Completion{},e}
  // Preserve the reported cost even if content is unusable.
  out:=Completion{CostMicro:cost}

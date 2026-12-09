@@ -1,6 +1,6 @@
 package workspaceweb
 
-import("context";"encoding/json";"errors";"io";"mime";"net/http";"net/url";"strings";"time";"github.com/venomimonstro/Olya_poisk_new/internal/webmaster";"github.com/venomimonstro/Olya_poisk_new/internal/identity")
+import("context";"encoding/json";"errors";"github.com/venomimonstro/Olya_poisk_new/internal/strictjson";"mime";"net/http";"net/url";"strings";"time";"github.com/venomimonstro/Olya_poisk_new/internal/webmaster";"github.com/venomimonstro/Olya_poisk_new/internal/identity")
 type SyncReceiver interface{ReceiveSync(context.Context,string,string,string,string,string,[]string)(webmaster.SyncResult,error)}
 type syncNative struct{Origin string `json:"origin"`;Event string `json:"event_id"`;Action string `json:"action"`;URLs []string `json:"urls"`}
 type syncIndexNow struct{Host string `json:"host"`;Key string `json:"key"`;KeyLocation string `json:"keyLocation"`;URLs []string `json:"urlList"`}
@@ -10,7 +10,7 @@ func WrapSync(next http.Handler,s SyncReceiver,enabled bool)http.Handler{
   if r.URL.Path!="/sync/v1/events"&&r.URL.Path!="/indexnow"{next.ServeHTTP(w,r);return}
   w.Header().Set("Cache-Control","no-store");w.Header().Set("X-Content-Type-Options","nosniff");w.Header().Set("Referrer-Policy","no-referrer")
   if !enabled||s==nil{w.WriteHeader(404);return}
-  if len(r.Header.Values("Cookie"))!=0||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(400);return}
+  if len(r.Header.Values("Cookie"))!=0||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(400);return}
   select{case slots<-struct{}{}:defer func(){<-slots}();default:w.WriteHeader(429);return}
   ctx,cancel:=context.WithTimeout(r.Context(),5*time.Second);defer cancel()
   var scope,key,event,action,protocol string;var urls []string
@@ -48,7 +48,7 @@ func WrapSync(next http.Handler,s SyncReceiver,enabled bool)http.Handler{
 }
 func decodeSync(w http.ResponseWriter,r *http.Request,v any)bool{
  if r.URL.RawQuery!=""||r.URL.ForceQuery{w.WriteHeader(400);return false}
- media,params,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||media!="application/json"||params["charset"]!=""&&!strings.EqualFold(params["charset"],"utf-8"){w.WriteHeader(415);return false}
- r.Body=http.MaxBytesReader(w,r.Body,32<<10);d:=json.NewDecoder(r.Body);d.DisallowUnknownFields();var extra any
- if d.Decode(v)!=nil||d.Decode(&extra)!=io.EOF{w.WriteHeader(400);return false};return true
+ media,params,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/json"||params["charset"]!=""&&!strings.EqualFold(params["charset"],"utf-8"){w.WriteHeader(415);return false}
+ r.Body=http.MaxBytesReader(w,r.Body,32<<10)
+ if strictjson.ReadObject(r.Body,32<<10,v)!=nil{w.WriteHeader(400);return false};return true
 }

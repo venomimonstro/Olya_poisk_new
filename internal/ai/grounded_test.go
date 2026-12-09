@@ -9,5 +9,5 @@ func TestCostMicro(t *testing.T){
 func TestSelection(t *testing.T){
  hits:=[]search.Hit{{Snippet:"This exact quotation is present in the search snippet."}}
  if _,e:=validateSelection(`{"excerpts":[{"id":1,"quote":"This exact quotation is present"}]}`,hits);e!=nil{t.Fatal(e)}
- for _,raw:=range []string{`{"excerpts":[{"id":2,"quote":"This exact quotation is present"}]}`,`{"excerpts":[{"id":1,"quote":"Invented quotation is not present"}]}`,`{"excerpts":null}`,`{"excerpts":[],"answer":"unverified"}`}{if _,e:=validateSelection(raw,hits);e==nil{t.Fatal(raw)}}
+ for _,raw:=range []string{`{"excerpts":[{"id":2,"quote":"This exact quotation is present"}]}`,`{"excerpts":[{"id":1,"quote":"Invented quotation is not present"}]}`,`{"excerpts":null}`,`{"excerpts":[],"Excerpts":[{"id":1,"quote":"This exact quotation is present"}]}`,`{"excerpts":[],"answer":"unverified"}`}{if _,e:=validateSelection(raw,hits);e==nil{t.Fatal(raw)}}
 }

@@ -37,6 +37,8 @@ func(h *Web) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.URL.Path!="/workspace/ai"||r.URL.ForceQuery||r.Method=="POST"&&r.URL.RawQuery!=""||len(r.URL.RawQuery)>4096{w.WriteHeader(404);return}
  if r.Method!="GET"&&r.Method!="POST"{w.WriteHeader(405);return}
  token,ok:=cookie(r,"__Host-oly_session");if !ok{w.WriteHeader(401);return};digest,_:=identity.SessionDigest(token)
+ // Bound authentication DB work as well as paid provider work.
+ select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.Header().Set("Retry-After","2");w.WriteHeader(429);return}
  ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second)
  ok=h.allowed(ctx,digest,false);cancel();if !ok{w.WriteHeader(403);return}
  p:=page{};code:=200
@@ -51,12 +53,11 @@ func(h *Web) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if !valid{var e error;csrf,_,e=identity.NewSession();if e!=nil{w.WriteHeader(503);return};http.SetCookie(w,&http.Cookie{Name:"__Host-oly_csrf",Value:csrf,Path:"/",Secure:true,HttpOnly:true,SameSite:http.SameSiteStrictMode,MaxAge:3600})}
  }else{
   if !valid||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.Origin{w.WriteHeader(403);return}
-  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if e!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"));if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/x-www-form-urlencoded"||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(415);return}
   r.Body=http.MaxBytesReader(w,r.Body,2048)
   if r.ParseForm()!=nil||len(r.PostForm)!=3||len(r.PostForm["q"])!=1||len(r.PostForm["csrf"])!=1||len(r.PostForm["consent"])!=1||r.PostForm.Get("consent")!="yes"||subtle.ConstantTimeCompare([]byte(csrf),[]byte(r.PostForm.Get("csrf")))!=1{w.WriteHeader(403);return}
   p.Question=strings.TrimSpace(r.PostForm.Get("q"))
   if _,e:=search.Parse(p.Question);e!=nil{w.WriteHeader(400);return}
-  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
   if e:=http.NewResponseController(w).SetWriteDeadline(time.Now().Add(55*time.Second));e!=nil{w.WriteHeader(503);return}
   ctx,cancel:=context.WithTimeout(r.Context(),48*time.Second);defer cancel()
   if !h.allowed(ctx,digest,true){w.WriteHeader(429);return}

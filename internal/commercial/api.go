@@ -1,10 +1,10 @@
 package commercial
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
  "context"
  "encoding/json"
  "errors"
- "io"
  "mime"
  "net/http"
  "strings"
@@ -35,20 +35,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if len(headers)!=1||!strings.HasPrefix(headers[0],"Bearer "){w.WriteHeader(401);return}
  key,e:=Parse(strings.TrimPrefix(headers[0],"Bearer "));if e!=nil{w.WriteHeader(401);return}
  media,_,e:=mime.ParseMediaType(r.Header.Get("Content-Type"))
- if e!=nil||media!="application/json"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+ if len(r.Header.Values("Content-Type"))!=1||e!=nil||media!="application/json"||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(415);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
- r.Body=http.MaxBytesReader(w,r.Body,4096);d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
+ r.Body=http.MaxBytesReader(w,r.Body,4096)
  var q struct{Query string `json:"query"`}
- var f business.Filter;var extra any
+ var f business.Filter
  if product=="site_search"{
-  if d.Decode(&q)!=nil||d.Decode(&extra)!=io.EOF{w.WriteHeader(400);return}
+  if strictjson.ReadObject(r.Body,4096,&q)!=nil{w.WriteHeader(400);return}
   if _,e=search.Parse(q.Query);e!=nil{w.WriteHeader(400);return}
  }else{
-  if d.Decode(&f)!=nil||d.Decode(&extra)!=io.EOF||!f.Valid(){w.WriteHeader(400);return}
+  if strictjson.ReadObject(r.Body,4096,&f)!=nil||!f.Valid(){w.WriteHeader(400);return}
  }
  ctx,cancel:=context.WithTimeout(r.Context(),3*time.Second);defer cancel()
  grant,e:=h.access.Reserve(ctx,key,product);if e!=nil{status(w,e);return}
- if grant.Product!=product||grant.Project==""||product=="site_search"&&grant.Origin==""{w.WriteHeader(403);return}
+ if grant.Product!=product||grant.Project==""||product=="site_search"&&grant.Origin==""||product=="business_search"&&grant.Origin!=""{w.WriteHeader(403);return}
  var out any
  if product=="site_search"{
   hits,err:=h.site.SearchOrigin(ctx,q.Query,grant.Origin);if err!=nil{status(w,err);return}

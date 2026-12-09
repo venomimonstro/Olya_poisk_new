@@ -20,6 +20,7 @@ func TestSyncRoutes(t *testing.T){
  if c:=req(h,"POST","/sync/v1/events",native,token,true);c!=400||s.calls!=0{t.Fatal(c,s.calls)}
  if c:=req(h,"POST","/sync/v1/events",native,token,false);c!=200||s.calls!=1||s.action!="delete"||s.protocol!="native"{t.Fatal(c,s)}
  if c:=req(h,"POST","/sync/v1/events",native+"{}",token,false);c!=400||s.calls!=1{t.Fatal(c,s.calls)}
+ if c:=req(h,"POST","/sync/v1/events",strings.Replace(native,`"action":"delete"`,`"action":"delete","Action":"update"`,1),token,false);c!=400||s.calls!=1{t.Fatal(c,s.calls)}
  if c:=req(h,"POST","/indexnow",`{"host":"example.org","key":"abcdefgh","keyLocation":"http://127.0.0.1/key.txt","urlList":["https://example.org/a"]}`,"",false);c!=422||s.calls!=1{t.Fatal(c,s.calls)}
  path:="/indexnow?"+url.Values{"url":{"https://example.org/a"},"key":{"abcdefgh"}}.Encode()
  if c:=req(h,"GET",path,"","",false);c!=200||s.calls!=2||s.protocol!="indexnow"||s.scope!="https://example.org"{t.Fatal(c,s)}

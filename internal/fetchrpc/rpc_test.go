@@ -14,7 +14,7 @@ func TestPrivateRPC(t *testing.T){
 }
 func TestRPCRejectMalformed(t *testing.T){
  h:=&handler{strings.Repeat("x",43),func(context.Context,request)(fetch.Result,error){t.Fatal("network execution");return fetch.Result{},nil},make(chan struct{},1)}
- for _,body:=range []string{"{}",`{"URL":"https://example.org/","Kind":0,"unknown":true}`,strings.Repeat("x",maxRequest+1)}{
+ for _,body:=range []string{"{}",`{"URL":"https://example.org/","Kind":0,"unknown":true}`,`{"URL":"https://example.org/","url":"https://example.org/","Kind":0}`,`{"URL":"https://example.org/","Kind":0,"kind":0}`,strings.Repeat("x",maxRequest+1)}{
   r:=httptest.NewRequest("POST","/v1/fetch",strings.NewReader(body));r.Host="oly-fetch";r.Header.Set("Authorization","Bearer "+h.token);r.Header.Set("Content-Type","application/json")
   w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=400{t.Fatal(w.Code)}
  }

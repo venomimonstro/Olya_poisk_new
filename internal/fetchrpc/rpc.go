@@ -5,6 +5,7 @@
 package fetchrpc
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
  "bytes"
  "context"
  "crypto/subtle"
@@ -58,7 +59,7 @@ func(r *Remote) fetch(ctx context.Context,q request)(fetch.Result,error){
  if resp.StatusCode!=200{return fetch.Result{},ErrRPC}
  b,e=io.ReadAll(io.LimitReader(resp.Body,maxResponse+1));if e!=nil||len(b)>maxResponse{return fetch.Result{},ErrRPC}
  var out fetch.Result
- if e=json.Unmarshal(b,&out);e!=nil||!validResult(q,out){return fetch.Result{},ErrRPC}
+ if e=strictjson.DecodeObject(b,&out);e!=nil||!validResult(q,out){return fetch.Result{},ErrRPC}
  return out,nil
 }
 func validResult(q request,r fetch.Result)bool{
@@ -99,12 +100,11 @@ func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  if r.Method!=http.MethodPost||r.URL.Path!="/v1/fetch"||r.URL.RawQuery!=""||r.URL.ForceQuery||r.URL.IsAbs()||r.Host!="oly-fetch"{http.NotFound(w,r);return}
  if len(r.Header.Values("Authorization"))!=1||subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")),[]byte("Bearer "+h.token))!=1{w.WriteHeader(401);return}
- if len(r.Header.Values("Content-Type"))!=1||r.Header.Get("Content-Type")!="application/json"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
+ if len(r.Header.Values("Content-Type"))!=1||r.Header.Get("Content-Type")!="application/json"||len(r.Header.Values("Content-Encoding"))!=0{w.WriteHeader(415);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  r.Body=http.MaxBytesReader(w,r.Body,maxRequest)
- d:=json.NewDecoder(r.Body);d.DisallowUnknownFields()
- var q request;var extra any
- if d.Decode(&q)!=nil||d.Decode(&extra)!=io.EOF||!valid(q){w.WriteHeader(400);return}
+ var q request
+ if strictjson.ReadObject(r.Body,maxRequest,&q)!=nil||!valid(q){w.WriteHeader(400);return}
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
  out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{w.WriteHeader(502);return}
  headers:=make(http.Header)

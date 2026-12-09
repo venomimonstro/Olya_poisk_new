@@ -1,6 +1,7 @@
 package billing
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
  "bytes"
  "context"
  "encoding/json"
@@ -43,7 +44,7 @@ func(c *Client) request(ctx context.Context,method,path,idempotence string,body 
  if method=="POST"{r.Header.Set("Content-Type","application/json");r.Header.Set("Idempotence-Key",idempotence)}
  resp,e:=c.http.Do(r);if e!=nil{return p,errors.New("provider request failed")};defer resp.Body.Close()
  if resp.StatusCode!=200&&resp.StatusCode!=201{return p,errors.New("provider returned non-success")}
- raw,e:=io.ReadAll(io.LimitReader(resp.Body,(64<<10)+1));if e!=nil||len(raw)>64<<10||json.Unmarshal(raw,&p)!=nil{return Payment{},ErrInvalid}
+ raw,e:=io.ReadAll(io.LimitReader(resp.Body,(64<<10)+1));if e!=nil||len(raw)>64<<10||strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&p)!=nil{return Payment{},ErrInvalid}
  return p,nil
 }
 func(c *Client) Create(ctx context.Context,o Order)(Payment,error){
