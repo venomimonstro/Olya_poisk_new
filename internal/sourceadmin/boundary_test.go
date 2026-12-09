@@ -38,3 +38,15 @@ func TestAdminStylesRequireLogin(t *testing.T){
   if !auth&&w.Code!=401||auth&&(w.Code!=200||w.Header().Get("Content-Type")!="text/css; charset=utf-8"||!strings.Contains(w.Body.String(),"--blue")){t.Fatal(auth,w.Code)}
  }
 }
+
+func TestExplicitHTTPSProxyOrigin(t *testing.T){
+ h:=&Admin{host:"127.0.0.1:8090",origin:"http://127.0.0.1:8090"}
+ if e:=h.SetProxyOrigin("https://192.0.2.1:8443");e!=nil{t.Fatal(e)}
+ for _,tc:=range []struct{host,header string;want int}{
+ {"192.0.2.1:8443","",401},{"127.0.0.1:8090","",401},{"evil.example","",403},{"192.0.2.1:8443","X-Forwarded-For",403},
+ }{
+ r:=httptest.NewRequest("GET","/",nil);r.Host=tc.host;r.RemoteAddr="127.0.0.1:12345";if tc.header!=""{r.Header.Set(tc.header,"x")}
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=tc.want{t.Fatal(tc,w.Code)}
+ }
+ for _,raw:=range []string{"http://192.0.2.1","https://192.0.2.1/path","https://user@192.0.2.1"}{if h.SetProxyOrigin(raw)==nil{t.Fatal("invalid origin",raw)}}
+}

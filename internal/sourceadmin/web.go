@@ -28,12 +28,18 @@ type AdminBackend interface{
  PendingReviews(context.Context,int64,int)([]Review,error)
  DecideReview(context.Context,int64,string,string)(string,error)
 }
-type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{};opsPath string}
+type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{};opsPath string; proxyHost,proxyOrigin string}
 func NewAdmin(s AdminBackend,host,secret string)(*Admin,error){
  h,p,e:=net.SplitHostPort(host);port,pe:=strconv.Atoi(p)
  if s==nil||e!=nil||pe!=nil||port<1||port>65535||h!="127.0.0.1"||len(secret)<32||len(secret)>128||strings.TrimSpace(secret)!=secret{return nil,ErrInvalid}
  var nonce [32]byte;if _,e=rand.Read(nonce[:]);e!=nil{return nil,e}
- return &Admin{s,host,"http://"+host,hex.EncodeToString(nonce[:]),sha256.Sum256([]byte(secret)),make(chan struct{},2),""},nil
+ return &Admin{s,host,"http://"+host,hex.EncodeToString(nonce[:]),sha256.Sum256([]byte(secret)),make(chan struct{},2),"","",""},nil
+}
+// SetProxyOrigin enables exactly one explicitly configured HTTPS origin.
+func(h *Admin) SetProxyOrigin(raw string) error {
+ u,e:=url.Parse(raw)
+ if e!=nil||u.Scheme!="https"||u.Hostname()==""||u.User!=nil||u.Path!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||raw!="https://"+u.Host{return ErrInvalid}
+ h.proxyHost=u.Host;h.proxyOrigin=raw;return nil
 }
 func(h *Admin) SetOpsSnapshot(path string){h.opsPath=path}
 type adminPage struct{CSRF,Message string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported}
@@ -59,7 +65,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
  peer,_,err:=net.SplitHostPort(r.RemoteAddr)
  ip:=net.ParseIP(peer)
- if err!=nil||ip==nil||!ip.IsLoopback()||r.Host!=h.host||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1||r.Header.Get("Sec-Fetch-Site")=="cross-site"{w.WriteHeader(403);return}
+ if err!=nil||ip==nil||!ip.IsLoopback()||(r.Host!=h.host&&(h.proxyHost==""||r.Host!=h.proxyHost))||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1||r.Header.Get("Sec-Fetch-Site")=="cross-site"{w.WriteHeader(403);return}
  for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{w.WriteHeader(403);return}}
  u,p,ok:=r.BasicAuth();digest:=sha256.Sum256([]byte(p))
  if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
@@ -68,7 +74,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  page:=adminPage{CSRF:h.csrf}
  var e error
  if r.Method=="POST"{
-  if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=h.origin{w.WriteHeader(403);return}
+  origin:=h.origin;if h.proxyHost!=""&&r.Host==h.proxyHost{origin=h.proxyOrigin}
+  if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=origin{w.WriteHeader(403);return}
   media,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
   r.Body=http.MaxBytesReader(w,r.Body,128<<10);if r.ParseForm()!=nil||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{w.WriteHeader(403);return}
   get:=r.PostForm.Get

@@ -55,6 +55,7 @@ func run(ctx context.Context,args []string)error{
  db,e:=runtimecfg.OpenDB(ctx,dsn,"oly_source_admin",false);if e!=nil{return e};defer db.Close()
  if action=="serve"{
   secret,e:=runtimecfg.ReadSecret(*secretFile);if e!=nil{return e};h,e:=sourceadmin.NewAdmin(sourceadmin.Store{DB:db},*listen,secret);if e!=nil{return e}
+  if origin:=os.Getenv("AIONET_ADMIN_HTTPS_ORIGIN");origin!=""{if e=h.SetProxyOrigin(origin);e!=nil{return e}}
   if *opsSnapshot{h.SetOpsSnapshot("/etc/oly/ops/snapshot.json")}
   l,e:=net.Listen("tcp",*listen);if e!=nil{return errors.New("private listener unavailable")};defer l.Close()
   db.SetMaxOpenConns(2);db.SetMaxIdleConns(1)
