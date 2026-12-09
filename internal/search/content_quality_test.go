@@ -23,7 +23,7 @@ func TestQualityGateAndFallback(t *testing.T){
  fail:=false;calls:=0
  e.SetQualitySource(qualityFunc(func(ctx context.Context,rs []Revision)(map[Revision]QualitySignal,error){
   calls++;d,ok:=ctx.Deadline();if !ok||time.Until(d)>40*time.Millisecond||len(rs)!=2{t.Fatal("unbounded read",rs)}
-  if fail{return nil,errors.New("offline")};return map[Revision]QualitySignal{{a.DocumentID,a.RevisionID}:s},nil
+  if fail{return nil,errors.New("offline")};return map[Revision]QualitySignal{{DocumentID:a.DocumentID,RevisionID:a.RevisionID}:s},nil
  }))
  p,err:=e.SearchPage(context.Background(),"ремонт",1);if err!=nil||len(p.Hits)!=2||p.Hits[0]!=b{t.Fatal(p,err)}
  h,err:=e.Search(context.Background(),"ремонт");if err!=nil||h[0]!=a||calls!=1{t.Fatal(h,err,calls)}
