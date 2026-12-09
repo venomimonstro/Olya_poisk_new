@@ -64,12 +64,16 @@ TimeoutStopSec=60s
                 m.index_probe.check(code,raw)
 
     def test_show_create_validation(self):
-        result={'data':[{'Table':'oly_web','Create Table':"CREATE TABLE oly_web (document_id bigint, site_id bigint, host string, active_hint int, revision_digest string, title text stored indexed, headings text indexed, body text indexed, url text stored, snippet text stored) morphology='stem_en' index_exact_words='1' index_field_lengths='1' rt_mem_limit='128M'"}]}
+        result={'data':[{'Table':'oly_web','Create Table':"CREATE TABLE oly_web (document_id bigint, site_id bigint, host string, active_hint int, revision_digest string, title text stored indexed, headings text indexed, body text indexed, url text stored, snippet text stored)"}]}
         self.assertTrue(m.validate_show_create(result))
 
-    def test_show_create_validation_rejects_missing_field(self):
-        result={'data':[{'Create Table':"CREATE TABLE oly_web (document_id bigint, title text) morphology='stem_en' index_exact_words='1' index_field_lengths='1'"}]}
-        with self.assertRaises(ValueError):m.validate_show_create(result)
+    def test_runtime_settings_validation(self):
+        result={'data':[{'Variable_name':'settings','Value':'morphology = stem_enru\nindex_exact_words = 1\nindex_field_lengths = 1\nrt_mem_limit = 134217728'}]}
+        self.assertTrue(m.validate_table_settings(result))
+
+    def test_runtime_settings_validation_rejects_missing_exact_words(self):
+        result={'data':[{'Variable_name':'settings','Value':'morphology = stem_enru\nindex_field_lengths = 1'}]}
+        with self.assertRaises(ValueError):m.validate_table_settings(result)
     def test_inactive_unit_needs_no_reset(self):
         with patch.object(m.subprocess,'run') as run, patch.object(m,'command') as command:
             run.return_value.stdout='LoadState=loaded\nActiveState=inactive\n'

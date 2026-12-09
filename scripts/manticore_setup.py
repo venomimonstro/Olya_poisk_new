@@ -351,10 +351,30 @@ def validate_show_create(result):
     fields=('document_id','site_id','host','active_hint','revision_digest','title','headings','body','url','snippet')
     missing=[name for name in fields if not re.search(r'(^|[ ( ,])'+re.escape(name)+r'([ ,)])',normalized)]
     if missing:raise ValueError('SHOW CREATE TABLE missing required fields')
-    for token in ("morphology='stem_en'","index_exact_words='1'","index_field_lengths='1'"):
-        if token not in normalized:raise ValueError('SHOW CREATE TABLE missing required setting')
-    if 'title text' not in normalized or 'url text' not in normalized or 'snippet text' not in normalized:
-        raise ValueError('SHOW CREATE TABLE missing required text columns')
+    if 'title text' not in normalized or 'headings text' not in normalized or 'body text' not in normalized:
+        raise ValueError('SHOW CREATE TABLE missing required indexed text columns')
+    if 'url text' not in normalized or 'snippet text' not in normalized:
+        raise ValueError('SHOW CREATE TABLE missing required stored text columns')
+    return True
+
+def validate_table_settings(result):
+    data=result.get('data') if isinstance(result,dict) else None
+    if not isinstance(data,list) or not data:raise ValueError('SHOW TABLE SETTINGS returned no data')
+    values=[]
+    for row in data:
+        if not isinstance(row,dict):raise ValueError('invalid SHOW TABLE SETTINGS row')
+        lower={str(k).lower():v for k,v in row.items()}
+        if str(lower.get('variable_name','')).lower()=='settings':values.append(str(lower.get('value','')))
+    if len(values)!=1:raise ValueError('SHOW TABLE SETTINGS missing settings row')
+    settings='\n'.join(values).lower()
+    compact=re.sub(r'\s*=\s*','=',settings)
+    compact=re.sub(r'[ \t]+',' ',compact)
+    if not re.search(r'(^|\n)morphology=(stem_enru|stem_en\s*,\s*stem_ru)(\n|$)',compact):
+        raise ValueError('runtime morphology setting missing')
+    if not re.search(r'(^|\n)index_exact_words=1(\n|$)',compact):
+        raise ValueError('runtime exact-word setting missing')
+    if not re.search(r'(^|\n)index_field_lengths=1(\n|$)',compact):
+        raise ValueError('runtime field-length setting missing')
     return True
 def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
     phase='start-service'
@@ -404,6 +424,7 @@ def initialize(ddl,admin_pw,users,auth_state='auth-empty'):
         phase='verify-index-schema'
         try:
             validate_show_create(sql('SHOW CREATE TABLE oly_web',admin))
+            validate_table_settings(sql('SHOW TABLE oly_web SETTINGS',admin))
             code,raw=query(admin)
             if code!=200:raise ValueError('index search probe HTTP '+str(code)+': '+sql_error(raw))
             if index_probe.check(code,raw)!=0:raise ValueError('initial installation requires an empty index')
