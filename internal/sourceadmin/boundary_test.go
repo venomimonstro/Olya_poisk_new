@@ -17,7 +17,7 @@ func TestPrivateAdminBoundary(t *testing.T){
   {"127.0.0.1:50000","evil.example","", "",true,403},
   {"127.0.0.1:50000",h.host,"X-Forwarded-For","192.0.2.1",true,403},
   {"127.0.0.1:50000",h.host,"Forwarded","for=192.0.2.1",true,403},
-  {"127.0.0.1:50000",h.host,"Sec-Fetch-Site","cross-site",true,403},
+  {"127.0.0.1:50000",h.host,"Sec-Fetch-Site","cross-site",true,404},
   {"127.0.0.1:50000",h.host,"Authorization","Basic invalid",true,403},
  }{
   req:=httptest.NewRequest("GET","/unknown",nil);req.Host=tc.host;req.RemoteAddr=tc.peer

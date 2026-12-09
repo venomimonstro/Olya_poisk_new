@@ -45,18 +45,19 @@ func(h *Admin) SetProxyOrigin(raw string) error {
  h.proxyHost=u.Host;h.proxyOrigin=raw;return nil
 }
 func(h *Admin) SetOpsSnapshot(path string){h.opsPath=path}
-type adminPage struct{CSRF,Message,SearchURL string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported; Catalog *CatalogJob}
+type adminPage struct{CSRF,Message,SearchURL string;Sources []Source;Selected *Source;Queue []QueueItem;Audit []AuditItem;Seeds []SeedAudit;Reviews []Review;Next,NextReview int64;Imported []Imported; Catalog *CatalogJob; Bulk []BulkResult}
 //go:embed admin.css
 var adminCSS string
 var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"></head><body><header><h1>AIONET / Discovery</h1><p>Управление поисковой системой</p></header><main><p>Закрытый операторский интерфейс. Регистрация не разрешает обход. Одобрение только после проверки прав.</p><nav><a href="/status">Обзор</a><a href="/">Источники</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
-<form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" required></label><label><input type="checkbox" name="reviewed" value="yes">Права проверены</label><button name="action" value="approve">Разрешить / обновить</button><button name="action" value="revoke">Заблокировать сайт / исключить из выдачи</button></form>
+<form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" value="Проверено оператором" required></label><label><input type="checkbox" name="reviewed" value="yes">Сайт проверен, обход и индексирование разрешены</label><button name="action" value="approve">Разрешить и запустить индексирование</button><button name="action" value="revoke">Заблокировать сайт / исключить из выдачи</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
 <h3>Состояние очереди</h3><table border="1"><tr><th>Состояние</th><th>Тип</th><th>Количество</th><th>Ближайший due_at</th></tr>{{range .Queue}}<tr><td>{{.State}}</td><td>{{.Kind}}</td><td>{{.Count}}</td><td>{{.Earliest}}</td></tr>{{else}}<tr><td colspan="4">Нет заданий</td></tr>{{end}}</table>
 <h3>История политики (последние 50)</h3>{{range .Audit}}<p>{{.At}} · {{.Actor}} · {{.Action}} · {{.Before}} → {{.After}} · {{.Reason}}</p>{{end}}<h3>История ручных заданий (последние 50)</h3>{{range .Seeds}}<p>{{.At}} · {{.Kind}} · job {{.JobID}} · {{.Actor}} · {{.Reason}}</p>{{end}}
 {{else}}<h2>LiveInternet — импорт рейтинга России</h2><form method="post" action="/catalog"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>Ссылка <input name="rating" value="{{if .Catalog}}{{.Catalog.RatingURL}}{{else}}https://www.liveinternet.ru/rating/ru/#geo=ru;{{end}}" required></label><label>Сайтов <input name="count" type="number" min="1" max="30000" value="1000" required></label><button>Запустить импорт</button></form><p>Новые источники регистрируются без разрешения индексации. Обновите страницу для просмотра прогресса.</p>{{if .Catalog}}<p>Статус: {{.Catalog.State}} · категория: {{if .Catalog.Group}}{{.Catalog.Group}}{{else}}Все сайты{{end}} · период: {{.Catalog.Period}} · следующая страница: {{.Catalog.Page}} · найдено: {{.Catalog.Found}} / {{.Catalog.Limit}} · новых: {{.Catalog.Added}} · существующих: {{.Catalog.Existing}} · повторов: {{.Catalog.Skipped}}. {{.Catalog.Message}}</p>{{end}}<h2>Импорт источников</h2><form method="post" action="/import"><input type="hidden" name="csrf" value="{{.CSRF}}"><label>До 100 адресов, по одному в строке. Можно вводить домены без https://<br><textarea name="origins" rows="8" cols="55" required></textarea></label><br><label>Основание <input name="reason" maxlength="1024" required></label><button>Зарегистрировать</button></form>
 {{range .Imported}}<p>{{.Origin}} · ID {{.ID}} · {{if .Created}}зарегистрирован без разрешения{{else}}уже существует, политика сохранена{{end}}</p>{{end}}
-<h2>Источники</h2><table border="1"><tr><th>ID</th><th>Источник</th><th>Обход / индекс</th><th>Лимит</th></tr>{{range .Sources}}<tr><td>{{.ID}}</td><td><a href="/source?id={{.ID}}">{{.Origin}}</a></td><td>{{.Allowed}} / {{.IndexApproved}}</td><td>{{.DiscoveryLimit}}</td></tr>{{end}}</table>{{if .Next}}<p><a href="/?after={{.Next}}">Далее</a></p>{{end}}
+{{if .Bulk}}<section><h2>Результаты массовой операции</h2><table><tr><th>Сайт</th><th>Результат</th></tr>{{range .Bulk}}<tr><td><a href="/source?id={{.ID}}">{{.ID}}</a> {{.Origin}}</td><td>{{.Status}}</td></tr>{{end}}</table></section>{{end}}
+<h2>Источники</h2>{{if .Sources}}<form method="post" action="/bulk" class="bulk-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="bulk-tools"><label>Лимит заданий на сайт<input type="number" name="limit" min="1" max="2000" value="100" required></label><label>Основание<input name="reason" maxlength="1024" value="Проверено оператором" required></label><label><input type="checkbox" name="reviewed" value="yes">Подтверждаю проверку выбранных сайтов, включая ограничения и права на обход</label><button name="action" value="start_selected">Запустить выбранные</button><button name="action" value="start_all">Запустить все на этой странице</button><button name="action" value="block_selected">Заблокировать выбранные</button></div><table><tr><th>Выбор</th><th>ID</th><th>Источник</th><th>Статус</th><th>Лимит</th></tr>{{range .Sources}}<tr><td><input type="hidden" name="visible" value="{{.ID}}:{{.PolicyVersion}}"><input type="checkbox" name="selected" value="{{.ID}}:{{.PolicyVersion}}" aria-label="Выбрать {{.Origin}}"></td><td><a href="/source?id={{.ID}}">{{.ID}}</a></td><td><a href="/source?id={{.ID}}">{{.Origin}}</a></td><td>{{if and .Allowed .IndexApproved}}<span class="ok">Допущен</span>{{else}}<span class="warn">Не допущен</span>{{end}}</td><td>{{.DiscoveryLimit}}</td></tr>{{end}}</table></form>{{else}}<p>Источников пока нет.</p>{{end}}{{if .Next}}<p><a href="/?after={{.Next}}">Далее</a></p>{{end}}
 <h2>Открытые заявки</h2>{{range .Reviews}}<p>{{.Origin}} · {{.RequestedAt}} · подтверждено: {{.Verified}}</p><form method="post" action="/review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><label>Решение <input name="reason" maxlength="512" required></label><button name="action" value="accepted">Принять после отдельного допуска</button><button name="action" value="rejected">Отклонить</button></form>{{end}}{{if .NextReview}}<a href="/reviews?after={{.NextReview}}">Следующие заявки</a>{{end}}{{end}}
 </main></body></html>`))
 func intParam(s string)(int64,error){n,e:=strconv.ParseInt(s,10,64);if e!=nil||n<0||strconv.FormatInt(n,10)!=s{return 0,ErrInvalid};return n,nil}
@@ -68,8 +69,11 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
  peer,_,err:=net.SplitHostPort(r.RemoteAddr)
  ip:=net.ParseIP(peer)
- if err!=nil||ip==nil||!ip.IsLoopback()||(r.Host!=h.host&&(h.proxyHost==""||r.Host!=h.proxyHost))||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1||r.Header.Get("Sec-Fetch-Site")=="cross-site"{w.WriteHeader(403);return}
- for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{w.WriteHeader(403);return}}
+ if err!=nil||ip==nil||!ip.IsLoopback()||(r.Host!=h.host&&(h.proxyHost==""||r.Host!=h.proxyHost))||r.URL.IsAbs()||r.URL.ForceQuery||len(r.Header.Values("Authorization"))>1{log.Printf("admin request boundary: method=%s path=%q loopback=%t host_allowed=%t absolute=%t",r.Method,r.URL.Path,ip!=nil&&ip.IsLoopback(),r.Host==h.host||h.proxyHost!=""&&r.Host==h.proxyHost,r.URL.IsAbs());http.Error(w,"Запрос отклонён: неверный адрес или прокси административной панели.",403);return}
+ // Authenticated GET routes are read-only; a navigation from an opaque
+ // browser origin (including an IP preview) must not prevent viewing them.
+ if r.Header.Get("Sec-Fetch-Site")=="cross-site"&&r.Method!="GET"{http.Error(w,"Межсайтовая отправка формы запрещена.",403);return}
+ for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{log.Printf("admin forbidden proxy header: %s",header);http.Error(w,"Запрос отклонён: неожиданный заголовок прокси.",403);return}}
  u,p,ok:=r.BasicAuth();digest:=sha256.Sum256([]byte(p))
  if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
@@ -99,11 +103,19 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   case "/import":
    if !formFields(r,"csrf","origins","reason"){w.WriteHeader(400);return}
    page.Imported,e=h.store.Import(ctx,get("origins"),get("reason"));page.Message="Импорт обработан."
+  case "/bulk":
+   items,action,limit,reason,err:=parseBulk(r.PostForm)
+   if err!=nil{http.Error(w,"Выберите сайты, допустимый лимит и подтвердите проверку перед запуском.",400);return}
+   page.Bulk=runBulk(ctx,h.store,items,action,limit,reason)
+   page.Message="Массовая операция обработана. Результат по каждому сайту ниже."
   case "/policy":
    action:=get("action");reviewed:=get("reviewed")=="yes"
    if !(formFields(r,"csrf","id","version","limit","reason","action")||formFields(r,"csrf","id","version","limit","reason","action","reviewed"))||action!="approve"&&action!="revoke"||action=="approve"&&!reviewed{w.WriteHeader(403);return}
    id,e1:=intParam(get("id"));v,e2:=intParam(get("version"));l,e3:=intParam(get("limit"));if e1!=nil||e2!=nil||e3!=nil||id<1||v<1||l<1||l>2000{w.WriteHeader(400);return}
-   _,e=h.store.Policy(ctx,id,v,action=="approve",int(l),get("reason"));if e==nil{http.Redirect(w,r,"/source?id="+strconv.FormatInt(id,10),303);return}
+   if action=="approve"{
+    result:=activateSource(ctx,h.store,sourceVersion{id,v},int(l),get("reason"))
+    page.Bulk=[]BulkResult{result};page.Message=result.Status
+   }else{_,e=h.store.Policy(ctx,id,v,false,int(l),get("reason"));if e==nil{http.Redirect(w,r,"/source?id="+strconv.FormatInt(id,10),303);return}}
   case "/seed":
    if !formFields(r,"csrf","id","version","url","kind","reason"){w.WriteHeader(400);return}
    id,e1:=intParam(get("id"));v,e2:=intParam(get("version"));if e1!=nil||e2!=nil||id<1||v<1{w.WriteHeader(400);return}
@@ -145,7 +157,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   default:w.WriteHeader(404);return
   }
  }
- if e!=nil{w.WriteHeader(503);return}
+ if e!=nil{log.Printf("admin data operation %s: %v",r.URL.Path,e);http.Error(w,"Не удалось получить данные источника. Подробности в журнале oly-source-admin.",503);return}
  if j,err:=loadCatalog(catalogDir);err==nil{page.Catalog=&j}
  var b bytes.Buffer;if adminLayout.Execute(&b,page)!=nil||b.Len()>512<<10{w.WriteHeader(500);return}
  w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b.Bytes())
