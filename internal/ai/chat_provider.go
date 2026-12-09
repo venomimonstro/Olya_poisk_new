@@ -1,0 +1,57 @@
+package ai
+
+import(
+ "bytes"
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "net/http"
+ "sort"
+ "strings"
+ "unicode/utf8"
+
+ "github.com/venomimonstro/Olya_poisk_new/internal/strictjson"
+)
+
+type ChatMessage struct{Role string `json:"role"`; Content string `json:"content"`}
+
+// Models checks connectivity and returns provider model IDs. It does not
+// submit a paid completion or expose the key to the browser.
+func(p *Polza) Models(ctx context.Context)([]string,error){
+ req,e:=http.NewRequestWithContext(ctx,"GET","https://polza.ai/api/v1/models",nil);if e!=nil{return nil,e}
+ req.Header.Set("Authorization","Bearer "+p.key)
+ res,e:=p.http.Do(req);if e!=nil{return nil,errors.New("Polza AI: connection failed")};defer res.Body.Close()
+ if res.StatusCode!=200{return nil,errors.New("Polza AI: model list rejected")}
+ raw,e:=io.ReadAll(io.LimitReader(res.Body,(4<<20)+1));if e!=nil||len(raw)>4<<20{return nil,errors.New("Polza AI: model list limit")}
+ var v struct{Data []struct{ID string `json:"id"`} `json:"data"`}
+ if json.Unmarshal(raw,&v)!=nil||len(v.Data)==0||len(v.Data)>5000{return nil,errors.New("Polza AI: invalid model list")}
+ seen:=map[string]bool{};out:=[]string{}
+ for _,m:=range v.Data{if modelPattern.MatchString(m.ID)&&!seen[m.ID]{seen[m.ID]=true;out=append(out,m.ID)}}
+ sort.Strings(out);if len(out)==0{return nil,errors.New("Polza AI: no models")};return out,nil
+}
+func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMessage)(Completion,error){
+ if len(system)<1||len(system)>8192||!utf8.ValidString(system)||len(history)<1||len(history)>21||history[len(history)-1].Role!="user"{return Completion{},ErrBudget}
+ msgs:=[]ChatMessage{{Role:"system",Content:system}};total:=len(system)
+ for i,m:=range history{
+  expected:="user";if i%2==1{expected="assistant"}
+  if m.Role!=expected||len(m.Content)<1||len(m.Content)>16384||!utf8.ValidString(m.Content){return Completion{},ErrBudget}
+  total+=len(m.Content);if total>32000{return Completion{},ErrBudget};msgs=append(msgs,m)
+ }
+ body,e:=json.Marshal(map[string]any{"model":p.model,"stream":false,"max_tokens":1000,"messages":msgs});if e!=nil{return Completion{},e}
+ req,e:=http.NewRequestWithContext(ctx,"POST",endpoint,bytes.NewReader(body));if e!=nil{return Completion{},e}
+ req.Header.Set("Authorization","Bearer "+p.key);req.Header.Set("Content-Type","application/json")
+ res,e:=p.http.Do(req);if e!=nil{return Completion{},errors.New("Polza AI: connection failed")};defer res.Body.Close()
+ if res.StatusCode!=200{return Completion{},errors.New("Polza AI: completion rejected")}
+ raw,e:=io.ReadAll(io.LimitReader(res.Body,(256<<10)+1));if e!=nil||len(raw)>256<<10{return Completion{},ErrBudget}
+ var v struct{
+  Error json.RawMessage `json:"error"`
+  Choices []struct{Finish string `json:"finish_reason"`;Message struct{Content string `json:"content"`} `json:"message"`} `json:"choices"`
+  Usage *struct{Cost json.Number `json:"cost_rub"`} `json:"usage"`
+ }
+ if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&v)!=nil||len(v.Error)>0&&string(v.Error)!="null"||v.Usage==nil{return Completion{},ErrBudget}
+ cost,e:=costMicro(v.Usage.Cost);if e!=nil{return Completion{},e}
+ out:=Completion{CostMicro:cost}
+ if len(v.Choices)==1&&(v.Choices[0].Finish=="stop"||v.Choices[0].Finish=="length")&&len(v.Choices[0].Message.Content)<=16384{out.Text=strings.TrimSpace(v.Choices[0].Message.Content)}
+ return out,nil
+}
