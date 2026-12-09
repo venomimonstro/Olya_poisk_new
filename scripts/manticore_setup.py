@@ -160,6 +160,18 @@ def resume(payload):
     users={name:saved_password(pathlib.Path('/etc/oly/secrets')/path/'index_password') for name,path in USERS.items()}
     return initialize(load_schema(payload),admin_pw,users)
 
+def bootstrap_admin(admin_pw):
+    data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode()
+    p=subprocess.run(['/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive'],
+        input=data,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=False,env=bootstrap.ENV)
+    if p.returncode:
+        # Never echo credential material. Manticore errors are useful for
+        # pid/auth-store/config diagnostics, but redact the generated password.
+        raw=(p.stderr+b'\n'+p.stdout).decode(errors='replace').replace(admin_pw,'[REDACTED]')
+        raw=raw[-4096:].strip()
+        if raw:print('Manticore bootstrap diagnostic: '+raw,file=sys.stderr,flush=True)
+        raise ValueError('administrator bootstrap failed')
+
 def initialize(ddl,admin_pw,users):
     phase='start-service'
     try:
@@ -176,8 +188,7 @@ def initialize(ddl,admin_pw,users):
                 time.sleep(.5)
         phase='bootstrap-administrator'
         # Native bootstrap: password is passed exclusively through stdin.
-        command('/usr/sbin/runuser','-u','oly-index','--',BIN,'--config',str(CONF),'--auth-non-interactive',
-                data=('oly_admin\n'+admin_pw+'\n'+admin_pw+'\n').encode(),timeout=30)
+        bootstrap_admin(admin_pw)
         admin='oly_admin:'+admin_pw
         phase='create-index-schema'
         sql(ddl,admin)
