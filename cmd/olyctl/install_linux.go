@@ -10,6 +10,8 @@ import (
  "flag"
  "os"
  "os/exec"
+ "path/filepath"
+ "syscall"
  "strings"
  "time"
 
@@ -42,10 +44,22 @@ func install(args []string)error{
  manifest:=fs.String("manifest","","signed manifest file")
  signature:=fs.String("signature","","detached hexadecimal signature")
  public:=fs.String("public-key","","independently trusted hexadecimal public key")
+ digest:=fs.String("sha256","","operator-trusted SHA-256 of locally built ZIP (no signature)")
  minimum:=fs.String("minimum-version","","trusted minimum release version")
  artifact:=fs.String("artifact","","signed ZIP artifact")
  if e:=fs.Parse(args);e!=nil{return e}
- if fs.NArg()!=0||*manifest==""||*signature==""||*public==""||*minimum==""||*artifact==""{return errors.New("all install options required")}
+ if fs.NArg()!=0||*manifest==""||*minimum==""||*artifact==""{return errors.New("manifest, artifact and minimum version required")}
+ local:=*digest!=""
+ if local&&(*signature!=""||*public!="")||!local&&(*signature==""||*public==""){return errors.New("choose SHA-256 or signature and public key")}
+ if local {
+  for _,p:=range []string{*manifest,*artifact}{
+   if !filepath.IsAbs(p)||filepath.Clean(p)!=p{return errors.New("canonical absolute local file required")}
+   if e:=release.TrustedDir(filepath.Dir(p));e!=nil{return e}
+   st,e:=os.Lstat(p);if e!=nil{return e}
+   owner,ok:=st.Sys().(*syscall.Stat_t)
+   if !ok||owner.Uid!=0||!st.Mode().IsRegular()||st.Mode().Perm()&0022!=0{return errors.New("untrusted local release file")}
+  }
+ }
  if os.Geteuid()!=0||os.Getenv("AIONET_INSTALL")!="REVIEWED_BACKUP_SCHEMA_AND_STOPPED_SERVICES"{return errors.New("root and explicit maintenance confirmation required")}
  if e:=release.TrustedDir("/opt");e!=nil{return e}
  // No replacement of an existing unmanaged directory or symlink.
@@ -53,15 +67,19 @@ func install(args []string)error{
   if e:=release.EnsureRuntimeDirectory(dir);e!=nil{return e}
  }
  raw,e:=readLimited(*manifest,release.MaxManifest);if e!=nil{return e}
- sigraw,e:=readLimited(*signature,256);if e!=nil{return e}
- sig,e:=release.DecodeHex(sigraw,ed25519.SignatureSize);if e!=nil{return e}
- keyraw,e:=readLimited(*public,256);if e!=nil{return e}
- key,e:=release.DecodeHex(keyraw,ed25519.PublicKeySize);if e!=nil{return e}
+ var sig,key []byte
+ if !local{
+  sigraw,e:=readLimited(*signature,256);if e!=nil{return e}
+  sig,e=release.DecodeHex(sigraw,ed25519.SignatureSize);if e!=nil{return e}
+  keyraw,e:=readLimited(*public,256);if e!=nil{return e}
+  key,e=release.DecodeHex(keyraw,ed25519.PublicKeySize);if e!=nil{return e}
+ }
  f,e:=os.Open(*artifact);if e!=nil{return e};defer f.Close()
  st,e:=f.Stat();if e!=nil||!st.Mode().IsRegular(){return errors.New("regular artifact required")}
- m,e:=release.Install("/opt/aionet/releases","/opt/oly",*artifact,*minimum,raw,sig,ed25519.PublicKey(key),f,stoppedUnits)
+ var m release.Manifest
+ if local{m,e=release.InstallLocal("/opt/aionet/releases","/opt/oly",*artifact,*minimum,raw,*digest,f,stoppedUnits)}else{m,e=release.Install("/opt/aionet/releases","/opt/oly",*artifact,*minimum,raw,sig,ed25519.PublicKey(key),f,stoppedUnits)}
  if e!=nil{return e}
- return json.NewEncoder(os.Stdout).Encode(map[string]any{"manifest":m,"binary_release_activated":true,"services_started":false,"schema_migrated":false,"production_ready":false})
+ return json.NewEncoder(os.Stdout).Encode(map[string]any{"manifest":m,"signed":!local,"binary_release_activated":true,"services_started":false,"schema_migrated":false,"production_ready":false})
 }
 
 func rollback(args []string)error{

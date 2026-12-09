@@ -23,12 +23,22 @@ var binaries=map[string]bool{"olyctl":true,"oly-lab":true,"oly-service":true,"ol
 // extracting. It never runs code, overwrites releases, or activates services.
 // parent and all ancestors must be controlled by the trusted operator.
 func Stage(parent,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,artifact io.Reader)(dir string,m Manifest,err error){
+ return stage(parent,filename,minimum,raw,sig,key,"",artifact)
+}
+
+// Local trust is an explicit root-operator choice, not a signature.
+func stage(parent,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,localDigest string,artifact io.Reader)(dir string,m Manifest,err error){
  if !filepath.IsAbs(parent)||artifact==nil{return "",m,errors.New("private absolute stage directory required")}
  st,e:=os.Lstat(parent);if e!=nil||!st.IsDir()||st.Mode().Perm()&0077!=0{return "",m,errors.New("stage parent must be private directory")}
  root,e:=os.MkdirTemp(parent,"aionet-release-");if e!=nil{return "",m,e}
  success:=false;defer func(){if !success{os.RemoveAll(root)}}()
  archive,e:=os.OpenFile(filepath.Join(root,"bundle.zip"),os.O_CREATE|os.O_EXCL|os.O_RDWR,0600);if e!=nil{return "",m,e};defer archive.Close()
- m,e=Verify(raw,sig,key,minimum,filename,io.TeeReader(artifact,archive));if e!=nil{return "",m,e}
+ if localDigest!="" {
+  if !digestRE.MatchString(localDigest){return "",m,errors.New("invalid trusted SHA-256")}
+  m,e=verifyContent(raw,minimum,filename,io.TeeReader(artifact,archive))
+  if e==nil&&m.SHA256!=localDigest{e=errors.New("trusted SHA-256 mismatch")}
+ }else{m,e=Verify(raw,sig,key,minimum,filename,io.TeeReader(artifact,archive))}
+ if e!=nil{return "",m,e}
  if e=archive.Sync();e!=nil{return "",m,e}
  z,e:=zip.NewReader(archive,m.Size);if e!=nil{return "",m,e}
  if len(z.File)<1||len(z.File)>maxFiles{return "",m,errors.New("archive entry limit")}
@@ -48,7 +58,9 @@ func Stage(parent,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,a
  }
  for _,name:=range []string{"bin/olyctl","bin/oly-service","bin/oly-fetch","bin/oly-id","bin/oly-workspace","bin/oly-metrics","bin/oly-seed","bin/oly-source","bin/oly-replay","db/migrations/0001_identity.sql"}{if !present[name]{return "",m,errors.New("incomplete release bundle")}}
  receipt,e:=json.Marshal(m);if e!=nil{return "",m,e}
- for name,data:=range map[string][]byte{"manifest.json":raw,"signature.bin":sig,"verified.json":receipt}{if e=os.WriteFile(filepath.Join(root,name),data,0600);e!=nil{return "",m,e}}
+ metadata:=map[string][]byte{"manifest.json":raw,"verified.json":receipt}
+ if localDigest!=""{metadata["local-trust.json"]=[]byte(`{"mode":"local-root-sha256","signed":false,"sha256":"`+localDigest+`"}`+"\n")}else{metadata["signature.bin"]=sig}
+ for name,data:=range metadata{if e=os.WriteFile(filepath.Join(root,name),data,0600);e!=nil{return "",m,e}}
  success=true;return root,m,nil
 }
 

@@ -42,7 +42,15 @@ func Verify(raw, signature []byte, key ed25519.PublicKey, minimum, filename stri
 	if !ed25519.Verify(key, raw, signature) {
 		return m, errors.New("invalid release signature")
 	}
-	// Reject duplicate fields and unexpected keys before decoding the signed object.
+	return verifyContent(raw, minimum, filename, artifact)
+}
+
+// verifyContent checks integrity, not origin. Only the explicitly trusted
+// local installation path may invoke it without signature authentication.
+func verifyContent(raw []byte, minimum, filename string, artifact io.Reader) (Manifest, error) {
+ var m Manifest
+ if len(raw)==0 || len(raw)>MaxManifest || artifact==nil {return m,errors.New("invalid manifest or artifact")}
+ // Reject duplicate fields and unexpected keys before decoding the object.
 	d := json.NewDecoder(bytes.NewReader(raw))
 	t, err := d.Token()
 	if err != nil || t != json.Delim('{') {
@@ -55,7 +63,7 @@ func Verify(raw, signature []byte, key ed25519.PublicKey, minimum, filename stri
 			return m, err
 		}
 		name, ok := k.(string)
-		if !ok || seen[name] {
+		if !ok || seen[name] || (name!="schema" && name!="version" && name!="artifact" && name!="size" && name!="sha256") {
 			return m, errors.New("duplicate or invalid manifest key")
 		}
 		seen[name] = true

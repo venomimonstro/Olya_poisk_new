@@ -33,6 +33,16 @@ func installedVersion(releases,current string)(string,error){
 // service or applies a migration. A failed activation retains the prepared
 // version for diagnosis; an existing version is never overwritten.
 func Install(releases,current,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,artifact io.Reader,quiescent func()error)(Manifest,error){
+ return install(releases,current,filename,minimum,raw,sig,key,"",artifact,quiescent)
+}
+
+// InstallLocal uses the same atomic activation and archive validation as
+// Install, with explicit operator-trusted SHA-256 rather than a signature.
+func InstallLocal(releases,current,filename,minimum string,raw []byte,digest string,artifact io.Reader,quiescent func()error)(Manifest,error){
+ if !digestRE.MatchString(digest){return Manifest{},errors.New("explicit SHA-256 required")}
+ return install(releases,current,filename,minimum,raw,nil,nil,digest,artifact,quiescent)
+}
+func install(releases,current,filename,minimum string,raw,sig []byte,key ed25519.PublicKey,localDigest string,artifact io.Reader,quiescent func()error)(Manifest,error){
  var m Manifest
  if !filepath.IsAbs(releases)||filepath.Clean(releases)!=releases||!filepath.IsAbs(current)||filepath.Clean(current)!=current||quiescent==nil||!versionRE.MatchString(minimum){return m,errors.New("invalid install configuration")}
  st,e:=os.Lstat(releases);if e!=nil||!st.IsDir()||st.Mode().Perm()&0022!=0{return m,errors.New("invalid release directory")}
@@ -45,7 +55,7 @@ func Install(releases,current,filename,minimum string,raw,sig []byte,key ed25519
  entries,e:=os.ReadDir(releases);if e!=nil{return m,e};for _,v:=range entries{if v.IsDir()&&versionRE.MatchString(v.Name())&&lowerVersion(minimum,v.Name()){minimum=v.Name()}}
  if e=quiescent();e!=nil{return m,e}
  work,e:=os.MkdirTemp(releases,".prepare-");if e!=nil{return m,e};defer os.RemoveAll(work)
- staged,m,e:=Stage(work,filename,minimum,raw,sig,key,artifact);if e!=nil{return m,e}
+ staged,m,e:=stage(work,filename,minimum,raw,sig,key,localDigest,artifact);if e!=nil{return m,e}
  if m.Version==old{return m,errors.New("current version already active")}
  dest:=filepath.Join(releases,m.Version)
  if _,e=os.Lstat(dest);!errors.Is(e,os.ErrNotExist){return m,errors.New("release version already exists or is inaccessible")}

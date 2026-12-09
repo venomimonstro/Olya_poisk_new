@@ -70,7 +70,7 @@ def main():
         return
     if os.environ.get('AIONET_PRIVATE_INSTALL')!='REVIEWED_FRESH_DEDICATED_HOST_PACKAGES_FIREWALL_AND_SIGNED_RELEASE':
         raise ValueError('explicit private install confirmation required')
-    for binary in ('/usr/bin/searchd','/usr/bin/openssl','/usr/bin/psql','/usr/bin/pg_createcluster','/usr/bin/nft','/usr/bin/nginx',
+    for binary in ('/usr/bin/searchd','/usr/bin/openssl','/usr/bin/psql','/usr/bin/pg_createcluster','/usr/sbin/nft','/usr/sbin/nginx',
                    '/usr/lib/postgresql/'+args.postgres_version+'/bin/postgres'):
         if not pathlib.Path(binary).is_file():raise ValueError('required package missing')
     # One fresh installation at a time. A different privileged operator can

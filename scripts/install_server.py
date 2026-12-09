@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command private installation from a reviewed signed release on a fresh VPS."""
+"""One-command private installation from a reviewed local or signed release on a fresh VPS."""
 import argparse
 import json
 import os
@@ -36,8 +36,17 @@ def commands(a):
     if not VERSION.fullmatch(a.minimum_version) or not re.fullmatch(r'[1-9][0-9]?', a.postgres_version):
         raise ValueError('invalid explicit release or PostgreSQL version')
     net = network_args(a.blocked_prefix, a.dns_resolver)
-    release = [a.ctl, 'install', '--manifest', a.manifest, '--signature', a.signature,
-               '--public-key', a.public_key, '--minimum-version', a.minimum_version, '--artifact', a.artifact]
+    release = [a.ctl, 'install', '--manifest', a.manifest,
+               '--minimum-version', a.minimum_version, '--artifact', a.artifact]
+    digest = getattr(a, 'sha256', None)
+    if digest:
+        if not re.fullmatch(r'[a-f0-9]{64}', digest) or a.signature or a.public_key:
+            raise ValueError('choose local SHA-256 or signed mode')
+        release.extend(('--sha256', digest))
+    elif a.signature and a.public_key:
+        release.extend(('--signature', a.signature, '--public-key', a.public_key))
+    else:
+        raise ValueError('explicit local SHA-256 required')
     result = [('release', release, 'AIONET_INSTALL', 'REVIEWED_BACKUP_SCHEMA_AND_STOPPED_SERVICES', 600)]
     if a.install_packages:
         result.append(('packages', ['/usr/bin/python3', '-I', '/opt/oly/scripts/provision.py', 'packages'],
@@ -84,8 +93,11 @@ def execute(a, run=run_stage):
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ('ctl', 'artifact', 'manifest', 'signature', 'public-key', 'minimum-version', 'postgres-version', 'dns-resolver'):
+    for name in ('ctl', 'artifact', 'manifest', 'minimum-version', 'postgres-version', 'dns-resolver'):
         p.add_argument('--' + name, required=True)
+    p.add_argument('--sha256')
+    p.add_argument('--signature')
+    p.add_argument('--public-key')
     p.add_argument('--blocked-prefix', action='append', required=True)
     p.add_argument('--install-packages', action='store_true')
     p.add_argument('--confirm-fresh-private-host', action='store_true', required=True)
@@ -94,7 +106,8 @@ def main():
         if os.geteuid() != 0:
             raise ValueError('root required')
         commands(a)
-        for field in ('ctl', 'artifact', 'manifest', 'signature', 'public_key'):
+        fields = ('ctl', 'artifact', 'manifest') if a.sha256 else ('ctl', 'artifact', 'manifest', 'signature', 'public_key')
+        for field in fields:
             setattr(a, field, trusted_file(getattr(a, field), field == 'ctl'))
         for path in ('/opt/oly', '/etc/oly', '/var/lib/oly-index'):
             if os.path.lexists(path):
@@ -106,7 +119,7 @@ def main():
                 if f.read(4097).strip() != b'#!/bin/sh\nexit 101':
                     raise ValueError('reviewed APT deny-start policy required')
         else:
-            for binary in ('/usr/bin/searchd', '/usr/bin/openssl', '/usr/bin/psql', '/usr/bin/pg_createcluster', '/usr/bin/nft', '/usr/bin/nginx',
+            for binary in ('/usr/bin/searchd', '/usr/bin/openssl', '/usr/bin/psql', '/usr/bin/pg_createcluster', '/usr/sbin/nft', '/usr/sbin/nginx',
                            '/usr/lib/postgresql/' + a.postgres_version + '/bin/postgres'):
                 if not pathlib.Path(binary).is_file():
                     raise ValueError('required reviewed package missing')

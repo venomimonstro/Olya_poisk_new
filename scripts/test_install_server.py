@@ -46,6 +46,16 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(tuple(plan[-1][1][-4:]), network_args(a.blocked_prefix, a.dns_resolver))
         with self.assertRaises(ValueError): installer.commands(options(postgres_version='17;bad'))
 
+    def test_local_mode(self):
+        a = options(sha256='a'*64, signature=None, public_key=None)
+        argv = installer.commands(a)[0][1]
+        self.assertIn('--sha256', argv)
+        self.assertNotIn('--signature', argv)
+        self.assertNotIn('--public-key', argv)
+        for kw in (dict(sha256='bad', signature=None, public_key=None),
+                   dict(sha256='a'*64), dict(signature=None, public_key=None)):
+            with self.assertRaises(ValueError): installer.commands(options(**kw))
+
     def test_fail_closed(self):
         calls = []
         def run(s):
