@@ -162,3 +162,9 @@ body.search-page .pagination span{color:#70757a}
 }
 
 .index-coverage{position:absolute;left:calc(100% + 24px);top:112px;width:240px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink)}.index-coverage h2{margin:0 0 16px;font-size:17px}.index-coverage dl{margin:0}.index-coverage dt{font-size:13px;color:var(--muted)}.index-coverage dd{font-size:25px;font-weight:650;margin:3px 0 16px;font-variant-numeric:tabular-nums}.index-coverage p{font-size:11px;color:var(--muted)}body.search-page .results{position:relative}@media(max-width:1250px){.index-coverage{position:static;width:auto;max-width:650px;margin:16px 0}.index-coverage dl{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline}.index-coverage dd{font-size:18px;margin:0 12px 0 0}}
+
+/* Reserve actual space for the sidebar, rather than positioning it outside the main container. */
+body.search-page .results{display:grid;grid-template-columns:minmax(0,690px) minmax(0,260px);column-gap:32px;max-width:1060px;width:calc(100% - clamp(28px,10vw,150px));box-sizing:border-box;align-items:start}
+body.search-page .results>*{grid-column:1;min-width:0}
+body.search-page .results>.index-coverage{position:static;grid-column:2;grid-row:3 / span 5;width:auto;margin:18px 0 0;background:var(--panel);box-sizing:border-box}
+@media(max-width:1050px){body.search-page .results{display:block;width:auto;max-width:760px;margin:0 auto}.index-coverage{margin:16px 0!important}}

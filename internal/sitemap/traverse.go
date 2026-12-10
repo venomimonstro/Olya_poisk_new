@@ -61,7 +61,8 @@ func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Tim
    n:=mapCandidate(origin,source,entry.Location);if n==""{out.Partial=true;return nil};out.Maps=addRotatingMap(out.Maps,n,epoch);return nil
   }
   n:=discovery.PageCandidate(source,entry.Location);if n==""{out.Partial=true;return nil};entry.Location=n
-  if date,ok:=recentLastmod(entry.LastModified,now);ok&&(recentAt.IsZero()||date.After(recentAt)||date.Equal(recentAt)&&groupLess(epoch,entry.Location,recent.Location)){recent, recentAt=entry,date}
+  u,_:=url.Parse(n)
+  if date,ok:=recentLastmod(entry.LastModified,now);ok&&discovery.ContentPriority(u)>=0&&(recentAt.IsZero()||date.After(recentAt)||date.Equal(recentAt)&&groupLess(epoch,entry.Location,recent.Location)){recent, recentAt=entry,date}
   return sampler.Add(entry)
  });if e!=nil{return Traversal{},e}
  groups,_:=sampler.Groups()

@@ -45,7 +45,7 @@
   </form>
   <details class="help"><summary>Как искать</summary><p>Фраза <code>"ремонт квартиры"</code>, точная словоформа <code>=квартиры</code>, исключение <code>-доставка</code>, альтернативы <code>ремонт OR отделка</code>. <a href="/help">Все операторы</a>.</p></details>
   {{if .Searched}}
-   {{with .Coverage}}<aside class="index-coverage" aria-label="Статистика индекса"><h2>Индекс AIONET</h2><dl><dt>Сайтов в базе</dt><dd>{{.Sites}}</dd><dt>Допущено к обходу</dt><dd>{{.Approved}}</dd><dt>Страниц в индексе</dt><dd>{{.Pages}}</dd></dl><p>Обновлено: {{.Observed.Format "02.01.2006 15:04"}} UTC</p></aside>{{end}}
+   <aside class="index-coverage" aria-label="Статистика индекса"><h2>Индекс AIONET</h2>{{with .Coverage}}<dl><dt>Сайтов в базе</dt><dd>{{.Sites}}</dd><dt>Допущено к обходу</dt><dd>{{.Approved}}</dd><dt>Страниц в индексе</dt><dd>{{.Pages}}</dd></dl><p>Обновлено: {{.Observed.Format "02.01.2006 15:04"}} UTC</p>{{else}}<p>Статистика временно недоступна. Данные индекса обновляются автоматически.</p>{{end}}</aside>
    {{if .Message}}<p role="status" class="notice">{{.Message}}</p>{{end}}
    {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}
    {{if .Results}}<section aria-label="Результаты поиска"><p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}{{if .SearchTime}} · {{.SearchTime}} с{{end}}</p>

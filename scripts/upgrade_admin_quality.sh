@@ -135,6 +135,8 @@ WITH candidates AS (
 SELECT count(*) AS scheduled_for_fresh_extraction FROM changed;
 COMMIT;
 SQL
+echo "=== PUBLIC COVERAGE SQL CHECK ==="
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -c "SET ROLE oly_search; SELECT * FROM corpus.public_index_coverage();" || echo "Coverage SQL failed; inspect search journal" >&2
 echo "=== CRAWL QUALITY AUDIT ==="
 AUDIT_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -P pager=off -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
