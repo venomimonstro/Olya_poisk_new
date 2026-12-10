@@ -5,6 +5,7 @@ umask 077
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]] || { echo "Run as root" >&2; exit 1; }
 IP=$(python3 -c 'import ipaddress,sys; print(ipaddress.IPv4Address(sys.argv[1]))' "$1")
+export PAGER=cat PSQL_PAGER=cat
 export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonly SYSTEMD_PAGER=cat
 exec 9>/run/lock/aionet-admin-quality.lock
 flock -n 9 || { echo "Another upgrade is running" >&2; exit 1; }
@@ -43,6 +44,7 @@ for unit in "${UNITS[@]}"; do
  exit "$rc"
 }
 trap restore EXIT
+trap 'echo "FAILED line=$LINENO command=$BASH_COMMAND" >&2' ERR
 echo "=== REVISION ==="
 HEAD=$(git rev-parse HEAD)
 echo "TARGET_REVISION=$HEAD"
@@ -69,16 +71,16 @@ echo "=== BACKUP DB ==="
 runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
 pg_restore --list "$BACKUP/aionet.dump" >/dev/null
 echo "=== APPLY ADDITIVE MIGRATIONS ==="
-STOPPED=1
-if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
-systemctl stop oly-catalog.service || true
-systemctl stop "${UNITS[@]}"
 env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
  "SELECT 1 WHERE to_regprocedure('corpus.search_context(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_context(bigint[])','EXECUTE') AND has_function_privilege('oly_source_admin','crawl.source_contexts(bigint[])','EXECUTE')" | grep -qx 1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc "SELECT corpus.context_category('BMW X5 — автомобиль','Обзор модели','')='Авто и мото' AND corpus.context_region('Автосервис в Москве','')='Москва' AND corpus.context_region('Автосервис','')='Не определена'" | grep -qx t
+STOPPED=1
+if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
+systemctl stop oly-catalog.service || true
+systemctl stop "${UNITS[@]}"
 CHANGED=1
 for name in oly-source oly-service; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"
@@ -135,7 +137,7 @@ COMMIT;
 SQL
 echo "=== CRAWL QUALITY AUDIT ==="
 AUDIT_OK=1
-runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
+runuser -u postgres -- psql -X -p 55432 -d aionet -P pager=off -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
 echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0

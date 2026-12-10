@@ -56,9 +56,12 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
  engine.SetLexicon(cfg.Lexicon)
  engine.SetPresentationSource(search.PostgresPresentation{DB:db})
+ tuning:=&search.TuningCache{};engine.SetTuning(tuning)
+ coverage:=&websearch.IndexCoverage{}
  if cfg.Linear!=nil{if cfg.Beta||!cfg.QualityRerank{return errors.New("LTR requires private quality profile")};if err=engine.SetLinearModel(cfg.Linear);err!=nil{return err}}
  if cfg.QualityRerank{engine.SetQualitySource(search.PostgresQuality{DB:db})}
  handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
+ handler.SetIndexCoverage(coverage)
  aiOrigin:="";if cfg.AIDB!=nil{aiOrigin=cfg.AIOrigin}
  if err=handler.Configure(websearch.Options{Beta:cfg.Beta,Parallel:cfg.Concurrency,PortalOrigin:cfg.PortalOrigin,AIOrigin:aiOrigin,StatsToken:cfg.StatsToken});err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
@@ -81,7 +84,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  mux.Handle("/internal/search-stats",handler.StatsHandler())
  mux.Handle("/",handler)
  server:=&http.Server{Handler:websearch.EdgeGate(mux,cfg.Beta),ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
- services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return serve(c,server,listener)}}
+ services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return tuning.Run(c,db)},func(c context.Context)error{return coverage.Run(c,db)},func(c context.Context)error{return serve(c,server,listener)}}
  if observer!=nil{services=append(services,observer.Run)}
  if cfg.ReloadAuthority!=nil{services=append(services,func(c context.Context)error{return authority.RunRefresh(c,cfg.ReloadAuthority,func(failed bool){if failed{log.Print("SiteRank profile reload failed; neutral ranking")}else{log.Print("SiteRank profile loaded")}})})}
  return together(ctx,services...)

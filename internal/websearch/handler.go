@@ -26,7 +26,7 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage }
 func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
 func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
@@ -42,6 +42,7 @@ func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
 type page struct {
 	Query, Message, Suggestion, SearchTime string
  Portal, AI, Info string
+ Coverage *CoverageSnapshot
  Beta bool
 	Results                    []resultView
 	Searched                   bool
@@ -185,7 +186,8 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
-	p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
+	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
+ p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
 		http.Error(w, "Page unavailable", 500)

@@ -72,6 +72,7 @@ func navigationNoise(s string)bool{
 }
 func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored)[]scored{
  if len(candidates)==0{return candidates}
+ weights:=DefaultTuning();if e.tuning!=nil{weights=e.tuning.Get()}
  // Bounded one-batch read for the highest ranked candidates before pagination.
  sortScores(candidates)
  if len(candidates)>100{candidates=candidates[:100]}
@@ -82,7 +83,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
   out:=candidates[:0]
-  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+4*title+1.5*path+.4*snippet;out=append(out,v)}
+  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit);out=append(out,v)}
   sortScores(out);return out
  }
  out:=candidates[:0]
@@ -94,7 +95,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
   topical:=presentationScore(v.hit.Title,p)
   supporting:=presentationScore(v.hit.Snippet,p)
   urlScore:=0.0;if u,err:=url.Parse(v.hit.URL);err==nil{urlScore=presentationScore(u.Path,p)}
-  v.score*=1+4*topical+1.5*urlScore+.4*supporting
+  v.score*=1+weights.Title*topical+weights.URL*urlScore+weights.Snippet*supporting+weights.Intent*purchaseEvidence(p,v.hit)
   v.score*=contextMultiplier(p,meta)
   // A strong topical match belongs ahead of general portal pages. The
   // original title is never rewritten to contain an invented query.

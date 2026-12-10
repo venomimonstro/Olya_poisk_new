@@ -57,7 +57,7 @@ type adminPage struct{CSRF,Message,SearchURL string;Sources []Source;Selected *S
 var adminCSS string
 //go:embed admin.js
 var adminJS string
-var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"><script defer src="/admin.js"></script></head><body><header><h1>AIONET <span>CONTROL CENTER</span></h1><p>Управление поисковой системой</p></header><main><p>Управление источниками, индексацией и интеграциями. Добавленные оператором сайты можно допустить и поставить в очередь одним действием.</p><nav><a href="/status">Обзор</a><a href="/">Источники</a><a href="/ai-admin">Оля AI / Polza AI</a><a href="/ai-admin/history">Диалоги AI</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"><script defer src="/admin.js"></script></head><body><header><h1>AIONET <span>CONTROL CENTER</span></h1><p>Управление поисковой системой</p></header><main><p>Управление источниками, индексацией и интеграциями. Добавленные оператором сайты можно допустить и поставить в очередь одним действием.</p><nav><a href="/status">Обзор</a><a href="/ranking">Ранжирование</a><a href="/">Источники</a><a href="/ai-admin">Оля AI / Polza AI</a><a href="/ai-admin/history">Диалоги AI</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
 <form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="2000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" value="Проверено оператором" required></label><label><input type="checkbox" name="reviewed" value="yes">Сайт проверен, обход и индексирование разрешены</label><button name="action" value="approve">Разрешить и запустить индексирование</button><button name="action" value="revoke">Заблокировать сайт / исключить из выдачи</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
@@ -108,6 +108,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{log.Printf("admin csrf mismatch: path=%q",r.URL.Path);http.Error(w,"Токен прежней версии или другого пароля. Откройте админку заново (Ctrl+F5) один раз.",403);return}
   get:=r.PostForm.Get
   switch r.URL.Path{
+  case "/ranking":
+   h.saveRanking(w,r,ctx);return
   case "/check-form":
    if !formFields(r,"csrf"){w.WriteHeader(400);return};w.WriteHeader(204);return
   case "/catalog":
@@ -179,6 +181,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   case "/admin.css":
    if len(q)!=0{w.WriteHeader(400);return}
    w.Header().Set("Content-Type","text/css; charset=utf-8");w.Write([]byte(adminCSS));return
+  case "/ranking":
+   if len(q)!=0{w.WriteHeader(400);return};h.serveRanking(w,ctx);return
   case "/status":
    if len(q)!=0{w.WriteHeader(400);return}
    h.serveOverview(w,ctx);return

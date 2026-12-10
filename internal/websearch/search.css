@@ -160,3 +160,5 @@ body.search-page .pagination span{color:#70757a}
  .result-card h2 a{color:var(--link)}
  .result-card h2 a:visited{color:var(--visited)}
 }
+
+.index-coverage{position:absolute;left:calc(100% + 24px);top:112px;width:240px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink)}.index-coverage h2{margin:0 0 16px;font-size:17px}.index-coverage dl{margin:0}.index-coverage dt{font-size:13px;color:var(--muted)}.index-coverage dd{font-size:25px;font-weight:650;margin:3px 0 16px;font-variant-numeric:tabular-nums}.index-coverage p{font-size:11px;color:var(--muted)}body.search-page .results{position:relative}@media(max-width:1250px){.index-coverage{position:static;width:auto;max-width:650px;margin:16px 0}.index-coverage dl{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline}.index-coverage dd{font-size:18px;margin:0 12px 0 0}}
