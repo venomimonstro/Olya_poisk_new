@@ -44,7 +44,8 @@ for unit in "${UNITS[@]}"; do
 }
 trap restore EXIT
 echo "=== REVISION ==="
-git rev-parse HEAD
+HEAD=$(git rev-parse HEAD)
+echo "TARGET_REVISION=$HEAD"
 echo "=== SYSTEMD PREFLIGHT ==="
 systemctl daemon-reload
 for unit in "${UNITS[@]}"; do
@@ -59,6 +60,7 @@ bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
 go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
+ go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"
  cp -a "/opt/oly/bin/$name" "$BACKUP/$name"
 done
 python3 scripts/migrate.py --plan >/dev/null
@@ -93,12 +95,27 @@ for n in $(seq 1 25); do
  sleep 1
 done
 [[ $READY == 1 ]]
-python3 scripts/check_crawl_preview.py "$IP"
-curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:127.0.0.1" "https://$IP/search?q=BMW" -o "$BUILD/serp.html"
-grep -q '<title>' "$BUILD/serp.html"
-for unit in "${UNITS[@]}"; do systemctl is-active --quiet "$unit"; done
+# Verify actual executable identity and private readiness before committing.
+for unit in "${UNITS[@]}"; do
+ systemctl is-active --quiet "$unit"
+ pid=$(systemctl show -p MainPID --value "$unit")
+ [[ "$pid" =~ ^[1-9][0-9]*$ ]]
+ name=oly-service
+ if [[ "$unit" == oly-source-admin.service ]]; then name=oly-source; fi
+ cmp -s "/proc/$pid/exe" "$BUILD/$name"
+ echo "RUNNING $unit revision=$HEAD pid=$pid"
+done
+# Keep a healthy core installed if an external proxy or diagnostic fails.
 CORE_OK=1
-echo "Core admin, crawl and search deployment verified."
+echo "Core binaries installed and running; checking public routes separately."
+ROUTES_OK=1
+python3 scripts/check_crawl_preview.py "$IP" || ROUTES_OK=0
+if curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:127.0.0.1" "https://$IP/search?q=BMW" -o "$BUILD/serp.html"; then
+ grep -q '<title>' "$BUILD/serp.html" || ROUTES_OK=0
+else
+ ROUTES_OK=0
+fi
+echo "Public route checks: $ROUTES_OK"
 echo "=== SCHEDULE BOUNDED RE-EXTRACTION ==="
 REFRESH_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 <<'SQL' || REFRESH_OK=0
@@ -125,8 +142,8 @@ runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 < scripts/a
 echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
-if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 ]]; then
- echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK. Inspect the failed stage above." >&2
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK. Inspect the failed stage above." >&2
  exit 1
 fi
 echo "Admin: https://$IP:8443/"
