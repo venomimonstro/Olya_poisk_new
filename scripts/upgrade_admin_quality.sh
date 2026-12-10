@@ -31,8 +31,9 @@ restore(){
        mv -f "/opt/oly/bin/$name.restore" "/opt/oly/bin/$name"
      done
    fi
-   systemctl reset-failed "${UNITS[@]}"
-   systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
+   systemctl daemon-reload
+systemctl reset-failed "${UNITS[@]}" || true
+   systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service || echo "Rollback service start failed; inspect systemctl status" >&2
    if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
  fi
  rm -rf "$BUILD"
@@ -42,6 +43,14 @@ restore(){
 trap restore EXIT
 echo "=== REVISION ==="
 git rev-parse HEAD
+echo "=== SYSTEMD PREFLIGHT ==="
+systemctl daemon-reload
+for unit in "${UNITS[@]}"; do
+  if [[ $(systemctl show -p LoadState --value "$unit") != loaded ]]; then
+    echo "Missing or invalid unit: $unit; refusing to stop services" >&2
+    exit 1
+  fi
+done
 echo "=== TEST AND BUILD ==="
 go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
 for name in oly-source oly-service; do
@@ -67,7 +76,8 @@ for name in oly-source oly-service; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"
  mv -f "/opt/oly/bin/$name.new" "/opt/oly/bin/$name"
 done
-systemctl reset-failed "${UNITS[@]}"
+systemctl daemon-reload
+systemctl reset-failed "${UNITS[@]}" || true
 systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
 if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
 echo "=== VERIFY SEARCH AND SOURCE ADMIN ==="
