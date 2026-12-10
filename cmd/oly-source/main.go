@@ -21,9 +21,9 @@ import (
 )
 
 func run(ctx context.Context,args []string)error{
- if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review|import|seed|queue|archive-plan|archive-import|archive-withdraw|serve [options]")}
+ if len(args)==0{return errors.New("usage: oly-source list|register|approve|revoke|reviews|accept-review|reject-review|import|import-reviewed|seed|queue|archive-plan|archive-import|archive-withdraw|serve [options]")}
  action:=args[0]
- if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="seed"&&action!="queue"&&action!="serve"&&action!="archive-plan"&&action!="archive-import"&&action!="archive-withdraw"&&action!="catalog-step"{return errors.New("invalid source command")}
+ if action!="list"&&action!="register"&&action!="approve"&&action!="revoke"&&action!="reviews"&&action!="accept-review"&&action!="reject-review"&&action!="import"&&action!="import-reviewed"&&action!="seed"&&action!="queue"&&action!="serve"&&action!="archive-plan"&&action!="archive-import"&&action!="archive-withdraw"&&action!="catalog-step"{return errors.New("invalid source command")}
  fs:=flag.NewFlagSet(action,flag.ContinueOnError)
  dsnFile:=fs.String("dsn-file","","private absolute DSN file")
  origin:=fs.String("origin","","exact source origin")
@@ -50,7 +50,7 @@ func run(ctx context.Context,args []string)error{
  }
  if action=="archive-withdraw"&&os.Getenv("AIONET_ARCHIVE_WITHDRAW")!="REVIEWED_UNCLAIMED_ARCHIVE_JOBS_ONLY"{return errors.New("explicit archive withdrawal review required")}
  if *dsnFile==""{return errors.New("missing DSN")}
- if action=="approve"&&os.Getenv("AIONET_SOURCE_APPROVAL")!="REVIEWED_CRAWL_AND_REUSE_RIGHTS"{return errors.New("explicit rights review required")}
+ if (action=="approve"||action=="import-reviewed")&&os.Getenv("AIONET_SOURCE_APPROVAL")!="REVIEWED_CRAWL_AND_REUSE_RIGHTS"{return errors.New("explicit rights review required")}
  dsn,e:=runtimecfg.ReadSecret(*dsnFile);if e!=nil{return e}
  db,e:=runtimecfg.OpenDB(ctx,dsn,"oly_source_admin",false);if e!=nil{return e};defer db.Close()
  if action=="catalog-step"{return sourceadmin.RunCatalog(ctx,sourceadmin.Store{DB:db})}
@@ -69,8 +69,8 @@ func run(ctx context.Context,args []string)error{
  var output any
  switch action{
  case "list":output,e=s.List(ctx,*after,*limit)
- case "import":
-  f,err:=os.Open(*input);if err!=nil{return errors.New("source input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>sourceadmin.MaxImportBytes{return errors.New("bounded regular file required")};raw,err:=io.ReadAll(io.LimitReader(f,sourceadmin.MaxImportBytes+1));if err!=nil{return errors.New("source input unavailable")};output,e=s.Import(ctx,string(raw),*reason)
+ case "import","import-reviewed":
+  f,err:=os.Open(*input);if err!=nil{return errors.New("source input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>sourceadmin.MaxImportBytes{return errors.New("bounded regular file required")};raw,err:=io.ReadAll(io.LimitReader(f,sourceadmin.MaxImportBytes+1));if err!=nil{return errors.New("source input unavailable")};if action=="import-reviewed"{var imported []sourceadmin.Imported;var activation []sourceadmin.BulkResult;imported,activation,e=s.ImportReviewed(ctx,string(raw),*reason,*limit);output=map[string]any{"imported":imported,"activation":activation}}else{output,e=s.Import(ctx,string(raw),*reason)}
  case "archive-import":output,e=s.ImportArchive(ctx,*id,*expected,archive,*reason)
  case "archive-withdraw":var n int;n,e=s.WithdrawArchive(ctx,*id,*expected,*archiveHash,*reason);output=map[string]int{"withdrawn":n}
  case "seed":output,e=s.Seed(ctx,*id,*expected,*target,*kind,*reason)
