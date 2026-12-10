@@ -31,3 +31,24 @@ func TestModelIdentifierStillRequired(t *testing.T){
  if objectEvidence(ctx,Plan{},Hit{Title:"test"},Presentation{}){t.Fatal("missing identifier accepted")}
  if !objectEvidence(ctx,Plan{},Hit{Title:"test1"},Presentation{}){t.Fatal("matching identifier rejected")}
 }
+
+func TestBrandIdentityAcrossRecovery(t *testing.T){
+ for _,tc:=range []struct{q,title string;want bool}{
+ {"купить BMW X5","Mercedes X5",false},
+ {"купить BMW X5","БМВ Х5 — продажа",true},
+ {"купить Toyota","Продажа BMW",false},
+ {"купить тойота","Toyota — предложения",true},
+ {"купить BMW X5","BMW X3",false},
+ }{
+ ctx:=context.WithValue(context.Background(),objectKey{},objectRequirements(tc.q,nil))
+ if got:=objectEvidence(ctx,Plan{},Hit{Title:tc.title},Presentation{});got!=tc.want{t.Fatal(tc,got)}
+ }
+}
+func TestEndToEndObjectGateWithCache(t *testing.T){
+ good:=rankHit(1,1,"homes.example","Продажа квартир")
+ wrong:=rankHit(2,2,"cars.example","Купить автомобиль")
+ calls:=0
+ e,_:=New(backendFunc(func(context.Context,[]Term,[]Term,string,int)([]Hit,error){calls++;return []Hit{wrong,good},nil}),rankRegistry(t,good,wrong),1)
+ for i:=0;i<2;i++{p,err:=e.SearchPage(context.Background(),"купить квартиру",1);if err!=nil||len(p.Hits)!=1||p.Hits[0].DocumentID!=good.DocumentID{t.Fatal(p,err)}}
+ if calls!=1{t.Fatal("cache missed",calls)}
+}

@@ -12,7 +12,7 @@ import (
 // stemmer or a neural classifier. These aliases identify broad domains;
 // exact entity families below additionally protect the requested object.
 type objectKey struct{}
-type objectRequirement struct{groups [][]string; models []string; topic string}
+type objectRequirement struct{groups [][]string; models,brands []string; topic string}
 var objectFamilies=[][]string{
  {"квартир","apartment","flat","апартамент"},
  {"автомобил","авто","машина","машину","машины","car","cars"},
@@ -65,6 +65,7 @@ func objectRequirements(raw string,l *Lexicon)objectRequirement{
   w=correctWebToken(w,l)
   if family:=objectFamily(w);family!=nil&&!seen[family[0]]{out.groups=append(out.groups,family);seen[family[0]]=true}
   if t:=topicWord(w);t=="auto"||t=="realestate"{if out.topic==""{out.topic=t}else if out.topic!=t{out.topic="mixed"}}
+  if brand:=canonicalCarBrand(w);brand!=""&&!seen["brand:"+brand]{out.brands=append(out.brands,brand);seen["brand:"+brand]=true}
   if strings.IndexFunc(w,unicode.IsDigit)>=0&&strings.IndexFunc(w,unicode.IsLetter)>=0&&!seen[w]{out.models=append(out.models,w);seen[w]=true}
  }
  return out
@@ -79,15 +80,17 @@ func objectCoverage(wanted map[string]bool,words []string)float64{
 }
 func objectEvidence(ctx context.Context,p Plan,h Hit,m Presentation)bool{
  req,ok:=ctx.Value(objectKey{}).(objectRequirement);if !ok{return true}
- if len(req.groups)==0&&len(req.models)==0&&req.topic==""{return true}
+ if len(req.groups)==0&&len(req.models)==0&&len(req.brands)==0&&req.topic==""{return true}
  route:="";if u,e:=url.Parse(h.URL);e==nil{route=u.Path}
  // Navigation snippets are not evidence. Category labels cannot alone
  // authorize a match, and unknown categories do not disqualify a page.
  snippet:=h.Snippet;if navigationNoise(snippet)||strings.Contains(snippet,"{{"){snippet=""}
  primary:=rankTokens(h.Title+" "+m.Title+" "+m.Headings+" "+route)
- secondary:=rankTokens(m.Description+" "+snippet)
+ description:=m.Description;if navigationNoise(description)||strings.Contains(description,"{{"){description=""}
+ secondary:=rankTokens(description+" "+snippet)
  all:=append(append([]string{},primary...),secondary...)
  for _,family:=range req.groups{if !hasFamily(all,family){return false}}
+ for _,brand:=range req.brands{found:=false;for _,w:=range all{if canonicalCarBrand(w)==brand{found=true;break}};if !found{return false}}
  for _,model:=range req.models{found:=false;for _,w:=range all{if normalizeModel(w)==model{found=true;break}};if !found{return false}}
  if req.topic=="realestate"||req.topic=="auto"{
   wanted,conflict:=false,false
@@ -114,4 +117,10 @@ func filterObjectCandidates(ctx context.Context,p Plan,in []scored)[]scored{
 }
 func filterObjectHits(ctx context.Context,in []Hit)[]Hit{
  out:=make([]Hit,0,len(in));for _,h:=range in{if objectEvidence(ctx,Plan{},h,Presentation{}){out=append(out,h)}};return out
+}
+
+func canonicalCarBrand(w string)string{
+ if a:=brandAliases[w];a!=""{w=a}
+ switch w{case "bmw","mercedes","toyota","volkswagen","hyundai","kia","audi","ford","nissan","honda","mazda","skoda","renault","peugeot","subaru","volvo","porsche","lexus","chery","geely","haval":return w}
+ return ""
 }
