@@ -4,7 +4,7 @@ import (
  "context"
  "crypto/sha256"
  "encoding/hex"
- "encoding/json"
+ "encoding/json"\n "html"
  "errors"
  "fmt"
  "io"
@@ -57,7 +57,19 @@ func parseCatalogURL(raw string)(CatalogJob,error){
 }
 func validCatalogURL(raw string)bool{_,e:=parseCatalogURL(raw);return e==nil}
 func catalogTarget(j CatalogJob)string{
- return fmt.Sprintf("https://%s/rating/%s/%s/%s.tsv?page=%d",catalogHost,j.Geo,j.Group,j.Period,j.Page)
+ base:=fmt.Sprintf("https://%s/rating/%s/",catalogHost,j.Geo)
+ if j.Group!=""{base+=j.Group+"/"}
+ name:="index.html"
+ switch j.Period{
+ case "today":name="index.html"
+ case "day":name="day.html"
+ case "week":name="week.html"
+ case "month":name="month.html"
+ default:return ""
+ }
+ // LiveInternet's current rating is HTML. Page 1 also works without the
+ // filename, but an explicit filename gives stable pagination for all pages.
+ return fmt.Sprintf("%s%s?page=%d",base,name,j.Page)
 }
 func catalogLock(dir string)(*os.File,error){
  f,e:=os.OpenFile(filepath.Join(dir,"lock"),os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW,0600);if e!=nil{return nil,e}
@@ -126,18 +138,48 @@ func catalogOrigin(v string)string{
  // Discovery only; no approval or fetching of these sites.
  return n
 }
-func parseCatalog(b []byte)([]string,error){
- var out []string;seen:=map[string]bool{}
- add:=func(s string){if n:=catalogOrigin(s);n!=""&&!seen[n]{seen[n]=true;out=append(out,n)}}
- // Legacy TSV is row based. Accept only the first explicit URL or domain
- // field per row, never scrape arbitrary substrings from text.
- for _,line:=range strings.Split(string(b),"\n"){
-  fields:=strings.Split(strings.TrimSpace(line),"\t");if len(fields)<2{continue}
-  for _,field:=range fields{if catalogOrigin(field)!=""{add(field);break}}
+func catalogHref(raw string)string{
+ raw=strings.TrimSpace(html.UnescapeString(raw))
+ if raw==""{return ""}
+ if strings.HasPrefix(raw,"//"){raw="https:"+raw}
+ if n:=catalogOrigin(raw);n!=""{return n}
+ // Some versions of the rating use an internal click redirect. Accept only
+ // a single explicit destination parameter and still run it through the
+ // same strict origin validator.
+ u,e:=url.Parse(raw);if e!=nil{return ""}
+ if u.IsAbs()&&(u.Hostname()!=catalogHost&&u.Hostname()!="liveinternet.ru"){return ""}
+ if u.Hostname()==catalogHost||u.Hostname()=="liveinternet.ru"||u.Host==""{
+  q:=u.Query()
+  for _,key:=range []string{"url","href","to","target"}{
+   values:=q[key]
+   if len(values)==1{if n:=catalogOrigin(values[0]);n!=""{return n}}
+  }
  }
- if len(out)==0{return nil,errors.New("unrecognized or empty catalog format")}
- if len(out)>100{return nil,errors.New("unexpected catalog page size")}
- return out,nil
+ return ""
+}
+func parseCatalog(b []byte)([]string,error){
+ if len(b)==0{return nil,errors.New("empty catalog")}
+ z:=xhtml.NewTokenizer(strings.NewReader(string(b)))
+ out:=make([]string,0,32);seen:=map[string]bool{}
+ add:=func(raw string){if n:=catalogHref(raw);n!=""&&!seen[n]{seen[n]=true;out=append(out,n)}}
+ for{
+  tt:=z.Next()
+  switch tt{
+  case xhtml.ErrorToken:
+   if z.Err()!=io.EOF{return nil,z.Err()}
+   if len(out)==0{return nil,errors.New("unrecognized or empty catalog format")}
+   if len(out)>100{return nil,errors.New("unexpected catalog page size")}
+   return out,nil
+  case xhtml.StartTagToken,xhtml.SelfClosingTagToken:
+   tok:=z.Token()
+   // Current LiveInternet pages expose ranked destinations in links. data-url
+   // is retained as a compatibility path for older/newer row templates.
+   if tok.Data!="a"&&tok.Data!="area"{continue}
+   for _,a:=range tok.Attr{
+    if a.Key=="href"||a.Key=="data-url"||a.Key=="data-href"{add(a.Val)}
+   }
+  }
+ }
 }
 // One bounded page per timer invocation. The database import is idempotent,
 // so interruption before checkpoint cannot duplicate a source.
