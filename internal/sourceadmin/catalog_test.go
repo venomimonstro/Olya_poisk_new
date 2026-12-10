@@ -109,3 +109,13 @@ func TestCatalogRetryAfter(t *testing.T){
  if got:=retryDelay(http.Header{"Retry-After":[]string{"3600"}},15*time.Minute);got!=time.Hour{t.Fatal(got)}
  if got:=retryDelay(http.Header{"Retry-After":[]string{"1"}},15*time.Minute);got!=15*time.Minute{t.Fatal(got)}
 }
+
+func TestCatalogPublicStatisticsHosts(t *testing.T){
+ for _,tc:=range []struct{raw,want string}{
+  {"https://www2.liveinternet.ru/stat/3dnews.ru/display/summary.pdf?date=2025-12","https://3dnews.ru"},
+  {"//www1.liveinternet.ru/stat/example.org/index.html","https://example.org"},
+  {"https://www2.liveinternet.ru.evil.org/stat/example.org/",""},
+  {"https://www2.liveinternet.ru:443/stat/example.org/",""},
+  {"https://www2.liveinternet.ru/stat/groups/li/visitors.html",""},
+ }{if got:=catalogStatOrigin(tc.raw);got!=tc.want{t.Fatal(tc.raw,got)}}
+}

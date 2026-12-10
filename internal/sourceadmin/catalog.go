@@ -254,7 +254,15 @@ func catalogHref(raw string)string{
 // A statistics URL is evidence of a rating entry, unlike a random footer link.
 func catalogStatOrigin(raw string)string{
  u,e:=url.Parse(strings.TrimSpace(raw));if e!=nil||u.User!=nil{return ""}
- if u.Host!=""&&(u.Scheme!=""&&u.Scheme!="https"&&u.Scheme!="http"||u.Host!=catalogHost&&u.Host!="liveinternet.ru"){return ""}
+ // Statistics links can use LiveInternet's separate public stats host.
+ // These aliases are parsed as data only, never added to the HTTP allowlist.
+ if u.Host!=""{
+  if u.Scheme!=""&&u.Scheme!="https"&&u.Scheme!="http"{return ""}
+  switch strings.ToLower(u.Host){
+  case "liveinternet.ru","www.liveinternet.ru","www1.liveinternet.ru","www2.liveinternet.ru":
+  default:return ""
+  }
+ }
  if u.Host==""&&u.Scheme!=""{return ""}
  if !strings.HasPrefix(u.Path,"/stat/"){return ""}
  domain,_,_:=strings.Cut(strings.TrimPrefix(u.Path,"/stat/"),"/")
