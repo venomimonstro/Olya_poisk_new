@@ -9,16 +9,18 @@ import (
  "github.com/venomimonstro/Olya_poisk_new/internal/registry"
 )
 
+const MaxImportOrigins=10000
+const MaxImportBytes=256<<10
 type Imported struct{Origin string;ID int64;Created bool}
 // ParseImport validates the entire batch before it can reach the database.
 func ParseImport(raw string)([]string,error){
- if len(raw)>64<<10{return nil,ErrInvalid}
+ if len(raw)>MaxImportBytes{return nil,ErrInvalid}
  out:=make([]string,0,100);seen:=map[string]bool{}
  for _,line:=range strings.Split(raw,"\n"){
   line=strings.TrimSpace(line);if line==""{continue}
   if !strings.Contains(line,"://"){line="https://"+line}
   n,e:=NormalizeOrigin(line);if e!=nil{return nil,e}
-  if seen[n]{continue};if len(out)>=100{return nil,ErrInvalid};seen[n]=true;out=append(out,n)
+  if seen[n]{continue};if len(out)>=MaxImportOrigins{return nil,ErrInvalid};seen[n]=true;out=append(out,n)
  }
  if len(out)==0{return nil,ErrInvalid};return out,nil
 }

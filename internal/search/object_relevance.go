@@ -50,6 +50,7 @@ func objectFamily(w string)[]string{
  for _,family:=range objectFamilies{for _,root:=range family{if familyMatch(w,root){return family}}};return nil
 }
 func topicWord(w string)string{
+ if canonicalCarBrand(w)!=""{return "auto"}
  for _,root:=range []string{"квартир","недвижимост","ипотек","новостро","апартамент"}{if familyMatch(w,root){return "realestate"}}
  for _,root:=range []string{"авто","автомобил","автосервис","автозапчаст","машина","машину","машины","bmw","mercedes","toyota","kia","audi","ford"}{if familyMatch(w,root){return "auto"}}
  if objectFamily(w)!=nil{return "other"}

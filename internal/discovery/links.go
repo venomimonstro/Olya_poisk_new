@@ -45,7 +45,7 @@ func plausible(u *url.URL)bool{
  if trapPath(u,p){return false}
  if p=="/robots.txt"||strings.HasPrefix(p,"/.well-known/"){return false}
  for _,segment:=range strings.Split(strings.Trim(p,"/"),"/"){
-  switch segment{case "filter","filters","sort","sorting","facet","facets","personal","basket","sessionid","tags","tag","authors","author","archives","archive","print-version","printversion","amp","admin","wp-admin","wp-login.php","login","logout","register","cart","checkout","account","search","calendar","api","wp-json","xmlrpc.php","wp-content","wp-includes","ajax","auth","oauth","session","captcha","rss","feed","feeds","compare","wishlist","subscribe","unsubscribe","print","rss.xml","robots.txt","sitemap.xml":return false}
+  switch segment{case "корзина","личный-кабинет","личный_кабинет","вход","регистрация","фильтр","сортировка","filter","filters","sort","sorting","facet","facets","personal","basket","sessionid","tags","tag","authors","author","archives","archive","print-version","printversion","amp","admin","wp-admin","wp-login.php","login","logout","register","cart","checkout","account","search","calendar","api","wp-json","xmlrpc.php","wp-content","wp-includes","ajax","auth","oauth","session","captcha","rss","feed","feeds","compare","wishlist","subscribe","unsubscribe","print","rss.xml","robots.txt","sitemap.xml":return false}
  }
  switch path.Ext(p){case ".jpg",".jpeg",".png",".gif",".webp",".svg",".ico",".css",".js",".zip",".gz",".tar",".pdf",".mp4",".mp3",".woff",".woff2",".xml",".yml",".exe",".json",".csv",".txt",".rss",".atom",".map",".webmanifest",".ttf",".otf",".eot",".avif",".bmp",".tiff",".webm",".avi",".mov",".wav",".ogg",".rar",".7z",".apk",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".sql",".bak",".log":return false}
  return true

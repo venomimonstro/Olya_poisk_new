@@ -70,7 +70,7 @@ func run(ctx context.Context,args []string)error{
  switch action{
  case "list":output,e=s.List(ctx,*after,*limit)
  case "import":
-  f,err:=os.Open(*input);if err!=nil{return errors.New("source input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>64<<10{return errors.New("bounded regular file required")};raw,err:=io.ReadAll(io.LimitReader(f,(64<<10)+1));if err!=nil{return errors.New("source input unavailable")};output,e=s.Import(ctx,string(raw),*reason)
+  f,err:=os.Open(*input);if err!=nil{return errors.New("source input unavailable")};defer f.Close();st,err:=f.Stat();if err!=nil||!st.Mode().IsRegular()||st.Size()>sourceadmin.MaxImportBytes{return errors.New("bounded regular file required")};raw,err:=io.ReadAll(io.LimitReader(f,sourceadmin.MaxImportBytes+1));if err!=nil{return errors.New("source input unavailable")};output,e=s.Import(ctx,string(raw),*reason)
  case "archive-import":output,e=s.ImportArchive(ctx,*id,*expected,archive,*reason)
  case "archive-withdraw":var n int;n,e=s.WithdrawArchive(ctx,*id,*expected,*archiveHash,*reason);output=map[string]int{"withdrawn":n}
  case "seed":output,e=s.Seed(ctx,*id,*expected,*target,*kind,*reason)
