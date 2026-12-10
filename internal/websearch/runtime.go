@@ -95,7 +95,8 @@ func(h *Handler) StatsHandler()http.Handler{
 type trackedWriter struct{http.ResponseWriter;code int;empty bool}
 func(w *trackedWriter)WriteHeader(code int){if w.code!=0{return};w.code=code;w.ResponseWriter.WriteHeader(code)}
 func(w *trackedWriter)Write(b []byte)(int,error){if w.code==0{w.WriteHeader(200)};return w.ResponseWriter.Write(b)}
-var cssETag=func()string{h:=sha256.Sum256([]byte(css));return "\""+hex.EncodeToString(h[:])+"\""}()
+var cssVersion=func()string{h:=sha256.Sum256([]byte(css));return hex.EncodeToString(h[:])}()
+var cssETag="\""+cssVersion+"\""
 func serveCSS(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","text/css; charset=utf-8")
  w.Header().Set("Cache-Control","public, max-age=3600")

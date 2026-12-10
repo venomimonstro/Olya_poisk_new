@@ -46,6 +46,7 @@ type page struct {
  Region string
  Regions []string
  SuggestionURL string
+ CSSVersion string
  Beta bool
 	Results                    []resultView
 	Searched                   bool
@@ -91,7 +92,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/assets/search.css":
-        if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
+        if r.URL.ForceQuery||(r.URL.RawQuery!=""&&r.URL.RawQuery!="v="+cssVersion){http.Error(w,"Bad request",400);return}
         serveCSS(w,r)
 		return
 	case "/help","/about","/privacy","/account":
@@ -125,7 +126,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	if len(q) <= 1024 && utf8.ValidString(q) && utf8.RuneCountInString(q) <= 256 {
 		p.Query = q
 	}
-	plan, err := search.Parse(q)
+	plan, err := search.ParseWeb(q)
 	if err != nil {
 		p.Message = "Запрос не поддерживается. Проверьте поисковые операторы."
 		h.render(w, 400, p)
@@ -139,7 +140,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		result, err = paged.SearchPage(search.WithRegion(r.Context(),p.Region), q, number)
 		hits = result.Hits
 		hasNext = result.HasNext
-		if err == nil && number == 1 && len(hits) == 0 {
+		if err == nil {
 			if _, e := search.Parse(result.Suggestion); e == nil && result.Suggestion != q {
 				p.Suggestion = result.Suggestion
 			}
@@ -174,6 +175,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	default:
         if t,ok:=w.(*trackedWriter);ok{t.empty=len(hits)==0}
 		p.SearchTime = strconv.FormatFloat(time.Since(started).Seconds(),'f',3,64)
+		if p.Suggestion!=""&&len(hits)>0{if corrected,e:=search.Parse(p.Suggestion);e==nil{plan=corrected}}
 		p.Results = makeResults(hits, plan)
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
@@ -192,7 +194,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
- p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
+ p.CSSVersion=cssVersion;p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
  p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {

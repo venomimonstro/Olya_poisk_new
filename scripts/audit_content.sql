@@ -48,7 +48,7 @@ WITH sample AS (SELECT origin_id,url,state,sitemap_depth FROM crawl.jobs ORDER B
 routes AS (
  SELECT o.origin,CASE WHEN j.sitemap_depth>0 THEN 'sitemap'
  WHEN split_part(j.url,'?',1) ~* '/(tag|tags|author|authors|archive|archives|page|pages|category|about|contacts|contact|privacy|terms|policy|agreement|delivery|payment|help|faq)(/|[.]|$)' THEN 'service_or_listing'
- WHEN split_part(j.url,'?',1) ~ '^https?://[^/]+/? THEN 'home'
+ WHEN split_part(j.url,'?',1) ~ '^https?://[^/]+/?$' THEN 'home'
  ELSE 'content_or_unknown' END AS route,j.state FROM sample j JOIN crawl.origins o ON o.id=j.origin_id)
 SELECT origin,route,state,count(*) FROM routes GROUP BY origin,route,state ORDER BY count(*) DESC LIMIT 60;
 \echo === ACTUAL RECENT INDEXED TITLES AND URLS: UP TO 40 ===

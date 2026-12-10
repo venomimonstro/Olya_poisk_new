@@ -75,7 +75,7 @@ func TestSearchPageRechecksVisibility(t *testing.T) {
 	}
 }
 
-func TestPageCorrectionOnlyOnFirst(t *testing.T) {
+func TestPageCorrectionStableAcrossPages(t *testing.T) {
 	h := rankHit(1, 1, "good.example", "привет")
 	calls := 0
 	e, _ := New(backendFunc(func(_ context.Context, terms []Term, _ []Term, _ string, _ int) ([]Hit, error) {
@@ -86,11 +86,11 @@ func TestPageCorrectionOnlyOnFirst(t *testing.T) {
 		return nil, nil
 	}), rankRegistry(t, h), 1)
 	got, err := e.SearchPage(context.Background(), "ghbdtn", 2)
-	if err != nil || got.Suggestion != "" || len(got.Hits) != 0 || calls != 1 {
+	if err != nil || got.Suggestion != "привет" || len(got.Hits) != 0 || calls != 2 {
 		t.Fatal(got, err, calls)
 	}
 	got, err = e.SearchPage(context.Background(), "ghbdtn", 1)
-	if err != nil || got.Suggestion != "привет" || len(got.Hits) != 0 || calls != 3 {
+	if err != nil || got.Suggestion != "привет" || len(got.Hits) != 1 || calls != 4 {
 		t.Fatal(got, err, calls)
 	}
 }

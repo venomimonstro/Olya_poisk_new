@@ -1,0 +1,109 @@
+package search
+
+import (
+ "context"
+ "strings"
+ "time"
+ "unicode"
+ "unicode/utf8"
+)
+
+// Natural-language assistance is exclusive to anonymous web search.
+// Quoted, site-scoped, excluded and explicitly exact queries are not rewritten.
+func plainWeb(raw string)bool{
+ if !utf8.ValidString(raw)||len(raw)>1024||utf8.RuneCountInString(raw)>256{return false}
+ if strings.ContainsAny(raw,"\"=:")||strings.Contains(raw,"/")||strings.Contains(raw,"\\"){return false}
+ for _,w:=range strings.Fields(raw){if w=="OR"||strings.HasPrefix(w,"-"){return false}}
+ return true
+}
+func ParseWeb(raw string)(Plan,error){
+ p,e:=Parse(raw);if e==nil||!plainWeb(raw){return p,e}
+ tokens:=rankTokens(raw);if len(tokens)==0{return Plan{},ErrQuery}
+ tokens=uniqueWebWords(tokens);if len(tokens)>24{return Plan{},ErrQuery}
+ return Parse(strings.Join(tokens," "))
+}
+var queryNoise=map[string]bool{"как":true,"какой":true,"какая":true,"какие":true,"какое":true,"который":true,"что":true,"где":true,"почему":true,"чем":true,"мне":true,"можно":true,"ли":true,"нужно":true,"пожалуйста":true,"подскажи":true,"расскажи":true,"найди":true,"и":true,"или":true,"в":true,"на":true,"для":true,"по":true,"из":true,"с":true,"у":true,"это":true,"самый":true,"лучше":true,"лучший":true,"лучшие":true,"стоит":true}
+var brandAliases=map[string]string{"бмв":"bmw","бмве":"bmw","мерседес":"mercedes","мерс":"mercedes","тойота":"toyota","тоета":"toyota","хендай":"hyundai","хундай":"hyundai","киа":"kia","ауди":"audi","фольксваген":"volkswagen","шкода":"skoda","ниссан":"nissan","хонда":"honda","мазда":"mazda","айфон":"iphone","самсунг":"samsung","сяоми":"xiaomi"}
+func uniqueWebWords(words []string)[]string{seen:=map[string]bool{};out:=make([]string,0,len(words));for _,w:=range words{if w!=""&&!seen[w]{seen[w]=true;out=append(out,w)}};return out}
+func informational(raw string)bool{
+ w:=rankTokens(raw);if len(w)<2{return false}
+ for _,v:=range w{switch v{case "как","почему","зачем","какой","какое","какая","какие","лучше","сравнение","обзор","характеристики","отзывы","инструкция","выбрать","выбор":return true}}
+ return false
+}
+type intentKey struct{}
+func commercialWeight(ctx context.Context)float64{if v,_:=ctx.Value(intentKey{}).(bool);v{return 0};return 1}
+func informationWeight(ctx context.Context,h Hit)float64{
+ if commercialWeight(ctx)!=0{return 1}
+ text:=strings.ToLower(h.Title+" "+h.URL)
+ for _,v:=range []string{"как ","выбор","выбрать","обзор","сравнен","рейтинг","совет","рекомендац","инструкц","характеристик","отзывы","/article","/review","/blog"}{if strings.Contains(text,v){return 2.4}}
+ for _,v:=range []string{"купить","продажа","автосалон","в наличии","/catalog","/cars"}{if strings.Contains(text,v){return .55}}
+ return 1
+}
+func correctWebToken(w string,l *Lexicon)string{
+ if a:=brandAliases[w];a!=""{return a}
+ // Preserve numbers and normalize common Cyrillic look-alike model letters only
+ // inside identifiers. Never guess a model number or replace one digit.
+ digit:=false;for _,r:=range w{if unicode.IsDigit(r){digit=true}}
+ if digit{return strings.Map(func(r rune)rune{switch r{case 'х':return 'x';case 'а':return 'a';case 'с':return 'c';case 'е':return 'e';case 'м':return 'm';case 'о':return 'o';case 'р':return 'p';case 'т':return 't';case 'к':return 'k';case 'в':return 'b';case 'н':return 'h'};return r},w)}
+ if l==nil{l=baselineLexicon};if l.known[w]{return w}
+ if v:=l.typo([]string{w});v!=""{return v}
+ if ws,latin,ok:=correctionWords(w);ok{
+  v:=layoutWords(ws,latin);if l.known[v]{return v};if a:=brandAliases[v];a!=""{return a}
+ }
+ return w
+}
+func webVariants(raw string,l *Lexicon)[]string{
+ if !plainWeb(raw){return []string{raw}}
+ tokens:=rankTokens(raw);if len(tokens)==0{return []string{raw}}
+ out:=make([]string,0,5);seen:=map[string]bool{}
+ add:=func(v string){if v==""||seen[v]||len(out)>=5{return};if _,e:=Parse(v);e==nil{seen[v]=true;out=append(out,v)}}
+ original:=strings.Join(tokens," ")
+ corrected:=make([]string,0,len(tokens));for _,v:=range tokens{corrected=append(corrected,correctWebToken(v,l))}
+ core:=make([]string,0,len(tokens));info:=informational(raw)
+ for _,v:=range corrected{
+  if queryNoise[v]{continue}
+  if info&&(v=="купить"||v=="куплю"||v=="покупка"||v=="покупать"){continue}
+  core=append(core,v)
+ }
+ core=uniqueWebWords(core)
+ if info&&len(core)>0{
+  // Keep the topic, not the conversational wrapper. An article-oriented
+  // retrieval can still fall back to the topic if no guide exists.
+  add(strings.Join(core," "))
+ }
+ add(original);add(strings.Join(corrected," "))
+ if len(core)>0{add(strings.Join(core," "))}
+ for _,v:=range l.corrections(raw){add(v)}
+ if len(out)==0{return []string{raw}}
+ return out
+}
+func searchWebQuery(ctx context.Context,raw string,run func(context.Context,string)([]Hit,error),l *Lexicon)(SearchResult,error){
+ ctx,cancel:=context.WithTimeout(ctx,750*time.Millisecond);defer cancel()
+ if plainWeb(raw)&&informational(raw){ctx=context.WithValue(ctx,intentKey{},true)}
+ variants:=webVariants(raw,l)
+ for i,q:=range variants{
+  if i>=3{break}
+  deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
+  hits,e:=run(ctx,q);if e!=nil{if i==0{return SearchResult{},e};break}
+  if len(hits)>0{
+   out:=SearchResult{Hits:hits}
+   if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
+   return out,nil
+  }
+ }
+ return SearchResult{},nil
+}
+
+// ProductIntent deliberately avoids informational questions and strict operators.
+func ProductIntent(raw string)bool{
+ if !plainWeb(raw)||informational(raw){return false}
+ w:=rankTokens(raw);return len(w)>0&&len(w)<=8
+}
+func ProductQuery(raw string)string{
+ if !plainWeb(raw){return ""}
+ var out []string
+ for _,w:=range rankTokens(raw){w=correctWebToken(w,nil);switch w{case "купить","куплю","цена","цены","стоимость","продажа","заказать","недорого","дешево","дёшево","buy","price":continue}
+  if queryNoise[w]||queryRegion(Plan{Branches:[][]Term{{{Text:w}}}})!=""{continue};out=append(out,w)
+ }
+ return strings.Join(uniqueWebWords(out)," ")
+}

@@ -23,19 +23,13 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 		return PageResult{}, ErrQuery
 	}
 	run := func(ctx context.Context, q string) ([]Hit, error) {
-		p, err := Parse(q)
+		p, err := ParseWeb(q)
 		if err != nil {
 			return nil, err
 		}
 		return e.executeWithCache(ctx, p, "", PageSize*MaxPages, true)
 	}
-	var result SearchResult
-	var err error
-	if page == 1 {
-		result, err = searchWithLexicon(ctx, raw, run,e.lexicon)
-	} else {
-		result.Hits, err = run(ctx, raw)
-	}
+	result, err := searchWebQuery(ctx,raw,run,e.lexicon)
 	if err != nil {
 		return PageResult{}, err
 	}
