@@ -3,6 +3,7 @@ package servicerun
 import (
  "context"
  "errors"
+ "log"
  "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
@@ -22,10 +23,10 @@ type Processor interface{ProcessTrusted(context.Context,ingest.Job,crawlrun.Obse
 func CrawlStep(q Claimant,r Crawler,p Processor) Step{
  return func(ctx context.Context)(bool,error){
   if q==nil||r==nil||p==nil{return false,errors.New("crawl dependencies unavailable")}
-  l,e:=q.Claim(ctx);if e!=nil||l==nil{return false,e}
+  l,e:=q.Claim(ctx);if e!=nil{logCrawlFailure("claim",0,0,e);return false,e};if l==nil{return false,nil}
   j:=ingest.Job{ID:l.ID,OriginID:l.OriginID,Generation:l.Generation,OriginPolicyVersion:l.PolicyVersion,Token:l.Token,URL:l.URL}
   tag:=""
-  if l.SitemapDepth==0{if loader,ok:=q.(ValidatorLoader);ok{tag,e=loader.LoadETag(ctx,*l);if e!=nil{return true,e}}}
+  if l.SitemapDepth==0{if loader,ok:=q.(ValidatorLoader);ok{tag,e=loader.LoadETag(ctx,*l);if e!=nil{logCrawlFailure("etag",l.ID,l.OriginID,e);return true,e}}}
   o,runErr:=r.Run(ctx,*l,tag,"")
   if ctx.Err()!=nil{return true,ctx.Err()}
   if errors.Is(runErr,crawlrun.ErrBudget){
@@ -35,17 +36,21 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
    o=crawlrun.Observation{Outcome:crawlrun.PacingDeferred,URL:l.URL}
    runErr=nil
   }else if runErr!=nil{
+   logCrawlFailure("fetch",l.ID,l.OriginID,runErr)
    // Failed fetches must not manufacture a restriction or publish a body.
    o=crawlrun.Observation{Outcome:crawlrun.Retry,URL:l.URL}
   }
   if l.SitemapDepth>0{
    m,ok:=q.(SitemapCompleter);if !ok{return true,errors.New("sitemap completion unavailable")}
-   return true,errors.Join(runErr,m.CompleteSitemap(ctx,*l,o))
+   e=m.CompleteSitemap(ctx,*l,o);if e!=nil{logCrawlFailure("sitemap",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d sitemap outcome=%s HTTP=%d",l.ID,l.OriginID,o.Outcome,o.Status)}
+   return true,errors.Join(runErr,e)
   }
   result,e:=p.ProcessTrusted(ctx,j,o)
+  if e!=nil{logCrawlFailure("ingest",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d outcome=%s HTTP=%d document_committed=%t",l.ID,l.OriginID,o.Outcome,o.Status,result.Receipt!=nil)}
   if e==nil&&result.Receipt!=nil&&len(result.Links)+len(o.Sitemaps)>0{
    if d,ok:=q.(Discoverer);ok{
-    _,e=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links,o.Sitemaps)
+    n,err:=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links,o.Sitemaps);e=err
+    if e!=nil{logCrawlFailure("discovery",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d discovered=%d",l.ID,l.OriginID,n)}
    }
   }
   return true,errors.Join(runErr,e)
@@ -54,4 +59,10 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
 func NewCrawlLoop(q Claimant,r Crawler,p Processor)(*Loop,error){
  if q==nil||r==nil||p==nil{return nil,errors.New("missing crawl loop dependency")}
  return NewLoop(Config{100*time.Millisecond,time.Second,27*time.Second,30*time.Second},CrawlStep(q,r,p))
+}
+
+func logCrawlFailure(stage string,job,origin int64,e error){
+ code:="operation_failed";var state interface{SQLState() string}
+ switch{case errors.Is(e,context.DeadlineExceeded):code="timeout";case errors.Is(e,context.Canceled):code="cancelled";case errors.As(e,&state):code="postgres:"+state.SQLState()}
+ log.Printf("crawl stage=%s job=%d source=%d error=%s",stage,job,origin,code)
 }
