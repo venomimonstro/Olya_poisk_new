@@ -17,6 +17,7 @@ openssl x509 -in "$CERT" -noout -checkend 86400
 BUILD=$(mktemp -d)
 BACKUP="/root/aionet-chat-backup-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -m 700 "$BACKUP"
+STARTED=$(date '+%Y-%m-%d %H:%M:%S')
 CHANGED=0
 SUCCESS=0
 CATALOG=0
@@ -29,6 +30,8 @@ restore(){
   if [[ $SUCCESS == 0 && $CHANGED == 1 ]]; then
     set +e
     echo "Upgrade failed; restoring previous binaries and preview proxy. Additive DB migration, if applied, is retained." >&2
+    systemctl show -p ActiveState -p SubState -p Result -p ExecMainStatus oly-search.service oly-chat.service oly-source-admin.service oly-crawl.service oly-worker.service >&2
+    journalctl -u oly-search -u oly-chat -u oly-source-admin -u oly-crawl -u oly-worker --since "$STARTED" -n 80 --no-pager >&2
     systemctl stop oly-chat.service oly-search.service oly-worker.service oly-crawl.service oly-source-admin.service
     for name in oly-service oly-source; do
       install -o root -g root -m 0555 "$BACKUP/$name" "/opt/oly/bin/$name.restore"
@@ -94,7 +97,7 @@ if len(password)!=64 or any(c not in '0123456789abcdef' for c in password):
     raise SystemExit('Unexpected chat password format')
 # The generated hex password is passed only via stdin. Never print it.
 subprocess.run(['runuser','-u','postgres','--','psql','-X','-q','-h','/var/run/postgresql','-p','55432','-d','aionet','-v','ON_ERROR_STOP=1'],
-    input="ALTER ROLE oly_chat LOGIN PASSWORD '"+password+"';\n",text=True,check=True)
+    input="BEGIN; ALTER ROLE oly_chat LOGIN PASSWORD '"+password+"'; GRANT CONNECT ON DATABASE aionet TO oly_chat; COMMIT;\n",text=True,check=True)
 dsn=urllib.parse.urlunsplit((src.scheme,'oly_chat:'+password+'@'+src.hostname+':'+str(src.port),src.path,src.query,''))
 fd,tmp=tempfile.mkstemp(dir=p.parent)
 try:
@@ -202,14 +205,24 @@ cat > /etc/systemd/system/oly-source-admin.service.d/proxy.conf <<EOF
 Environment=AIONET_ADMIN_HTTPS_ORIGIN=https://$IP:8443
 EOF
 systemctl daemon-reload
+systemctl reset-failed oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service oly-chat.service
 systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service oly-chat.service
 systemctl reload nginx
 echo "=== VERIFY LOCAL AND HTTPS ROUTES ==="
-for n in $(seq 1 15); do
-  if curl --noproxy '*' -fsS http://127.0.0.1:8080/readyz >/dev/null && curl --noproxy '*' --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsS "https://$IP/ai" -o "$BUILD/chat.html"; then break; fi
+READY=0
+for n in $(seq 1 30); do
+  if curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/readyz >/dev/null 2>&1 && \
+     curl --noproxy '*' --connect-timeout 2 --max-time 5 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsS "https://$IP/ai" -o "$BUILD/chat.html" 2>/dev/null && \
+     grep -q 'Оля AI' "$BUILD/chat.html"; then READY=1; break; fi
   sleep 2
 done
-grep -q 'Оля AI' "$BUILD/chat.html"
+if [[ $READY != 1 ]]; then
+  echo 'Search or AI readiness failed; individual endpoint status:' >&2
+  curl --noproxy '*' --max-time 5 -sS -o /dev/null -w 'search readyz: %{http_code}\n' http://127.0.0.1:8080/readyz || true
+  curl --noproxy '*' --max-time 5 -sS -o /dev/null -w 'chat local: %{http_code}\n' -H "Host: $IP" -H 'X-Aionet-Client-IP: 127.0.0.1' http://127.0.0.1:8092/ai || true
+  curl --noproxy '*' --max-time 5 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -sS -o /dev/null -w 'chat HTTPS: %{http_code}\n' "https://$IP/ai" || true
+  exit 1
+fi
 curl --noproxy '*' --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsS "https://$IP/" -o "$BUILD/search.html"
 grep -q 'formaction="/ai"' "$BUILD/search.html"
 python3 - "$IP" <<'PY'
@@ -227,6 +240,9 @@ for path,marker in [('/ai-admin','Polza AI'),('/ai-admin/history','Истори�
 PY
 systemctl enable oly-chat.service
 if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
+for unit in oly-search.service oly-worker.service oly-crawl.service oly-source-admin.service oly-chat.service; do
+  systemctl is-active --quiet "$unit" || { echo "$unit is not active" >&2; exit 1; }
+done
 systemctl is-active oly-search.service oly-worker.service oly-crawl.service oly-source-admin.service oly-chat.service
 SUCCESS=1
 echo "Preview upgraded. AI starts disabled until a reviewed provider key and budget are configured."
