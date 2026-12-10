@@ -1,7 +1,7 @@
 package websearch
 
 import (
-	"strings"
+	"regexp"\n\t"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -76,6 +76,38 @@ func highlight(text string, words map[string]bool) []textPart {
 	return parts
 }
 
+var templateNoise = regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
+
+func displaySnippet(text string, words map[string]bool) string {
+	if text=="" || !utf8.ValidString(text) { return "" }
+	text=templateNoise.ReplaceAllString(text," ")
+	text=strings.Join(strings.Fields(text)," ")
+	if text=="" { return "" }
+	runes:=[]rune(text)
+	const maxRunes=260
+	if len(runes)<=maxRunes { return text }
+	lower:=strings.ToLower(text)
+	matchByte:=-1
+	for word:=range words {
+		if word=="" { continue }
+		if p:=strings.Index(lower, strings.ToLower(word)); p>=0 && (matchByte<0 || p<matchByte) { matchByte=p }
+	}
+	startRune:=0
+	if matchByte>0 { startRune=utf8.RuneCountInString(text[:matchByte])-55; if startRune<0 { startRune=0 } }
+	endRune:=startRune+maxRunes
+	if endRune>len(runes) { endRune=len(runes); startRune=endRune-maxRunes; if startRune<0 { startRune=0 } }
+	fragment:=strings.TrimSpace(string(runes[startRune:endRune]))
+	if startRune>0 {
+		if i:=strings.IndexRune(fragment,' '); i>=0 && i<len(fragment)-1 { fragment=strings.TrimSpace(fragment[i+1:]) }
+		fragment="…"+fragment
+	}
+	if endRune<len(runes) {
+		if i:=strings.LastIndex(fragment," "); i>20 { fragment=strings.TrimSpace(fragment[:i]) }
+		fragment+="…"
+	}
+	return fragment
+}
+
 func makeResults(hits []search.Hit, p search.Plan) []resultView {
 	words := positiveWords(p)
 	out := make([]resultView, 0, len(hits))
@@ -85,7 +117,7 @@ func makeResults(hits []search.Hit, p search.Plan) []resultView {
 			title = hit.Host
 		}
 		icon, path := sitePresentation(hit.Host, hit.URL)
-		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: highlight(hit.Snippet, words), SiteIcon:icon, SitePath:path})
+		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: highlight(displaySnippet(hit.Snippet, words), words), SiteIcon:icon, SitePath:path})
 	}
 	return out
 }
