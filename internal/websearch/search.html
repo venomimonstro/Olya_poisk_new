@@ -3,8 +3,10 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="color-scheme" content="light dark">
+ <meta name="description" content="AIONET — поисковая система с собственным индексом.">
  <meta name="robots" content="noindex,follow">
- <title>{{if eq .Info "/help"}}Помощь{{else if eq .Info "/about"}}О проекте{{else if eq .Info "/privacy"}}Данные и приватность{{else}}Поиск{{end}} — AIONET</title>
+ <title>{{if eq .Info "/help"}}Помощь{{else if eq .Info "/about"}}О проекте{{else if eq .Info "/privacy"}}Данные и приватность{{else if .ProductsMode}}{{if .Query}}{{.Query}} · {{end}}Товары{{else if .Query}}{{.Query}} — поиск{{else}}Поиск{{end}} — AIONET</title>
  <link rel="stylesheet" href="/assets/search.css?v={{.CSSVersion}}">
 </head>
 <body{{if .Searched}} class="search-page"{{end}}>
@@ -12,12 +14,12 @@
  <header class="topbar">
   <a class="brand" href="/" aria-label="AIONET — главная">{{template "brandmark"}}<span>AIONET</span></a>
   <nav class="services" aria-label="Сервисы">
-   <a href="/"{{if and (not .Info) (not .Searched)}} aria-current="page"{{end}}>Поиск</a>
+   <a href="/"{{if and (not .Info) (not .ProductsMode)}} aria-current="page"{{end}}>Поиск</a>
    {{if .Directory}}<a href="/business">Компании</a>{{end}}
    {{if .Maps}}<a href="/maps">Карты</a>{{end}}
    {{if .Wordstat}}<a href="/wordstat">Wordstat</a>{{end}}
    {{if .ProductsEnabled}}<a href="{{.ProductsURL}}"{{if .ProductsMode}} aria-current="page"{{end}}>Товары</a>{{end}}
-   <a class="ai-nav" href="/ai">Оля AI</a>
+   <a class="ai-nav" href="/ai"><span class="ai-spark" aria-hidden="true">✦</span> Оля AI</a>
    {{if .Portal}}<a class="account" href="{{.Portal}}/workspace">Войти</a>{{else}}<a class="account" href="/account">Войти</a>{{end}}
   </nav>
  </header>
@@ -39,12 +41,12 @@
   {{end}}
   <p><a href="/">Вернуться к поиску</a></p>
  {{else}}
-  {{if not .Searched}}<div class="intro"><p class="eyebrow">AIONET · ПОИСК</p><h1>Что хотите найти?</h1><p>Исследуйте интернет или задайте вопрос Оле AI.</p></div>{{end}}
+  {{if not .Searched}}<div class="intro"><h1 class="hero-brand">{{template "brandmark"}}<span>AIONET</span></h1><p class="hero-tagline">Всё важное — в одном поиске.</p><p class="hero-description">Ищите сайты, товары и ответы на свои вопросы.</p></div>{{end}}
   <form action="/search" method="get" role="search" class="search-form">{{if .ProductsMode}}<input type="hidden" name="type" value="products">{{end}}
    <label class="search-label" for="q">{{if .ProductsMode}}Поиск товаров{{else if .Searched}}Поиск в интернете{{else}}Введите поисковый запрос{{end}}</label>
-   <div class="bar"><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="Введите запрос или адрес сайта"><button type="submit">Найти</button>{{if not .ProductsMode}}<button class="ai-button" type="submit" formaction="/ai" formnovalidate><span class="ai-spark" aria-hidden="true">✦</span> Оля AI</button>{{if .AI}}<button class="extractive-link" type="submit" formaction="/ask">Цитаты</button>{{end}}{{end}}</div>
-  <div class="region-choice"><label for="region">Регион поиска</label> <select id="region" name="region"><option value="">Вся Россия (по умолчанию)</option>{{range .Regions}}<option value="{{.}}"{{if eq . $.Region}} selected{{end}}>{{.}}</option>{{end}}</select></div></form>
-  {{if .ProductsMode}}<nav class="vertical-tabs" aria-label="Виды поиска"><a href="{{.WebURL}}">Интернет</a><strong>Товары</strong></nav>{{end}}
+   <div class="bar"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></svg><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="{{if .ProductsMode}}Название товара, бренд или модель{{else}}Что хотите найти?{{end}}"><button type="submit">Найти</button>{{if not .ProductsMode}}<button class="ai-button" type="submit" formaction="/ai" formnovalidate><span class="ai-spark" aria-hidden="true">✦</span> Оля AI</button>{{if .AI}}<button class="extractive-link" type="submit" formaction="/ask">Цитаты</button>{{end}}{{end}}</div>
+  <div class="region-choice"><svg class="pin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4"/></svg><label for="region">Регион поиска</label> <select id="region" name="region"><option value="">Вся Россия (по умолчанию)</option>{{range .Regions}}<option value="{{.}}"{{if eq . $.Region}} selected{{end}}>{{.}}</option>{{end}}</select></div></form>
+  {{if .Searched}}<nav class="vertical-tabs" aria-label="Виды поиска"><a href="{{.WebURL}}"{{if not .ProductsMode}} aria-current="page"{{end}}>Интернет</a>{{if .ProductsEnabled}}<a href="{{.ProductsURL}}"{{if .ProductsMode}} aria-current="page"{{end}}>Товары</a>{{end}}</nav>{{end}}
   <details class="help"><summary>Как искать</summary><p>Фраза <code>"ремонт квартиры"</code>, точная словоформа <code>=квартиры</code>, исключение <code>-доставка</code>, альтернативы <code>ремонт OR отделка</code>. <a href="/help">Все операторы</a>.</p></details>
   {{if .Searched}}
    <div class="serp-layout"><div class="serp-primary">
@@ -54,8 +56,8 @@
    {{if .Results}}<section aria-label="Результаты поиска"><p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}{{if .SearchTime}} · {{.SearchTime}} с{{end}}</p>
    {{range .Results}}<article class="result-card"><div class="site-line"><span class="site-icon" aria-hidden="true">{{.SiteIcon}}</span><div class="site-detail"><span class="site-domain">{{.Host}}</span><span class="site-path">{{.Host}}{{.SitePath}}</span></div></div><h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>{{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}</article>{{end}}</section>{{end}}
    {{if or .Previous .Next}}<nav class="pagination" aria-label="Страницы результатов">{{if .Previous}}<a href="{{.Previous}}" rel="prev">Назад</a>{{end}}<span aria-current="page">Страница {{.Number}}</span>{{if .Next}}<a href="{{.Next}}" rel="next">Далее</a>{{end}}</nav>{{end}}
-   </div><aside class="index-coverage" aria-label="Статистика индекса"><h2>Индекс AIONET</h2>{{with .Coverage}}<dl><dt>Сайтов в базе</dt><dd>{{.Sites}}</dd><dt>Допущено к обходу</dt><dd>{{.Approved}}</dd><dt>Страниц в индексе</dt><dd>{{.Pages}}</dd></dl><p>Обновлено: {{.Observed.Format "02.01.2006 15:04"}} UTC</p>{{else}}<p>Статистика временно недоступна. Данные индекса обновляются автоматически.</p>{{end}}</aside></div>
-  {{else}}<p class="home-note">Собственный индекс AIONET развивается. Поиск доступен без регистрации.</p>{{end}}
+   </div><aside class="index-coverage" aria-label="Статистика индекса"><div class="coverage-heading"><span class="coverage-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" focusable="false"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><div><h2>Индекс AIONET</h2><p>Собственная база поиска</p></div></div>{{with .Coverage}}<dl><dt>Сайтов в базе</dt><dd>{{.Sites}}</dd><dt>Допущено к обходу</dt><dd>{{.Approved}}</dd><dt>Страниц в индексе</dt><dd>{{.Pages}}</dd></dl><p>Обновлено: {{.Observed.Format "02.01.2006 15:04"}} UTC</p>{{else}}<p>Статистика временно недоступна. Данные индекса обновляются автоматически.</p>{{end}}</aside></div>
+  {{else}}<div class="home-note"><span class="home-note-dot" aria-hidden="true"></span> Собственный поисковый индекс · Поиск без регистрации</div>{{end}}
  {{end}}
  </main>
  <footer><div class="footer-inner"><span>AIONET · {{if .Beta}}Ограниченная бета{{else}}Закрытая версия{{end}}</span><nav aria-label="Информация"><a href="/about">О проекте</a><a href="/help">Помощь</a><a href="/privacy">Данные и приватность</a></nav></div></footer>

@@ -8,3 +8,15 @@ func TestSERPVersionedSidebar(t *testing.T){
  w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/assets/search.css?v="+cssVersion,nil))
  if w.Code!=200||!strings.Contains(w.Body.String(),".serp-layout{display:grid"){t.Fatal(w.Code)}
 }
+
+func TestUnifiedSearchDesign(t *testing.T){
+ h,_:=New(stub(func(context.Context,string)([]search.Hit,error){return nil,nil}))
+ w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/",nil))
+ body:=w.Body.String()
+ for _,v:=range []string{"class=\"hero-brand\"","class=\"search-icon\"","name=\"color-scheme\"","class=\"region-choice\""}{if !strings.Contains(body,v){t.Fatal(v)}}
+ if strings.Contains(body,"<script")||strings.Contains(body,"https://fonts."){t.Fatal("remote asset or script")}
+ w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=авто",nil))
+ body=w.Body.String()
+ for _,v:=range []string{"class=\"vertical-tabs\"","aria-current=\"page\">Интернет","class=\"coverage-heading\""}{if !strings.Contains(body,v){t.Fatal(v)}}
+ if !strings.Contains(css,"prefers-color-scheme:dark")||!strings.Contains(css,"prefers-reduced-motion:reduce"){t.Fatal("accessibility media rules missing")}
+}
