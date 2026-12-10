@@ -71,7 +71,7 @@ echo "=== BACKUP DB ==="
 runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
 pg_restore --list "$BACKUP/aionet.dump" >/dev/null
 echo "=== APPLY ADDITIVE MIGRATIONS ==="
-env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 PGCLIENTENCODING=UTF8 \
+env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \

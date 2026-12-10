@@ -86,7 +86,7 @@ def main():
         raise ValueError("explicit maintenance confirmation required")
     service = target(os.environ)
     result = subprocess.run(["psql", "-X", "--no-password", "--single-transaction", "-v", "ON_ERROR_STOP=1",
-                             "--dbname=service=" + service, "--file=-"], input=build_script(core, maps), text=True, check=False)
+                             "--dbname=service=" + service, "--file=-"], input=build_script(core, maps), text=True, encoding='utf-8', env={**os.environ, 'PGCLIENTENCODING': 'UTF8'}, check=False)
     return result.returncode
 
 if __name__ == "__main__":

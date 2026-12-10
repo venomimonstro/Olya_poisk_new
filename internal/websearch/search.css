@@ -168,3 +168,5 @@ body.search-page .results{display:grid;grid-template-columns:minmax(0,690px) min
 body.search-page .results>*{grid-column:1;min-width:0}
 body.search-page .results>.index-coverage{position:static;grid-column:2;grid-row:3 / span 5;width:auto;margin:18px 0 0;background:var(--panel);box-sizing:border-box}
 @media(max-width:1050px){body.search-page .results{display:block;width:auto;max-width:760px;margin:0 auto}.index-coverage{margin:16px 0!important}}
+
+.region-choice{display:flex;align-items:center;gap:8px;margin:12px 8px 0;font-size:13px;color:var(--muted)}.region-choice select{max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:6px 10px;font:inherit}

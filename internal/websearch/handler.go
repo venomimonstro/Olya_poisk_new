@@ -43,6 +43,9 @@ type page struct {
 	Query, Message, Suggestion, SearchTime string
  Portal, AI, Info string
  Coverage *CoverageSnapshot
+ Region string
+ Regions []string
+ SuggestionURL string
  Beta bool
 	Results                    []resultView
 	Searched                   bool
@@ -116,7 +119,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := values.Get("q")
-	p := page{Searched: true, Number: number}
+	p := page{Searched: true, Number: number,Region:values.Get("region")}
 	if len(q) <= 1024 && utf8.ValidString(q) && utf8.RuneCountInString(q) <= 256 {
 		p.Query = q
 	}
@@ -131,7 +134,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	hasNext := false
 	if paged, ok := h.engine.(PagedSearcher); ok {
 		var result search.PageResult
-		result, err = paged.SearchPage(r.Context(), q, number)
+		result, err = paged.SearchPage(search.WithRegion(r.Context(),p.Region), q, number)
 		hits = result.Hits
 		hasNext = result.HasNext
 		if err == nil && number == 1 && len(hits) == 0 {
@@ -172,10 +175,10 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		p.Results = makeResults(hits, plan)
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
-			p.Previous = pageURL(q, number-1)
+			p.Previous = regionalPageURL(q, number-1,p.Region)
 		}
 		if hasNext {
-			p.Next = pageURL(q, number+1)
+			p.Next = regionalPageURL(q, number+1,p.Region)
 		}
 		if len(hits) == 0 && number > 1 {
 			p.Message = "На этой странице больше нет доступных документов. Вернитесь к предыдущей странице или повторите поиск."
@@ -187,6 +190,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
+ p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
  p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
@@ -201,15 +205,16 @@ func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 // Only canonical decimal pages and one query are accepted. Unknown keys,
 // repeated values and oversized offsets fail before any engine request.
 func searchPageNumber(values url.Values) (int, bool) {
-	if len(values["q"]) != 1 || len(values) > 2 {
+	if len(values["q"]) != 1 || len(values) > 3 {
 		return 0, false
 	}
 	for key := range values {
-		if key != "q" && key != "page" {
+		if key != "q" && key != "page" && key != "region" {
 			return 0, false
 		}
 	}
-	v, ok := values["page"]
+	if v,ok:=values["region"];ok&&(len(v)!=1||!search.ValidRegion(v[0])){return 0,false}
+ v, ok := values["page"]
 	if !ok {
 		return 1, true
 	}
@@ -229,3 +234,5 @@ func pageURL(q string, n int) string {
 	}
 	return "/search?" + values.Encode()
 }
+
+func regionalPageURL(q string,n int,region string)string{if region==""{return pageURL(q,n)};v:=url.Values{"q":{q},"region":{region}};if n>1{v.Set("page",strconv.Itoa(n))};return "/search?"+v.Encode()}

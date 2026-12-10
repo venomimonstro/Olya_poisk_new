@@ -96,7 +96,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
   supporting:=presentationScore(v.hit.Snippet,p)
   urlScore:=0.0;if u,err:=url.Parse(v.hit.URL);err==nil{urlScore=presentationScore(u.Path,p)}
   v.score*=1+weights.Title*topical+weights.URL*urlScore+weights.Snippet*supporting+weights.Intent*purchaseEvidence(p,v.hit)
-  v.score*=contextMultiplier(p,meta)
+  v.score*=contextMultiplier(p,meta)*regionalBoost(ctx,p,meta)
   // A strong topical match belongs ahead of general portal pages. The
   // original title is never rewritten to contain an invented query.
   if topical==0&&urlScore==0&&supporting==0{v.score*=.2}
