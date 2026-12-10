@@ -67,7 +67,7 @@ func objectRequirements(raw string,l *Lexicon)objectRequirement{
   if len(out.groups)>=8{break}
   if applianceMachine(tokens,i){continue}
   if queryNoise[w]||intentWord(w){continue}
-  w=correctWebToken(w,l)
+  w=identityToken(w)
   if family:=objectFamily(w);family!=nil&&!seen[family[0]]{out.groups=append(out.groups,family);seen[family[0]]=true}
   if t:=topicWord(w);t=="auto"||t=="realestate"{if out.topic==""{out.topic=t}else if out.topic!=t{out.topic="mixed"}}
   if brand:=canonicalCarBrand(w);brand!=""&&!seen["brand:"+brand]{out.brands=append(out.brands,brand);seen["brand:"+brand]=true}
@@ -98,6 +98,11 @@ func objectEvidence(ctx context.Context,p Plan,h Hit,m Presentation)bool{
  for _,brand:=range req.brands{found:=false;for _,w:=range all{if canonicalCarBrand(w)==brand{found=true;break}};if !found{return false}}
  for _,model:=range req.models{found:=false;for _,w:=range all{if normalizeModel(w)==model{found=true;break}};if !found{return false}}
  if req.topic=="realestate"||req.topic=="auto"{
+  // A contradictory actual title cannot be rescued solely by unrelated
+  // navigation headings. Mixed titles and neutral titles remain eligible.
+  titleWords:=rankTokens(h.Title+" "+m.Title);titleWanted,titleConflict:=false,false
+  for i,w:=range titleWords{if applianceMachine(titleWords,i){continue};t:=topicWord(w);if t==req.topic{titleWanted=true};if t=="realestate"&&req.topic=="auto"||t=="auto"&&req.topic=="realestate"{titleConflict=true}}
+  if titleConflict&&!titleWanted{return false}
   wanted,conflict:=false,false
   for i,w:=range primary{if applianceMachine(primary,i){continue};t:=topicWord(w);if t==req.topic{wanted=true};if t=="realestate"&&req.topic=="auto"||t=="auto"&&req.topic=="realestate"{conflict=true}}
   if !wanted{
@@ -139,4 +144,17 @@ func applianceMachine(words []string,i int)bool{
   w:=words[j];if strings.HasPrefix(w,"стиральн")||strings.HasPrefix(w,"посудомоеч")||strings.HasPrefix(w,"швейн"){return true}
  }
  return false
+}
+
+// Identity normalization is not spelling correction. In particular, a valid
+// rare word must not become a mandatory different entity on the original probe.
+func identityToken(w string)string{
+ if a:=brandAliases[w];a!=""{return a}
+ return normalizeModel(w)
+}
+func mergeObjectRequirements(a,b objectRequirement)objectRequirement{
+ for _,g:=range b.groups{found:=false;for _,v:=range a.groups{if v[0]==g[0]{found=true;break}};if !found{a.groups=append(a.groups,g)}}
+ a.brands=uniqueWebWords(append(a.brands,b.brands...));a.models=uniqueWebWords(append(a.models,b.models...))
+ if a.topic==""{a.topic=b.topic}else if b.topic!=""&&a.topic!=b.topic{a.topic="mixed"}
+ return a
 }

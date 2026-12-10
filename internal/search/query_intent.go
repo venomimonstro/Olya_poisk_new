@@ -28,7 +28,7 @@ func classifyIntent(raw string)queryIntent{
  buy,rent,local,nav,weakInfo,strongInfo:=false,false,false,false,false,false
  for _,w:=range tokens{
   switch w{
-  case "как","почему","зачем","инструкция","сравнение","обзор","характеристики","отзывы","выбрать","выбор":strongInfo=true
+  case "как","почему","зачем","когда","инструкция","сравнение","обзор","характеристики","отзывы","выбрать","выбор":strongInfo=true
   case "какой","какое","какая","какие","лучше":weakInfo=true
   case "купить","куплю","покупка","продажа","цена","цены","стоимость","заказать","buy","price":buy=true
   case "аренда","арендовать","снять","прокат","rent":rent=true
@@ -36,6 +36,7 @@ func classifyIntent(raw string)queryIntent{
   case "официальный","официальная","вход","личный","кабинет":nav=true
   }
  }
+ for i,w:=range tokens{if i+1<len(tokens)&&w=="что"&&tokens[i+1]=="такое"{strongInfo=true};if i+1<len(tokens)&&w=="где"&&tokens[i+1]=="находится"{local=true}}
  if len(tokens)>1&&strongInfo{return intentInformation}
  if rent{return intentRental}
  if buy{return intentPurchase}
@@ -59,7 +60,7 @@ func originalTerms(raw string,l *Lexicon)[]string{
   if queryNoise[w]||intentWord(w){continue}
   if queryRegion(Plan{Branches:[][]Term{{{Text:w}}}})!=""{continue}
   switch w{case "выбрать","выбор","обзор","сравнение","характеристики","отзывы","инструкция","адрес","контакты","официальный":continue}
-  out=append(out,correctWebToken(w,l))
+  out=append(out,identityToken(w))
  }
  return uniqueWebWords(out)
 }

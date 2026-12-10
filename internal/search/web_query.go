@@ -51,36 +51,40 @@ func correctWebToken(w string,l *Lexicon)string{
  if v:=l.secondEdit(w);v!=""{return v}
  return w
 }
+// Retrieval probes must be derivable from the user's terms. In particular
+// never insert "выбор", "обзор" or another invented topic to obtain a hit.
 func webVariants(raw string,l *Lexicon)[]string{
  if !plainWeb(raw)||containsConstraint(raw){return []string{raw}}
  tokens:=rankTokens(raw);if len(tokens)==0{return []string{raw}}
  out:=make([]string,0,5);seen:=map[cacheKey]bool{}
  add:=func(v string){if v==""||len(out)>=5{return};if p,e:=Parse(v);e==nil{key:=candidateKey(p);if !seen[key]{seen[key]=true;out=append(out,v)}}}
- original:=strings.Join(tokens," ")
- corrected:=make([]string,0,len(tokens));correctionBudget:=8;for _,v:=range tokens{if correctionBudget>0{fixed:=correctWebToken(v,l);if fixed!=v||!queryNoise[v]{correctionBudget--};corrected=append(corrected,fixed)}else{corrected=append(corrected,v)}}
- core:=make([]string,0,len(tokens));info:=informational(raw)
- for _,v:=range corrected{
-  if queryNoise[v]{continue}
-  if info&&(v=="купить"||v=="куплю"||v=="покупка"||v=="покупать"){continue}
-  core=append(core,v)
+ if _,err:=Parse(raw);err==nil{add(raw)}else{add(strings.Join(tokens," "))}
+ // Preserve literal content words first. Corrected terms are used only on
+ // an alternative probe, not as evidence required of the original result.
+ corrected:=make([]string,0,len(tokens));budget:=8
+ for _,w:=range tokens{
+  if budget>0&&!queryNoise[w]{corrected=append(corrected,correctWebToken(w,l));budget--}else{corrected=append(corrected,w)}
  }
- core=uniqueWebWords(core)
- if info&&len(core)>0{
-  // Keep the topic, not the conversational wrapper. An article-oriented
-  // retrieval can still fall back to the topic if no guide exists.
-  topic:=strings.Join(core," ")
-  guide:=false;for _,w:=range core{switch w{case "выбор","выбрать","обзор","сравнение","рейтинг","инструкция","характеристики","отзывы":guide=true}}
-  if !guide&&len(core)<=5{add(topic+" выбор");add(topic+" обзор")}
-  add(topic)
+ core:=func(words []string)[]string{
+  var v []string
+  info:=informational(raw)
+  for _,w:=range words{
+   if queryNoise[w]||w=="такое"&&info{continue}
+   if info&&(w=="купить"||w=="куплю"||w=="покупка"||w=="покупать"){continue}
+   v=append(v,w)
+  }
+  return uniqueWebWords(v)
  }
- if _,err:=Parse(raw);err==nil{add(raw)}else{add(original)};add(strings.Join(corrected," "))
- if len(core)>0{add(strings.Join(core," "))}
- if len(core)>=2&&classifyIntent(raw)==intentPurchase&&knownObject(core){
-  // Relax the transaction verb only; preserve every object, model, number,
-  // region and condition. The original intent still drives reranking.
-  var required []string;for _,w:=range core{if !intentWord(w){required=append(required,w)}};if len(required)>0{add(strings.Join(required," "))}
+ literal,fixed:=core(tokens),core(corrected)
+ add(strings.Join(literal," "))
+ add(strings.Join(fixed," "))
+ add(strings.Join(corrected," "))
+ if classifyIntent(raw)==intentPurchase&&knownObject(fixed){
+  var required []string;for _,w:=range fixed{if !intentWord(w){required=append(required,w)}}
+  add(strings.Join(required," "))
  }
- if len(core)>=3{for i,w:=range core{if len(out)>=5{break};if _,ok:=brandAliases[w];ok{continue};if strings.IndexFunc(w,unicode.IsDigit)>=0{continue};switch w{case "выбрать","выбор","обзор","стоимость","купить","заказать","лучший":default:continue};relaxed:=append([]string{},core[:i]...);relaxed=append(relaxed,core[i+1:]...);add(strings.Join(relaxed," "))}}
+ // An explicitly curated synonym or layout repair is a last optional probe.
+ // Never remove a substantive word merely because it prevented a match.
  for _,v:=range l.corrections(raw){add(v)}
  if len(out)==0{return []string{raw}}
  return out
@@ -90,7 +94,6 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  if plainWeb(raw){
   intent:=classifyIntent(raw);if intent==intentInformation{ctx=context.WithValue(ctx,intentKey{},true)}
   ctx=context.WithValue(ctx,webIntentKey{},intent)
-  ctx=context.WithValue(ctx,objectKey{},objectRequirements(raw,l))
   ctx=context.WithValue(ctx,originalTermsKey{},originalTerms(raw,l))
  }
  variants:=webVariants(raw,l)
@@ -98,15 +101,17 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  for i,q:=range variants{
   if i>=3{break}
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
-  hits,e:=run(ctx,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
+  probe:=ctx
+  if plainWeb(raw){req:=objectRequirements(raw,l);if q!=raw{req=mergeObjectRequirements(req,objectRequirements(q,l))};probe=context.WithValue(ctx,objectKey{},req)}
+  hits,e:=run(probe,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
   if len(hits)>0{
-   if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(ctx,hits);if len(hits)==0{continue}}}
+   if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
    if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil
   }
  }
- if !successful&&firstErr!=nil{return SearchResult{},firstErr}
+ if firstErr!=nil&&!successful{return SearchResult{},firstErr}
  return SearchResult{},nil
 }
 
