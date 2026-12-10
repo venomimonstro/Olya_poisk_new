@@ -21,6 +21,8 @@ import (
  "syscall"
  "time"
 
+ xhtml "golang.org/x/net/html"
+
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
 )
 
@@ -33,6 +35,7 @@ type CatalogJob struct{
  State,Message string
  Geo,Group,Period,RatingURL string
  StartPage int
+ RetryAt time.Time
  Seen map[string]bool
  Pages map[string]bool
 }
@@ -121,10 +124,19 @@ func catalogRedirect(r *http.Request,via []*http.Request)error{
  if r.URL.Path!=first.Path||r.URL.RawQuery!=first.RawQuery{return http.ErrUseLastResponse}
  return nil
 }
-func catalogFetch(ctx context.Context,c *http.Client,raw string,limit int64)([]byte,int,error){
- r,e:=http.NewRequestWithContext(ctx,"GET",raw,nil);if e!=nil{return nil,0,e};r.Header.Set("User-Agent",catalogAgent)
- resp,e:=c.Do(r);if e!=nil{return nil,0,e};defer resp.Body.Close()
- b,e:=io.ReadAll(io.LimitReader(resp.Body,limit+1));if e!=nil||int64(len(b))>limit{return nil,resp.StatusCode,errors.New("catalog response limit")};return b,resp.StatusCode,nil
+func catalogFetch(ctx context.Context,c *http.Client,raw string,limit int64)([]byte,int,http.Header,error){
+ r,e:=http.NewRequestWithContext(ctx,"GET",raw,nil);if e!=nil{return nil,0,nil,e};r.Header.Set("User-Agent",catalogAgent)
+ resp,e:=c.Do(r);if e!=nil{return nil,0,nil,e};defer resp.Body.Close()
+ b,e:=io.ReadAll(io.LimitReader(resp.Body,limit+1));if e!=nil||int64(len(b))>limit{return nil,resp.StatusCode,resp.Header.Clone(),errors.New("catalog response limit")};return b,resp.StatusCode,resp.Header.Clone(),nil
+}
+func retryDelay(h http.Header, fallback time.Duration)time.Duration{
+ if h!=nil{
+  if raw:=strings.TrimSpace(h.Get("Retry-After"));raw!=""{
+   if seconds,e:=strconv.Atoi(raw);e==nil&&seconds>=1&&seconds<=86400{return time.Duration(seconds)*time.Second}
+   if at,e:=http.ParseTime(raw);e==nil{d:=time.Until(at);if d>0&&d<=24*time.Hour{return d}}
+  }
+ }
+ return fallback
 }
 // Restrict extraction to explicit site URLs and domain-shaped fields in
 // individual rating rows, not free text, title strings or arbitrary HTML.
@@ -186,17 +198,30 @@ func parseCatalog(b []byte)([]string,error){
 func RunCatalog(ctx context.Context,s Store)error{
  f,e:=catalogLock(catalogDir);if e!=nil{return e};defer f.Close()
  j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e};if j.State!="queued"{return nil}
- fail:=func(msg string)error{j.State="error";j.Message=msg;log.Print(msg);return saveCatalog(catalogDir,j)}
+ now:=time.Now().UTC()
+ if !j.RetryAt.IsZero()&&now.Before(j.RetryAt){return nil}
+ fail:=func(msg string)error{j.State="error";j.Message=msg;j.RetryAt=time.Time{};log.Print(msg);return saveCatalog(catalogDir,j)}
+ retry:=func(msg string,delay time.Duration)error{
+  if delay<time.Minute{delay=time.Minute};if delay>24*time.Hour{delay=24*time.Hour}
+  j.State="queued";j.Message=msg;j.RetryAt=now.Add(delay)
+  log.Printf("%s; повтор после %s",msg,j.RetryAt.Format(time.RFC3339))
+  return saveCatalog(catalogDir,j)
+ }
  c:=catalogClient()
- raw,status,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
- if e!=nil{log.Printf("catalog robots: %v",e);return fail("robots.txt: сетевая ошибка — "+e.Error())}
+ raw,status,headers,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
+ if e!=nil{log.Printf("catalog robots: %v",e);return retry("robots.txt: временная сетевая ошибка",5*time.Minute)}
+ if status==429{return retry("robots.txt: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
+ if status==502||status==503||status==504{return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
  if status!=200{return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))}
  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
  target:=catalogTarget(j)
  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
- if robots.CrawlDelay>30*time.Second{return fail("Crawl-delay превышает интервал импортера")}
+ if robots.CrawlDelay>30*time.Second{return retry("LiveInternet требует увеличенный Crawl-delay",robots.CrawlDelay)}
  if robots.CrawlDelay>0{timer:=time.NewTimer(robots.CrawlDelay);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}}
- b,status,e:=catalogFetch(ctx,c,target,512<<10);if e!=nil{log.Printf("catalog rating: %v",e);return fail("Рейтинг: сетевая ошибка — "+e.Error())}
+ b,status,headers,e:=catalogFetch(ctx,c,target,512<<10)
+ if e!=nil{log.Printf("catalog rating: %v",e);return retry("Рейтинг: временная сетевая ошибка",5*time.Minute)}
+ if status==429{return retry("Рейтинг: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
+ if status==502||status==503||status==504{return retry(fmt.Sprintf("Рейтинг: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
  if status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
  sites,e:=parseCatalog(b);if e!=nil{return fail("Неизвестный формат рейтинга или конец списка; проверьте источник")}
  sum:=sha256.Sum256([]byte(strings.Join(sites,"\n")));key:=hex.EncodeToString(sum[:])
@@ -212,7 +237,7 @@ func RunCatalog(ctx context.Context,s Store)error{
   if e!=nil{return fail("Не удалось зарегистрировать пакет источников")}
   for _,row:=range rows{j.Seen[row.Origin]=true;j.Found++;if row.Created{j.Added++}else{j.Existing++}}
  }
- j.Pages[key]=true;j.Page++
+ j.Pages[key]=true;j.Page++;j.RetryAt=time.Time{};j.Message=""
  if j.Found>=j.Limit{j.State="done";j.Message="Лимит достигнут. Источники ожидают проверки."}else if j.Page>2000{j.State="done";j.Message="Достигнут предел пагинации."}
  return saveCatalog(catalogDir,j)
 }
