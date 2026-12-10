@@ -11,8 +11,10 @@ import (
 
 const (
 	candidateCacheTTL     = 8 * time.Second
-	candidateCacheEntries = 32
-	candidateCacheBytes   = 2 << 20
+	candidateCacheEntries = 64
+	candidateCacheBytes   = 4 << 20
+ hotCacheTTL = 30*time.Second
+ hotCacheReads = 3
 )
 
 type cacheKey [sha256.Size]byte
@@ -30,6 +32,7 @@ type candidateEntry struct {
 	batches [][]Hit
 	started time.Time
 	bytes   int
+ reads int
 }
 
 // candidateCache holds immutable retrieval batches, not authorization or
@@ -58,7 +61,7 @@ func (c *candidateCache) purge(now time.Time) {
 	for el := c.lru.Back(); el != nil; {
 		prev := el.Prev()
 		e := el.Value.(*candidateEntry)
-		if now.Sub(e.started) >= candidateCacheTTL {
+		if now.Sub(e.started) >= entryTTL(e) {
 			c.remove(el)
 		}
 		el = prev
@@ -73,8 +76,10 @@ func (c *candidateCache) get(key cacheKey, now time.Time) ([][]Hit, bool) {
 	if el == nil || now.Before(el.Value.(*candidateEntry).started) {
 		return nil, false
 	}
-	c.lru.MoveToFront(el)
-	return el.Value.(*candidateEntry).batches, true
+	e:=el.Value.(*candidateEntry)
+ if e.reads<hotCacheReads{e.reads++}
+ c.lru.MoveToFront(el)
+ return e.batches,true
 }
 
 // put admits only complete, bounded batches. Never extend an entry's TTL on
@@ -126,8 +131,16 @@ func (c *candidateCache) put(key cacheKey, batches [][]Hit, started, now time.Ti
 		c.remove(el)
 	}
 	for c.lru.Len() >= candidateCacheEntries || c.bytes+size > candidateCacheBytes {
-		c.remove(c.lru.Back())
+		// Prefer evicting cold entries, without allowing hot entries to
+ // grow beyond the same absolute memory and count budgets.
+ victim:=c.lru.Back()
+ for el:=victim;el!=nil;el=el.Prev(){if el.Value.(*candidateEntry).reads<hotCacheReads{victim=el;break}}
+ c.remove(victim)
 	}
 	c.entries[key] = c.lru.PushFront(&candidateEntry{key: key, batches: owned, started: started, bytes: size})
 	c.bytes += size
 }
+
+// Promotion is based on repeated reads of the same hashed plan, never user IDs.
+// TTL is measured from the original backend observation, not the last read.
+func entryTTL(e *candidateEntry)time.Duration{if e.reads>=hotCacheReads{return hotCacheTTL};return candidateCacheTTL}

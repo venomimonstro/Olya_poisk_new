@@ -23,6 +23,8 @@ func productViews(cards []search.ProductCard)[]productView{
 func(h *Handler)serveProducts(w http.ResponseWriter,r *http.Request,p page,started time.Time){
  cards,e:=h.products.Find(r.Context(),p.Query,p.Region,search.PageSize*search.MaxPages)
  if e!=nil{p.Message="Товарный поиск временно недоступен.";h.render(w,503,p);return}
+ if len(cards)>search.PageSize*search.MaxPages{p.Message="Товарный поиск временно недоступен.";h.render(w,503,p);return}
+ p.Pages=pageLinks(p.Query,p.Region,true,p.Number,(len(cards)+search.PageSize-1)/search.PageSize)
  start:=(p.Number-1)*search.PageSize;end:=start+search.PageSize
  if end>len(cards){end=len(cards)}
  if start<end{p.ProductCards=productViews(cards[start:end])}else{p.Message="В текущем индексе нет подходящих товарных карточек."}

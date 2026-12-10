@@ -12,6 +12,8 @@ const (
 type PageResult struct {
 	SearchResult
 	HasNext bool
+	// AvailablePages is the observed authorized window, not a corpus count.
+	AvailablePages int
 }
 
 // SearchPage is an anonymous web-search API. Existing exact and property-
@@ -34,10 +36,11 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 	if err != nil {
 		return PageResult{}, err
 	}
+	available := (len(result.Hits)+PageSize-1)/PageSize
 	start := (page - 1) * PageSize
 	if start >= len(result.Hits) {
 		result.Hits = nil
-		return PageResult{SearchResult: result}, nil
+		return PageResult{SearchResult: result, AvailablePages: available}, nil
 	}
 	end := start + PageSize
 	hasNext := end < len(result.Hits) && page < MaxPages
@@ -47,5 +50,5 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 	// Copy only the displayed page, not the backing array of all candidates.
 	result.Hits = append([]Hit(nil), result.Hits[start:end]...)
 
-	return PageResult{SearchResult: result, HasNext: hasNext}, nil
+	return PageResult{SearchResult: result, HasNext: hasNext, AvailablePages: available}, nil
 }

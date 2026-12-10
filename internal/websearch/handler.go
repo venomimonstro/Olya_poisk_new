@@ -58,6 +58,7 @@ type page struct {
  Maps                       bool
 	Number                     int
 	Previous, Next             string
+ Pages []pageLink
 }
 
 //go:embed search.html
@@ -141,11 +142,13 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
  if p.ProductsMode{h.serveProducts(w,r,p,started);return}
 	var hits []search.Hit
 	hasNext := false
+ availablePages:=0
 	if paged, ok := h.engine.(PagedSearcher); ok {
 		var result search.PageResult
 		result, err = paged.SearchPage(search.WithRegion(r.Context(),p.Region), q, number)
 		hits = result.Hits
 		hasNext = result.HasNext
+ availablePages=result.AvailablePages
 		if err == nil {
 			if _, e := search.Parse(result.Suggestion); e == nil && result.Suggestion != q {
 				p.Suggestion = result.Suggestion
@@ -174,7 +177,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, search.ErrQuery):
 		p.Message = "Запрос не поддерживается."
 		h.render(w, 400, p)
-	case err != nil || len(hits) > search.PageSize || hasNext && (len(hits) != search.PageSize || number == search.MaxPages):
+	case err != nil || len(hits) > search.PageSize || hasNext && (len(hits) != search.PageSize || number == search.MaxPages) || availablePages<0 || availablePages>search.MaxPages || availablePages>0&&(hasNext!=(number<availablePages)||len(hits)>0&&number>availablePages):
 		w.Header().Set("Retry-After", "5")
 		p.Message = "Поиск временно недоступен."
 		h.render(w, 503, p)
@@ -183,6 +186,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		p.SearchTime = strconv.FormatFloat(time.Since(started).Seconds(),'f',3,64)
 		if p.Suggestion!=""&&len(hits)>0{if corrected,e:=search.Parse(p.Suggestion);e==nil{plan=corrected}}
 		p.Results = makeResults(hits, plan)
+ p.Pages=pageLinks(q,p.Region,false,number,availablePages)
         if number==1&&h.products!=nil&&search.ProductIntent(q){productQuery:=q;if p.Suggestion!=""{productQuery=p.Suggestion};if cards,e:=h.products.Find(r.Context(),productQuery,p.Region,8);e==nil{p.ProductCards=productViews(cards)}}
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {

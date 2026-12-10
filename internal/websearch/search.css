@@ -175,3 +175,10 @@ footer a:hover{text-decoration:underline}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 @media(forced-colors:active){.vertical-tabs a[aria-current]{text-decoration:underline}.home-note-dot{border:1px solid CanvasText}}
+
+/* Numbered navigation reflects the observed result window only. */
+.pagination{gap:8px;justify-content:flex-start}
+.page-numbers{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.page-numbers a,.page-numbers .page-current{display:inline-grid;place-items:center;min-width:40px;height:44px;padding:0 10px;border-radius:10px;font-size:14px;font-weight:650}
+.page-numbers .page-current{background:var(--button);color:white}
+@media(max-width:640px){.pagination{justify-content:center}.page-numbers{justify-content:center;flex-basis:100%}.page-numbers a,.page-numbers .page-current{min-width:36px}}
