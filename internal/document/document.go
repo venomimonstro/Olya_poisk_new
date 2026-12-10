@@ -16,6 +16,8 @@ const MaxBody=128<<10
 type Input struct{
  HeadingStructure HeadingProfile
  Title,Description,Body string
+ // SnippetHint is a real extracted paragraph, not a synthetic description.
+ SnippetHint string
  // EntityKey is populated only from validated structured observations.
  // A different nonempty key prevents near-duplicate suppression.
  EntityKey string
@@ -62,9 +64,11 @@ func Prepare(in Input)(Prepared,error){
  p.SchemaTypes=in.SchemaTypes
  if p.HeadingProfile,e=in.HeadingStructure.Encode();e!=nil{return p,e}
  if p.Body==""{return p,errors.New("empty document body")}
+ hint,e:=clean(in.SnippetHint,2048);if e!=nil{return p,e}
+ if !strings.Contains(p.Body,hint){hint=""}
  p.ContentHash=sha256.Sum256([]byte(p.Body))
  h:=sha256.New()
- fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey,"aionet-content-profile-v1","aionet-text-presentation-v2"}
+ fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey,"aionet-content-profile-v1","aionet-text-presentation-v3",hint}
  if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
  if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
@@ -73,6 +77,7 @@ func Prepare(in Input)(Prepared,error){
  }
  copy(p.RevisionHash[:],h.Sum(nil))
  p.Snippet=p.Body
+ if len([]rune(hint))>=45{p.Snippet=hint}
  if len([]rune(p.Description))>=30&&p.Description!=p.Title{p.Snippet=p.Description}
  if len(p.Snippet)>2048{
   n:=2048;for !utf8.RuneStart(p.Snippet[n]){n--};p.Snippet=p.Snippet[:n]

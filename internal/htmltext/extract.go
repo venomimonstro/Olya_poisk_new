@@ -87,6 +87,17 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  var title,body,headings,focused,chrome,firstHeading,headingText strings.Builder
  var preferredLinks,chromeLinks []string
  mainDepth,chromeDepth:=0,0
+ var paragraph strings.Builder
+ inParagraph:=false
+ paragraphRank:=0
+ finishParagraph:=func(){
+  if !inParagraph{return};inParagraph=false
+  v:=strings.TrimSpace(paragraph.String());paragraph.Reset()
+  size:=utf8.RuneCountInString(v);if size<45||size>650{return}
+  if strings.Count(v," ")<5||strings.Contains(v,"{{"){return}
+  rank:=1;if mainDepth>0{rank=2}
+  if rank>paragraphRank{out.Input.SnippetHint=v;paragraphRank=rank}
+ }
  var headerChrome []bool
  balanced:=true
  out.Input.HeadingStructure.Observed=true
@@ -105,6 +116,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
   if kind==html.ErrorToken{
    if z.Err()!=io.EOF{return Result{},z.Err()}
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
+   finishParagraph()
    out.Input.Title=title.String();if strings.TrimSpace(out.Input.Title)==""{out.Input.Title=firstHeading.String()};out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
    if balanced&&mainDepth==0&&chromeDepth==0&&chrome.Len()>=64&&chrome.Len()<4096{sum:=sha256.Sum256([]byte(strings.Join(strings.Fields(chrome.String())," ")));out.TemplateHash=append([]byte(nil),sum[:]...)}
@@ -147,6 +159,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     continue
    case "title":inTitle=true
    case "body":inBody=true
+   case "p":if inBody&&chromeDepth==0&&kind==html.StartTagToken{finishParagraph();inParagraph=true;paragraph.Reset()}
    case "main","article":if inBody&&kind==html.StartTagToken{mainDepth++;if mainDepth>64{return Result{},errors.New("semantic nesting limit")}}
    case "header":if inBody&&kind==html.StartTagToken{isChrome:=mainDepth==0||chromeDepth>0;headerChrome=append(headerChrome,isChrome);if len(headerChrome)>64{return Result{},errors.New("semantic nesting limit")};if isChrome{chromeDepth++}}
    case "nav","footer","aside":if inBody&&kind==html.StartTagToken{chromeDepth++;if chromeDepth>64{return Result{},errors.New("semantic nesting limit")}}
@@ -164,6 +177,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if ldActive&&t.Data=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
     skip=skip[:len(skip)-1]
    };continue}
+   if t.Data=="p"||t.Data=="body"||t.Data=="main"||t.Data=="article"{finishParagraph()}
    if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "header":if len(headerChrome)>0{if headerChrome[len(headerChrome)-1]&&chromeDepth>0{chromeDepth--};headerChrome=headerChrome[:len(headerChrome)-1]}else{balanced=false};case "nav","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
    if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{v:=strings.TrimSpace(headingText.String());if v!=""{if headings.Len()>0&&headings.Len()+2<document.MaxHeadings{headings.WriteString(" |")};appendText(&headings,v,document.MaxHeadings);if heading=="h1"&&firstHeading.Len()==0{appendText(&firstHeading,v,8192)}};heading="";headingText.Reset()}
   case html.TextToken:
@@ -171,7 +185,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
     continue
    }
-   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{if chromeDepth==0{appendText(&body,s,document.MaxBody);if mainDepth>0{appendText(&focused,s,document.MaxBody)};if heading!=""{appendText(&headingText,s,2048)}}else{appendText(&chrome,s,4096)}}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{if chromeDepth==0{if inParagraph{appendText(&paragraph,s,2048)};appendText(&body,s,document.MaxBody);if mainDepth>0{appendText(&focused,s,document.MaxBody)};if heading!=""{appendText(&headingText,s,2048)}}else{appendText(&chrome,s,4096)}}
   }
  }
  return Result{},errors.New("HTML token budget exceeded")

@@ -56,8 +56,9 @@ for unit in "${UNITS[@]}"; do
 done
 echo "=== TEST AND BUILD ==="
 python3 -m unittest discover -s scripts -p test_check_crawl_preview.py
+python3 -m unittest discover -s scripts -p test_prepare_curlie_seeds.py
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
-go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
+go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
  go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"
@@ -77,6 +78,7 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
  "SELECT 1 WHERE to_regprocedure('corpus.search_context(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_context(bigint[])','EXECUTE') AND has_function_privilege('oly_source_admin','crawl.source_contexts(bigint[])','EXECUTE')" | grep -qx 1
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc "SELECT corpus.context_category('BMW X5 — автомобиль','Обзор модели','')='Авто и мото' AND corpus.context_region('Автосервис в Москве','')='Москва' AND corpus.context_region('Автосервис','')='Не определена'" | grep -qx t
 CHANGED=1
 for name in oly-source oly-service; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"

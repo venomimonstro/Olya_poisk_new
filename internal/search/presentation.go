@@ -140,3 +140,19 @@ func contextMultiplier(p Plan,v Presentation)float64{
  }}}
  return factor
 }
+
+// Diversity is applied within topical and supporting tiers separately.
+// A portal mentioning a brand in its description must not displace a
+// dedicated model page merely because it comes from a different host.
+func selectTopicalBrand(candidates []scored,p Plan,limit int)[]Hit{
+ top:=make([]scored,0,len(candidates));weak:=make([]scored,0,len(candidates))
+ for _,v:=range candidates{
+  path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)}
+  if presentationScore(v.hit.Title,p)>0||path>0{top=append(top,v)}else{weak=append(weak,v)}
+ }
+ out:=selectCandidates(top,p.Site,limit)
+ if len(out)==limit{return out}
+ seen:=map[int64]bool{};for _,v:=range out{seen[v.DocumentID]=true}
+ for _,v:=range selectCandidates(weak,p.Site,limit){if !seen[v.DocumentID]{out=append(out,v)};if len(out)==limit{break}}
+ return out
+}

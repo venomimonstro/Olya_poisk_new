@@ -140,7 +140,8 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  }else{sortScores(candidates)}
  if useCache&&e.linear!=nil{rerankLinear(candidates,p,e.linear)}
  if useCache&&e.presentation!=nil{candidates=e.rerankPresentation(ctx,p,candidates)}
- out:=selectCandidates(candidates,p.Site,limit)
+ var out []Hit
+ if useCache&&e.presentation!=nil&&strictBrandQuery(p){out=selectTopicalBrand(candidates,p,limit)}else{out=selectCandidates(candidates,p.Site,limit)}
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
  allowed,err=e.policy.Check(refs);if err!=nil||len(allowed)!=len(refs)||ctx.Err()!=nil{return nil,ErrUnavailable}
  final:=out[:0];for i,h:=range out{if allowed[i]{final=append(final,h)}}

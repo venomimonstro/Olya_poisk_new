@@ -35,6 +35,9 @@ SELECT count(*) AS sample_size,count(*) FILTER(WHERE title='') AS empty_title,
  count(*) FILTER(WHERE token_count<20) AS short_content,
  count(*) FILTER(WHERE (quality_flags & 2)<>0) AS repetitive
  FROM sample;
+\echo === SOURCE COVERAGE AND RETAINED SLOT PRESSURE ===
+SELECT o.origin,o.discovery_limit,count(j.id) AS retained,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='queued') AS queued_pages,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='done') AS completed_pages
+FROM crawl.origins o LEFT JOIN crawl.jobs j ON j.origin_id=o.id WHERE o.allowed AND o.index_approved GROUP BY o.id,o.origin,o.discovery_limit ORDER BY retained DESC LIMIT 50;
 \echo === SOURCE PROFILES: UP TO 100 MOST RECENT APPROVED ORIGINS ===
 SELECT o.origin,c.category,c.region,c.sample_count
 FROM crawl.source_contexts(ARRAY(SELECT id FROM crawl.origins WHERE allowed AND index_approved ORDER BY id DESC LIMIT 100)) c
