@@ -45,3 +45,20 @@ func TestDuplicateWindowRealSearchAndFallback(t *testing.T){
  p,err:=e.SearchPage(context.Background(),"ремонт",1);if err!=nil||len(p.Hits)!=1||p.Hits[0]!=b{t.Fatal(p,err)}
  failed=true;p,err=e.SearchPage(context.Background(),"ремонт",1);if err!=nil||len(p.Hits)!=2{t.Fatal(p,err)}
 }
+
+func TestConflictingCanonicalAndUnknownCopies(t *testing.T){
+ a,x:=duplicateFixture(1,1,"1");b,y:=duplicateFixture(2,1,"2")
+ ar:=Revision{DocumentID:a.DocumentID,RevisionID:a.RevisionID};br:=Revision{DocumentID:b.DocumentID,RevisionID:b.RevisionID}
+ x.CanonicalHash=x.URLHash;y.CanonicalHash=y.URLHash
+ in:=[]scored{{a,1},{b,.9}}
+ data:=map[Revision]DuplicateSignal{ar:x,br:y}
+ got:=collapseDuplicates(append([]scored(nil),in...),data)
+ if len(got)!=2||got[1].score!=.9{t.Fatal("different canonical pages collapsed or demoted",got)}
+ x.Kind="unknown";y.Kind="unknown";x.Schema=0;y.Schema=0;x.CanonicalHash="";y.CanonicalHash=""
+ data[ar]=x;data[br]=y
+ got=collapseDuplicates(append([]scored(nil),in...),data)
+ if len(got)!=2||got[1].score>=.9{t.Fatal("unverified copies must be softly demoted",got)}
+ x.CanonicalHash=y.URLHash;data[ar]=x
+ got=collapseDuplicates(append([]scored(nil),in...),data)
+ if len(got)!=1||got[0].hit!=b{t.Fatal("verified representative not chosen",got)}
+}

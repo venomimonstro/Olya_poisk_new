@@ -64,13 +64,13 @@ func collapseDuplicates(in []scored,data map[Revision]DuplicateSignal)[]scored{
  sortScores(in)
  signals:=make([]DuplicateSignal,len(in))
  for i,v:=range in{s:=data[Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID}];if s.OriginID==v.hit.SiteID&&s.valid(){signals[i]=s}}
- drop:=make([]bool,len(in))
+ drop:=make([]bool,len(in));representative:=make([]bool,len(in))
  // An exact canonical target must be an independently eligible candidate;
  // metadata and body must both match. Chains and cycles are not followed.
  for i,a:=range signals{
   if !comparableDuplicate(a){continue}
   for j,b:=range signals{
-   if i!=j&&sameDuplicateMetadata(a,b)&&a.BodyHash==b.BodyHash&&pointsTo(a,b){drop[i]=true;break}
+   if i!=j&&sameDuplicateMetadata(a,b)&&a.BodyHash==b.BodyHash&&pointsTo(a,b){drop[i]=true;representative[j]=true;break}
   }
  }
  // Exact article copies without contradictory canonical targets may collapse.
@@ -84,7 +84,7 @@ func collapseDuplicates(in []scored,data map[Revision]DuplicateSignal)[]scored{
    conflict:=a.CanonicalHash!=""&&b.CanonicalHash!=""&&a.CanonicalHash!=b.CanonicalHash
    if conflict{continue}
    if a.BodyHash==b.BodyHash{
-    if a.Kind=="article"{drop[i]=true}else{in[i].score*=.82}
+    if a.Kind=="article"&&!representative[i]{drop[i]=true}else if !representative[i]{in[i].score*=.82}
     break
    }
    if a.Kind=="article"&&a.Tokens>=80&&b.Tokens>=80&&a.Tokens*100>=b.Tokens*85&&b.Tokens*100>=a.Tokens*85&&bits.OnesCount64(uint64(a.SimHash)^uint64(b.SimHash))<=3{

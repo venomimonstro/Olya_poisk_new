@@ -40,6 +40,20 @@ SELECT count(*) AS sample_size,count(*) FILTER(WHERE title='') AS empty_title,
  count(*) FILTER(WHERE token_count<20) AS short_content,
  count(*) FILTER(WHERE (quality_flags & 2)<>0) AS repetitive
  FROM sample;
+\echo === DUPLICATE EVIDENCE: UP TO 5000 CURRENT PUBLISHED REVISIONS ===
+WITH sample AS MATERIALIZED(
+ SELECT d.origin_id,r.content_hash,r.canonical_hash,r.page_kind,r.schema_types
+ FROM corpus.documents d JOIN corpus.revisions r ON r.document_id=d.id AND r.id=d.published_revision_id
+ JOIN crawl.origins o ON o.id=d.origin_id
+ WHERE d.allowed AND NOT d.crawl_hidden AND o.allowed AND o.index_approved AND r.indexed_at IS NOT NULL
+ AND r.policy_version=d.policy_version AND r.origin_policy_version=o.policy_version
+ ORDER BY d.id DESC LIMIT 5000
+)
+SELECT count(*) AS sampled_documents,count(DISTINCT content_hash) AS distinct_text_blocks,
+ count(*)-count(DISTINCT (origin_id,content_hash)) AS same_origin_repeated_text,
+ count(*) FILTER(WHERE canonical_hash<>'') AS with_canonical_hint,
+ count(*) FILTER(WHERE (schema_types & 1)=1) AS protected_product_pages
+ FROM sample;
 \echo === SOURCE COVERAGE AND RETAINED SLOT PRESSURE ===
 SELECT o.origin,o.discovery_limit,count(j.id) AS retained,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='queued') AS queued_pages,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='done') AS completed_pages
 FROM crawl.origins o LEFT JOIN crawl.jobs j ON j.origin_id=o.id WHERE o.allowed AND o.index_approved GROUP BY o.id,o.origin,o.discovery_limit ORDER BY retained DESC LIMIT 50;
