@@ -8,6 +8,7 @@ import (
  "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
 )
 
 // HideSQL is intentionally separate from administrative RevokeSQL.
@@ -30,6 +31,15 @@ RETURNING version
 // establish the outcome, not accept arbitrary worker-supplied revocations.
 // No HTTP or parser work is performed within the transaction.
 func(s Store) CompleteObservation(ctx context.Context,j Job,kind string)error{
+ if kind=="quality_rejected"{return ErrRejected}
+ return s.completeObservation(ctx,j,kind,document.QualityOK)
+}
+// Only the trusted extracted-content path may supply a quality reason.
+func(s Store) CompleteQuality(ctx context.Context,j Job,reason document.QualityReason)error{
+ if !reason.Rejected(){return ErrRejected}
+ return s.completeObservation(ctx,j,"quality_rejected",reason)
+}
+func(s Store) completeObservation(ctx context.Context,j Job,kind string,reason document.QualityReason)error{
  origin,e:=validate(j);if e!=nil{return e}
  if s.DB==nil{return errors.New("ingestion unavailable")}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return e};defer tx.Rollback()
@@ -57,7 +67,7 @@ func(s Store) CompleteObservation(ctx context.Context,j Job,kind string)error{
   if kind=="budget_deferred"||kind=="pacing_deferred"{state="queued";nextAttempts=attempts-1}else if attempts>=5{state="failed"}else{state="queued"}
  }
  var id int64
- e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state=$4,attempts=$5,due_at=clock_timestamp()+($6::bigint*interval '1 second'),lease_token=NULL,lease_until=NULL,etag_v1='',etag_revision_id=NULL,etag_full_at=NULL WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,state,nextAttempts,int64(plan.Delay/time.Second)).Scan(&id)
+ e=tx.QueryRowContext(ctx,`UPDATE crawl.jobs SET state=$4,attempts=$5,due_at=clock_timestamp()+($6::bigint*interval '1 second'),lease_token=NULL,lease_until=NULL,etag_v1='',etag_revision_id=NULL,etag_full_at=NULL,quality_reason=CASE WHEN $7::text<>'' THEN $7::text ELSE quality_reason END,quality_rejected_at=CASE WHEN $7::text<>'' THEN clock_timestamp() ELSE quality_rejected_at END WHERE id=$1 AND generation=$2 AND lease_token=$3::uuid AND state='leased' AND lease_until>clock_timestamp() RETURNING id`,j.ID,j.Generation,j.Token,state,nextAttempts,int64(plan.Delay/time.Second),string(reason)).Scan(&id)
  if errors.Is(e,sql.ErrNoRows){return ErrRejected};if e!=nil{return e}
  return tx.Commit()
 }

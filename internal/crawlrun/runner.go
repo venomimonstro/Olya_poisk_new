@@ -56,6 +56,8 @@ const (
  Gone Outcome="gone"
  Missing Outcome="missing"
  Restricted Outcome="restricted"
+ // QualityRejected is emitted only by trusted ingestion, never by fetch.
+ QualityRejected Outcome="quality_rejected"
 )
 type Observation struct {
  Outcome Outcome

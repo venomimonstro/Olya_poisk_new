@@ -7,6 +7,10 @@ SELECT count(*) AS total,count(*) FILTER(WHERE allowed AND index_approved) AS ap
  count(*) FILTER(WHERE NOT(allowed AND index_approved)) AS pending_or_blocked FROM crawl.origins;
 \echo === QUEUE STATES ===
 SELECT state,CASE WHEN sitemap_depth>0 THEN 'sitemap' ELSE 'page' END AS kind,count(*) FROM crawl.jobs GROUP BY state,2 ORDER BY state,2;
+\echo === UNRESOLVED QUALITY REJECTIONS ===
+SELECT quality_reason,count(*) AS jobs,max(quality_rejected_at) AS last_observed FROM crawl.jobs WHERE quality_reason<>'' GROUP BY quality_reason ORDER BY jobs DESC;
+\echo === RECENT QUALITY REJECTIONS (UP TO 30) ===
+SELECT origin_id,split_part(url,'?',1) AS url,quality_reason,quality_rejected_at,due_at FROM crawl.jobs WHERE quality_reason<>'' ORDER BY quality_rejected_at DESC LIMIT 30;
 \echo === PUBLISHED DOCUMENTS ===
 SELECT count(*) AS total,count(*) FILTER(WHERE published_revision_id IS NOT NULL AND allowed AND NOT crawl_hidden) AS published FROM corpus.documents;
 \echo === URL AUDIT: LATEST 5000 JOBS, NOT THE ENTIRE FRONTIER ===

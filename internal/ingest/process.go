@@ -16,6 +16,8 @@ type Committer interface{
  CompleteObservation(context.Context,Job,string)error
 }
 
+type QualityCommitter interface{CompleteQuality(context.Context,Job,document.QualityReason)error}
+
 type ProfileCommitter interface{CommitProfiled(context.Context,Job,document.Input,string,[]string,http.Header,[]byte)(Receipt,error)}
 
 type LinkCommitter interface{
@@ -39,6 +41,7 @@ type ProcessResult struct{
  // Candidates are untrusted observations, not admitted jobs or graph edges.
  Links []string
  Canonical string
+ QualityReason document.QualityReason
 }
 type Processor struct{Store Committer;Policy Eligibility}
 
@@ -72,8 +75,13 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
   if e=p.Store.CompleteObservation(ctx,j,string(crawlrun.Restricted));e!=nil{return ProcessResult{},e}
   return ProcessResult{Outcome:crawlrun.Restricted},nil
  }
- if _,e=document.Prepare(extracted.Input);e!=nil{return ProcessResult{},e}
+ prepared,e:=document.Prepare(extracted.Input);if e!=nil{return ProcessResult{},e}
  if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
+ if reason:=document.EvaluateQuality(prepared);reason.Rejected(){
+  c,ok:=p.Store.(QualityCommitter);if !ok{return ProcessResult{},errors.New("quality completion unavailable")}
+  if e=c.CompleteQuality(ctx,j,reason);e!=nil{return ProcessResult{},e}
+  return ProcessResult{Outcome:crawlrun.QualityRejected,QualityReason:reason},nil
+ }
  var receipt Receipt
  if c,ok:=p.Store.(ProfileCommitter);ok{receipt,e=c.CommitProfiled(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links,o.Header,extracted.TemplateHash)}else if c,ok:=p.Store.(LinkCommitter);ok{receipt,e=c.CommitApprovedWithLinks(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links)}else if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
  if e!=nil{return ProcessResult{},e}
