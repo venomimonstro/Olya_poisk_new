@@ -38,3 +38,7 @@ class AuditTests(unittest.TestCase):
         rows=a.load_cases(root/a.SUITE)
         self.assertEqual(len(rows),240)
         self.assertEqual(len({r["group"] for r in rows}),24)
+
+    def test_natural_topic_probe(self):
+        self.assertEqual(a.topic_probe(CASE),"квартира")
+        self.assertEqual(a.topic_probe({"query":"как оформить ипотеку","required":[["ипотек"],["оформ"]]}),"ипотеку оформить")

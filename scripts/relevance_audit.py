@@ -116,6 +116,27 @@ def summarize(results):
             "flags":dict(collections.Counter(f for r in results for f in r.get("flags",[]))),
             "p95_ms":times[math.ceil(.95*len(times))-1] if times else None}
 
+# Explicit natural-language probes for representative difficult cases.
+PROBES={
+ "купить квартиру":"квартира","купть квартру":"квартира",
+ "купть бмв х5":"BMW X5","remont kvartiry":"ремонт квартиры",
+ "ghbdtn":"привет","rfhnf vjcrds":"карта Москвы","gjujlf":"погода",
+ "что такое инфляция":"инфляция","почему небо голубое":"голубое небо",
+ "как приготовить борщ":"борщ","купить стиральную машину":"стиральная машина",
+ "купить ноутбук":"ноутбук","стамотология Москва":"стоматология Москва",
+ "холодилник купить":"холодильник","ноутбку купить":"ноутбук",
+}
+def topic_probe(c):
+    if c["query"] in PROBES:return PROBES[c["query"]]
+    words=tokens(c["query"])
+    result=[]
+    for group in c["required"][:2]:
+        if any(p.startswith("@") for p in group):continue
+        for w in words:
+            if any(signal(p,[w],"") for p in group) and w not in result:
+                result.append(w);break
+    return " ".join(result)
+
 def audit(cases,request=fetch,pause=time.sleep,probe_limit=40):
     out={};probes={};groups=collections.defaultdict(list)
     for i,c in enumerate(cases):
@@ -124,7 +145,7 @@ def audit(cases,request=fetch,pause=time.sleep,probe_limit=40):
         # A controlled topic-only probe can reveal a possible retrieval
         # miss, but even its absence cannot prove the corpus has no document.
         if v["status"] in {"empty","no_full_signal"} and c["group"]!="operators":
-            probe=" ".join(g[0] for g in c["required"][:2] if not g[0].startswith("@"))
+            probe=topic_probe(c)
             if probe and probe!=c["query"]:
                 if probe not in probes and len(probes)<probe_limit:
                     pause(.25);probes[probe]=request(probe)
@@ -167,6 +188,15 @@ def export(cases,report,dest):
                 writer.writerow([cell(v) for v in (c["id"],c["group"],c["query"],json.dumps(c["required"],ensure_ascii=False),r["status"],vertical,i,h.get("url"),h.get("title"),h.get("snippet"),json.dumps(h.get("missing"),ensure_ascii=False),"")])
     problems=[{"query":c["query"],"group":c["group"],**report["cases"][c["id"]]} for c in cases if report["cases"][c["id"]]["status"]!="top3_signal" or report["cases"][c["id"]].get("flags")]
     lab.write_json(dest/"problems.json",problems)
+    with (dest/"review.txt").open("w",encoding="utf-8") as w:
+        w.write(json.dumps(report["summary"],ensure_ascii=False,indent=2)+"\n\n")
+        for g,v in report["groups"].items():w.write(g+": "+json.dumps(v,ensure_ascii=False)+"\n")
+        w.write("\n=== PROBLEMS ===\n")
+        for c in problems:
+            w.write("\n"+c["query"]+" | "+c["status"]+" | "+", ".join(c.get("flags",[]))+"\n")
+            if c.get("error"):w.write("HTTP: "+c["error"]+"\n")
+            for i,h in enumerate(c["hits"][:3],1):w.write(f"{i}. {h['title']} | {h['url']} | missing={h['missing']}\n")
+            if "topic_probe" in c:w.write("Probe: "+c["topic_probe"]["query"]+" | "+str(len(c["topic_probe"]["hits"]))+" results\n")
     poolrows=[{k:c[k] for k in ("id","group","query")} for c in cases]
     capture={"schema":1,"suite_sha256":lab.digest(poolrows),"revision_label":"operator live audit","observed_utc":report["observed_utc"],"results":{}}
     for c in cases:
