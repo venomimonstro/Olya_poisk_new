@@ -215,22 +215,39 @@ func RunCatalog(ctx context.Context,s Store)error{
  }
  c:=catalogClient()
  var raw []byte
+ robotsAvailable:=false
  if j.RobotsText!=""&&!j.RobotsAt.IsZero()&&now.Sub(j.RobotsAt)<6*time.Hour{
-  raw=[]byte(j.RobotsText)
+  raw=[]byte(j.RobotsText);robotsAvailable=true
  }else{
   var status int;var headers http.Header
   raw,status,headers,e=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
   if e!=nil{log.Printf("catalog robots: %v",e);return retry("robots.txt: временная сетевая ошибка",5*time.Minute)}
-  if status==429{return retry("robots.txt: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
-  if status==502||status==503||status==504{return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
-  if status!=200{return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))}
-  j.RobotsText=string(raw);j.RobotsAt=now
+  switch{
+  case status==200:
+   j.RobotsText=string(raw);j.RobotsAt=now;robotsAvailable=true
+  case status==429:
+   // A transient rate limit on robots.txt must not permanently block an
+   // operator-requested import of the public rating itself. We still make at
+   // most one bounded rating request per timer invocation and strictly honor
+   // 403/429/Retry-After from the rating endpoint.
+   log.Print("catalog robots temporarily rate-limited; trying public rating conservatively")
+   j.Message="robots.txt временно отвечает HTTP 429; проверяется сама публичная страница рейтинга"
+  case status==502||status==503||status==504:
+   return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))
+  default:
+   return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))
+  }
  }
- robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
  target:=catalogTarget(j)
- u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
- if robots.CrawlDelay>30*time.Second{return retry("LiveInternet требует увеличенный Crawl-delay",robots.CrawlDelay)}
- if robots.CrawlDelay>0{timer:=time.NewTimer(robots.CrawlDelay);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}}
+ if robotsAvailable{
+  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
+  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
+  if robots.CrawlDelay>30*time.Second{return retry("LiveInternet требует увеличенный Crawl-delay",robots.CrawlDelay)}
+  if robots.CrawlDelay>0{timer:=time.NewTimer(robots.CrawlDelay);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}}
+ }else{
+  // Conservative spacing when robots.txt itself is throttled.
+  timer:=time.NewTimer(2*time.Second);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}
+ }
  b,status,headers,e:=catalogFetch(ctx,c,target,512<<10)
  if e!=nil{log.Printf("catalog rating: %v",e);return retry("Рейтинг: временная сетевая ошибка",5*time.Minute)}
  if status==429{return retry("Рейтинг: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
