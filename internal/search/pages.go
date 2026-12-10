@@ -4,7 +4,7 @@ import "context"
 
 const (
 	PageSize = 10
-	MaxPages = 5
+	MaxPages = 10
 )
 
 // PageResult describes a bounded ranked window, not a corpus-wide total.

@@ -12,7 +12,7 @@ import (
 
 func TestSearchPages(t *testing.T) {
 	var rows []Hit
-	for i := 1; i <= 53; i++ {
+	for i := 1; i <= 100; i++ {
 		rows = append(rows, rankHit(int64(i), int64(i), fmt.Sprintf("site%d.example", i), "ремонт"))
 	}
 	registry := rankRegistry(t, rows...)

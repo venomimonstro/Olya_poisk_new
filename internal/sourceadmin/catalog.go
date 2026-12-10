@@ -397,6 +397,7 @@ func RunCatalog(ctx context.Context,s Store)error{
   delay:=base*time.Duration(1<<uint(j.Failures-1));if delay>24*time.Hour{delay=24*time.Hour}
   delay=retryDelay(h,delay)
   j.RetryAt=time.Now().UTC().Add(delay);j.State="queued";j.Message=msg
+  if strings.Contains(msg,"HTTP 429"){j.State="needs_snapshot";j.Message=msg+". Источник ограничил доступ. Загрузите сохранённый HTML или возобновите импорт после указанного срока."}
   log.Printf("%s; повтор после %s",msg,j.RetryAt.Format(time.RFC3339))
   return saveCatalog(catalogDir,j)
  }
