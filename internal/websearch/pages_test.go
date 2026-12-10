@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"strings"
+	"strconv"
 	"testing"
 
 	"github.com/venomimonstro/Olya_poisk_new/internal/search"
@@ -28,7 +29,10 @@ func TestPageNavigation(t *testing.T) {
 		{"/search?q=ремонт&page=5", 5, 200, false, true},
 		{"/search?q=ремонт&page=4", 4, 200, false, true},
 		{"/search?q=ремонт&page=0", 0, 400, false, false},
-		{"/search?q=ремонт&page=6", 0, 400, false, false},
+		{"/search?q=ремонт&page=6", 6, 200, true, true},
+		{"/search?q=ремонт&page=9", 9, 200, true, true},
+		{"/search?q=ремонт&page=10", 10, 200, false, true},
+		{"/search?q=ремонт&page=11", 0, 400, false, false},
 		{"/search?q=ремонт&page=01", 0, 400, false, false},
 		{"/search?q=ремонт&page=2&page=3", 0, 400, false, false},
 		{"/search?q=ремонт&page=2&extra=1", 0, 400, false, false},
@@ -57,7 +61,7 @@ func TestPageNavigation(t *testing.T) {
 			if tc.number == 0 && calls != 0 || tc.number > 0 && calls != 1 {
 				t.Fatal(calls)
 			}
-			if tc.next && !strings.Contains(body, "page="+string(rune('0'+tc.number+1))+"&amp;q=%D1%80%D0%B5%D0%BC%D0%BE%D0%BD%D1%82") {
+			if tc.next && !strings.Contains(body, "page="+strconv.Itoa(tc.number+1)+"&amp;q=%D1%80%D0%B5%D0%BC%D0%BE%D0%BD%D1%82") {
 				t.Fatal("wrong next link", body)
 			}
 			if tc.number == 4 && !strings.Contains(body, "На этой странице больше нет") {
