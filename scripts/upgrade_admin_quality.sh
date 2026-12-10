@@ -32,7 +32,9 @@ restore(){
      done
    fi
    systemctl daemon-reload
-systemctl reset-failed "${UNITS[@]}" || true
+for unit in "${UNITS[@]}"; do
+    if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
+  done
    systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service || echo "Rollback service start failed; inspect systemctl status" >&2
    if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
  fi
@@ -52,6 +54,8 @@ for unit in "${UNITS[@]}"; do
   fi
 done
 echo "=== TEST AND BUILD ==="
+python3 -m unittest discover -s scripts -p test_check_crawl_preview.py
+bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
 go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
@@ -77,13 +81,15 @@ for name in oly-source oly-service; do
  mv -f "/opt/oly/bin/$name.new" "/opt/oly/bin/$name"
 done
 systemctl daemon-reload
-systemctl reset-failed "${UNITS[@]}" || true
+for unit in "${UNITS[@]}"; do
+    if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
+  done
 systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
 if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
 echo "=== VERIFY SEARCH AND SOURCE ADMIN ==="
 READY=0
 for n in $(seq 1 25); do
- if curl --noproxy '*' --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:8080/readyz >/dev/null; then READY=1; break; fi
+ if curl --noproxy '*' --connect-timeout 2 --max-time 4 -fs http://127.0.0.1:8080/readyz >/dev/null; then READY=1; break; fi
  sleep 1
 done
 [[ $READY == 1 ]]

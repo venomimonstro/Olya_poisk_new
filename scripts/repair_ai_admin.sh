@@ -83,7 +83,9 @@ printf 'CHAT_ORIGIN=https://%s\nCHAT_ADMIN_ORIGIN=https://%s:8443\n' "$IP" "$IP"
 chmod 0600 /etc/oly/chat-preview.env
 install -m 0644 deploy/systemd/oly-chat.service /etc/systemd/system/oly-chat.service
 systemctl daemon-reload
-systemctl reset-failed oly-chat.service oly-source-admin.service
+for unit in oly-chat.service oly-source-admin.service; do
+  if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
+done
 systemctl enable oly-chat.service
 systemctl restart oly-chat.service
 systemctl restart oly-source-admin.service

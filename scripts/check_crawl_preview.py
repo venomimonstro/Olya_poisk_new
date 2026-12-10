@@ -56,10 +56,10 @@ def main():
                 body = r.read(524289)
                 if len(body) > 524288:
                     raise SystemExit("Admin response too large")
-                print(f"{req.method} {path}: HTTP {r.status}", flush=True)
+                print(f"{req.get_method()} {path}: HTTP {r.status}", flush=True)
                 return r.status, body.decode()
         except urllib.error.HTTPError as e:
-            print(f"{req.method} {path}: HTTP {e.code}: {e.read(1024).decode(errors='replace')}", flush=True)
+            print(f"{req.get_method()} {path}: HTTP {e.code}: {e.read(1024).decode(errors='replace')}", flush=True)
             raise SystemExit(1) from None
 
     _, body = request("/")
