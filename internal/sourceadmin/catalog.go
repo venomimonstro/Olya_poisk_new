@@ -280,6 +280,12 @@ func RunCatalog(ctx context.Context,s Store)error{
  now:=time.Now().UTC()
  if j.State=="error"&&strings.Contains(j.Message,"HTTP 429"){j.State="queued";j.RetryAt=time.Time{};j.Message="Повтор после временного HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
  if j.State!="queued"{return nil}
+ // Existing auto jobs created by the previous LiveInternet-only build must not
+ // remain trapped behind a persisted 15 minute rate-limit delay.
+ if j.Provider=="liveinternet"&&j.Group=="auto"&&strings.Contains(j.Message,"LiveInternet")&&strings.Contains(j.Message,"429"){
+  j.Provider="rambler";j.NextURL=fallbackAutoURL;j.RetryAt=time.Time{};j.Message="LiveInternet ограничил запросы; автоматически переключено на Rambler Top100 (Авто и мото)"
+  if e=saveCatalog(catalogDir,j);e!=nil{return e}
+ }
  if !j.RetryAt.IsZero()&&now.Before(j.RetryAt){return nil}
  fail:=func(msg string)error{j.State="error";j.Message=msg;j.RetryAt=time.Time{};log.Print(msg);return saveCatalog(catalogDir,j)}
  retry:=func(msg string,delay time.Duration)error{
