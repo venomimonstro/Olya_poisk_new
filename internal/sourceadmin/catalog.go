@@ -65,21 +65,53 @@ func parseCatalogURL(raw string)(CatalogJob,error){
  return j,nil
 }
 func validCatalogURL(raw string)bool{_,e:=parseCatalogURL(raw);return e==nil}
-func catalogTarget(j CatalogJob)string{
- base:=fmt.Sprintf("https://%s/rating/%s/",catalogHost,j.Geo)
+func catalogBase(j CatalogJob)string{
+ base:="https://"+catalogHost+"/rating/"+j.Geo+"/"
  if j.Group!=""{base+=j.Group+"/"}
- name:="index.html"
+ return base
+}
+func catalogPeriodPath(j CatalogJob)string{
+ base:=catalogBase(j)
  switch j.Period{
- case "today":name="index.html"
- case "day":name="day.html"
- case "week":name="week.html"
- case "month":name="month.html"
+ case "today":return base
+ case "day":return base+"day.html"
+ case "week":return base+"week.html"
+ case "month":return base+"month.html"
  default:return ""
  }
- // The first page uses the canonical public URL. Later pages are accepted
- // only when the parser returns new ranked origins (never count an empty shell).
- if j.Page==1{if j.Period=="today"{return base};return base+name}
- return fmt.Sprintf("%s%s?page=%d",base,name,j.Page)
+}
+// Accept only an explicit link for the same category, period and exact next page.
+func validCatalogPageLink(j CatalogJob,raw string,page int)bool{
+ if page<1||page>2000||len(raw)>2048{return false}
+ u,e:=url.Parse(raw)
+ if e!=nil||u.Scheme!="https"||u.Host!=catalogHost||u.User!=nil||u.Fragment!=""{return false}
+ base:=catalogPeriodPath(j)
+ v:=u.Scheme+"://"+u.Host+u.Path
+ if v!=base&&(j.Period!="today"||v!=base+"index.html"){return false}
+ q,e:=url.ParseQuery(u.RawQuery)
+ return e==nil&&len(q)==1&&len(q["page"])==1&&q.Get("page")==strconv.Itoa(page)
+}
+func catalogTarget(j CatalogJob)string{
+ if j.NextURL!=""&&validCatalogPageLink(j,j.NextURL,j.Page){return j.NextURL}
+ if j.Page==1{return catalogPeriodPath(j)}
+ return ""
+}
+func catalogNextURL(j CatalogJob,b []byte,current string)string{
+ base,e:=url.Parse(current);if e!=nil{return ""}
+ z:=xhtml.NewTokenizer(strings.NewReader(string(b)))
+ for{
+  switch z.Next(){
+  case xhtml.ErrorToken:return ""
+  case xhtml.StartTagToken,xhtml.SelfClosingTagToken:
+   tok:=z.Token();if tok.Data!="a"&&tok.Data!="link"{continue}
+   for _,a:=range tok.Attr{
+    if a.Key!="href"{continue}
+    u,e:=url.Parse(a.Val);if e!=nil{continue}
+    next:=base.ResolveReference(u).String()
+    if validCatalogPageLink(j,next,j.Page+1){return next}
+   }
+  }
+ }
 }
 func catalogLock(dir string)(*os.File,error){
  f,e:=os.OpenFile(filepath.Join(dir,"lock"),os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW,0600);if e!=nil{return nil,e}
@@ -94,6 +126,8 @@ func loadCatalog(dir string)(CatalogJob,error){
  if j.Provider==""{j.Provider="liveinternet"}
  if j.Provider!="liveinternet"&&j.Provider!="rambler"{return j,ErrInvalid}
  spec,e:=parseCatalogURL(j.RatingURL);if e!=nil||j.Geo!=spec.Geo||j.Group!=spec.Group||j.Period!=spec.Period||j.StartPage!=spec.StartPage||j.Page<j.StartPage{return j,ErrInvalid}
+ if j.Failures<0||j.Failures>7{return j,ErrInvalid}
+ if j.Provider=="liveinternet"&&j.NextURL!=""&&!validCatalogPageLink(j,j.NextURL,j.Page){return j,ErrInvalid}
  if j.Provider=="rambler"{
   if j.Group!="auto"{return j,ErrInvalid}
   if j.NextURL!=""{u,e:=url.Parse(j.NextURL);if e!=nil||u.Scheme!="https"||u.Host!=fallbackHost||u.Path!="/navi"||u.User!=nil||u.Fragment!=""{return j,ErrInvalid}}
@@ -280,7 +314,7 @@ func importCatalogSnapshot(ctx context.Context,s catalogImporter,dir string,page
  before:=j.Found
  if e=importCatalogSites(ctx,s,&j,sites,"LiveInternet (снимок оператора)");e!=nil{return e}
  if j.Found==before{return ErrInvalid}
- j.Pages[key]=true;j.Page++
+ j.Pages[key]=true;j.Page++;j.NextURL=""
  j.State="needs_snapshot";j.Message="Страница импортирована. Можно загрузить следующую сохранённую страницу."
  if j.Found>=j.Limit||j.Page>2000{j.State="done";j.Message="Импорт завершён. Источники ожидают проверки."}
  return saveCatalog(dir,j)
@@ -371,6 +405,7 @@ func RunCatalog(ctx context.Context,s Store)error{
  }
  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return stop("Не удалось проверить robots.txt LiveInternet")}
  target:=catalogTarget(j)
+ if target==""{return stop("Для этой страницы нет подтверждённой серверной ссылки. Импортируйте сохранённую страницу рейтинга.")}
  u,e:=url.Parse(target);if e!=nil{return stop("Некорректный адрес рейтинга")}
  allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return stop("robots.txt запрещает загрузку рейтинга")}
  if robots.CrawlDelay>30*time.Second{return stop("Crawl-delay превышает допустимую длительность шага. Используйте разрешённую выгрузку.")}
@@ -385,7 +420,8 @@ func RunCatalog(ctx context.Context,s Store)error{
  before:=j.Found
  if e=importCatalogSites(ctx,s,&j,sites,"LiveInternet");e!=nil{return retry("Не удалось зарегистрировать пакет источников",nil,2*time.Minute)}
  if j.Found==before{return stop("На странице нет новых для этого задания источников. Пагинация остановлена.")}
- j.Pages[key]=true;j.Page++;j.RetryAt=time.Time{};j.Failures=0;j.Message=""
- if j.Found>=j.Limit||j.Page>2000{j.State="done";j.Message="Импорт завершён. Источники ожидают проверки."}
+ next:=catalogNextURL(j,b,target)
+ j.Pages[key]=true;j.Page++;j.NextURL=next;j.RetryAt=time.Time{};j.Failures=0;j.Message=""
+ if j.Found>=j.Limit||j.Page>2000{j.State="done";j.NextURL="";j.Message="Импорт завершён. Источники ожидают проверки."}else if next==""{j.State="needs_snapshot";j.Message="Первая доступная страница импортирована. Сервер не предоставил следующую ссылку; загрузите сохранённую страницу."}
  return saveCatalog(catalogDir,j)
 }
