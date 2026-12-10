@@ -2,6 +2,8 @@ package search
 
 import (
  "context"
+ "log"
+ "regexp"
  "database/sql"
  "strings"
  "time"
@@ -16,7 +18,7 @@ type PresentationSource interface{Load(context.Context,[]Revision)(map[Revision]
 type PostgresPresentation struct{DB *sql.DB}
 
 func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revision]Presentation,error){
- if p.DB==nil||len(refs)<1||len(refs)>PageSize{return nil,ErrUnavailable}
+ if p.DB==nil||len(refs)<1||len(refs)>100{return nil,ErrUnavailable}
  ids:=make([]int64,0,len(refs));wanted:=map[Revision]bool{}
  for _,r:=range refs{if r.DocumentID<=0||r.RevisionID<=0||wanted[r]{return nil,ErrUnavailable};wanted[r]=true;ids=append(ids,r.RevisionID)}
  rows,e:=p.DB.QueryContext(ctx,"SELECT document_id,revision_id,title,description,headings,heading_profile,snippet FROM corpus.search_presentation($1::bigint[])",ids);if e!=nil{return nil,e};defer rows.Close()
@@ -49,18 +51,47 @@ func choosePresentation(h Hit,v Presentation,p Plan)Hit{
  if title!=""{h.Title=title}
  desc:=strings.Join(strings.Fields(v.Description)," ")
  snippet:=strings.Join(strings.Fields(v.Snippet)," ")
- if usefulText(desc,30,600){snippet=desc}
- if len(snippet)<=2048&&snippet!=""{h.Snippet=snippet}
+ if usefulText(desc,30,600)&&!navigationNoise(desc){snippet=desc}
+ if navigationNoise(snippet){snippet=""}
+ if len(snippet)<=2048{h.Snippet=snippet}
  return h
 }
-func(e *Engine)enrichPresentation(ctx context.Context,raw string,hits []Hit)[]Hit{
- if len(hits)==0{return hits}
- p,err:=Parse(raw);if err!=nil{return hits}
- child,cancel:=context.WithTimeout(ctx,60*time.Millisecond);defer cancel()
- refs:=make([]Revision,0,len(hits));for _,h:=range hits{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}
- data,err:=e.presentation.Load(child,refs);if err!=nil||child.Err()!=nil{return hits}
- // The database function returns only current published revisions. Do not
- // keep a hit that vanished from the authoritative data during enrichment.
- out:=hits[:0];for i,h:=range hits{if v,ok:=data[refs[i]];ok{out=append(out,choosePresentation(h,v,p))}}
+// Detect dense legacy navigation lists, without treating any single menu word
+// as evidence. Actual sentences about these topics remain eligible.
+var navTerms=regexp.MustCompile("(?i)(^|[^\\pL])(?:новости|статьи|каталог|контакты|подписка|инвестиции|мероприятия|недвижимость|телеканал|газета|политика|экономика|финансы|исследования|тест-драйвы|компании|бизнес|главная|рубрики|навигация|практика|гаджеты|тюнинг|интервью|обзоры|комплектации|реклама)([^\\pL]|$)")
+func navigationNoise(s string)bool{
+ if len([]rune(s))<60{return false}
+ // Replace punctuation with spaces and count individual words, independently
+ // of shared separators between adjacent matches.
+ words:=rankTokens(s);n:=0
+ for _,w:=range words{if navTerms.MatchString(w){n++}}
+ return n>=5&&n*5>=len(words)
+}
+func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored)[]scored{
+ if len(candidates)==0{return candidates}
+ // Bounded one-batch read for the highest ranked candidates before pagination.
+ sortScores(candidates)
+ if len(candidates)>100{candidates=candidates[:100]}
+ refs:=make([]Revision,0,len(candidates))
+ for _,v:=range candidates{refs=append(refs,Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID})}
+ child,cancel:=context.WithTimeout(ctx,100*time.Millisecond);defer cancel()
+ data,err:=e.presentation.Load(child,refs)
+ if err!=nil||child.Err()!=nil{
+  log.Printf("search presentation unavailable: %v",err)
+  for i:=range candidates{if navigationNoise(candidates[i].hit.Snippet){candidates[i].hit.Snippet=""}}
+  return candidates
+ }
+ out:=candidates[:0]
+ for i,v:=range candidates{
+  meta,ok:=data[refs[i]];if !ok{continue}
+  v.hit=choosePresentation(v.hit,meta,p)
+  // Prefer evidence in actual title, heading, or meaningful description.
+  // Body-only matches are retained, but do not outrank topical results.
+  topical:=presentationScore(v.hit.Title,p)
+  supporting:=presentationScore(v.hit.Snippet,p)
+  v.score*=1+2.5*topical+.35*supporting
+  out=append(out,v)
+ }
+ sortScores(out)
  return out
 }

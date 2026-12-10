@@ -51,6 +51,6 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 	}
 	// Copy only the displayed page, not the backing array of all candidates.
 	result.Hits = append([]Hit(nil), result.Hits[start:end]...)
- if e.presentation!=nil{result.Hits=e.enrichPresentation(ctx,raw,result.Hits)}
+
 	return PageResult{SearchResult: result, HasNext: hasNext}, nil
 }
