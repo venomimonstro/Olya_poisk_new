@@ -43,8 +43,20 @@ cp -a "$BIN" "$BACKUP/oly-source"
 CHANGED=1
 install -o root -g root -m 0555 "$BUILD/oly-source" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
-systemctl reset-failed "$UNIT"
+install -m 0644 deploy/systemd/oly-catalog.service /etc/systemd/system/oly-catalog.service
+install -m 0644 deploy/systemd/oly-catalog.timer /etc/systemd/system/oly-catalog.timer
+systemctl daemon-reload
+systemctl reset-failed "$UNIT" oly-catalog.service oly-catalog.timer
 systemctl restart "$UNIT"
+# The catalog queue is durable, but it does not progress unless the timer is
+# enabled. Wake one step immediately so a newly queued job cannot sit at page 1.
+systemctl enable --now oly-catalog.timer
+systemctl start oly-catalog.service
+if systemctl is-failed --quiet oly-catalog.service; then
+  echo "Catalog first step failed:" >&2
+  journalctl -u oly-catalog.service -n 60 --no-pager >&2
+  exit 1
+fi
 echo "=== VERIFY AUTHENTICATED HTTPS GET AND CSRF POST ==="
 python3 - "$IP" "$CERT" <<'PY'
 import base64, html.parser, pathlib, subprocess, sys, time
@@ -89,6 +101,7 @@ for n in range(15):
         time.sleep(2)
 PY
 systemctl is-active --quiet "$UNIT"
+systemctl is-active --quiet oly-catalog.timer
 SUCCESS=1
 echo "Admin restored. Existing policies and crawl jobs were not modified."
 echo "Open https://$IP:8443/ and reload the old form once."
