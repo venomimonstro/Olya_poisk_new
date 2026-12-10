@@ -26,7 +26,7 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage; products search.ProductSource }
 func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
 func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
@@ -47,6 +47,9 @@ type page struct {
  Regions []string
  SuggestionURL string
  CSSVersion string
+ ProductsEnabled,ProductsMode bool
+ ProductsURL,WebURL string
+ ProductCards []productView
  Beta bool
 	Results                    []resultView
 	Searched                   bool
@@ -116,13 +119,15 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values, err := url.ParseQuery(r.URL.RawQuery)
+ if err==nil&&len(values)==1&&len(values["type"])==1&&values.Get("type")=="products"&&h.products!=nil{h.render(w,200,page{Searched:true,ProductsMode:true,Number:1,Message:"Введите название товара, модель или марку."});return}
 	number, valid := searchPageNumber(values)
 	if err != nil || !valid {
 		h.render(w, 400, page{Searched: true, Message: "Введите корректный запрос."})
 		return
 	}
 	q := values.Get("q")
-	p := page{Searched: true, Number: number,Region:values.Get("region")}
+	p := page{Searched: true, Number: number,Region:values.Get("region"),ProductsMode:values.Get("type")=="products"}
+ if p.ProductsMode&&h.products==nil{h.render(w,503,p);return}
 	if len(q) <= 1024 && utf8.ValidString(q) && utf8.RuneCountInString(q) <= 256 {
 		p.Query = q
 	}
@@ -133,6 +138,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
+ if p.ProductsMode{h.serveProducts(w,r,p,started);return}
 	var hits []search.Hit
 	hasNext := false
 	if paged, ok := h.engine.(PagedSearcher); ok {
@@ -177,6 +183,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		p.SearchTime = strconv.FormatFloat(time.Since(started).Seconds(),'f',3,64)
 		if p.Suggestion!=""&&len(hits)>0{if corrected,e:=search.Parse(p.Suggestion);e==nil{plan=corrected}}
 		p.Results = makeResults(hits, plan)
+        if number==1&&h.products!=nil&&search.ProductIntent(q){productQuery:=q;if p.Suggestion!=""{productQuery=p.Suggestion};if cards,e:=h.products.Find(r.Context(),productQuery,p.Region,8);e==nil{p.ProductCards=productViews(cards)}}
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}
 		if number > 1 {
 			p.Previous = regionalPageURL(q, number-1,p.Region)
@@ -186,7 +193,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(hits) == 0 && number > 1 {
 			p.Message = "На этой странице больше нет доступных документов. Вернитесь к предыдущей странице или повторите поиск."
-		} else if len(hits) == 0 {
+		} else if len(hits) == 0 && len(p.ProductCards)==0 {
 			p.Message = "В текущем индексе не найдено подходящих документов. Попробуйте сократить запрос или убрать ограничивающие операторы."
 		}
 		h.render(w, 200, p)
@@ -194,7 +201,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
- p.CSSVersion=cssVersion;p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
+ p.CSSVersion=cssVersion;p.ProductsEnabled=h.products!=nil;p.ProductsURL=productPageURL(p.Query,1,p.Region);p.WebURL="/";if p.Query!=""{p.WebURL=regionalPageURL(p.Query,1,p.Region)};p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
  p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
@@ -209,15 +216,16 @@ func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 // Only canonical decimal pages and one query are accepted. Unknown keys,
 // repeated values and oversized offsets fail before any engine request.
 func searchPageNumber(values url.Values) (int, bool) {
-	if len(values["q"]) != 1 || len(values) > 3 {
+	if len(values["q"]) != 1 || len(values) > 4 {
 		return 0, false
 	}
 	for key := range values {
-		if key != "q" && key != "page" && key != "region" {
+		if key != "q" && key != "page" && key != "region" && key != "type" {
 			return 0, false
 		}
 	}
-	if v,ok:=values["region"];ok&&(len(v)!=1||!search.ValidRegion(v[0])){return 0,false}
+	if v,ok:=values["type"];ok&&(len(v)!=1||v[0]!="products"){return 0,false}
+ if v,ok:=values["region"];ok&&(len(v)!=1||!search.ValidRegion(v[0])){return 0,false}
  v, ok := values["page"]
 	if !ok {
 		return 1, true

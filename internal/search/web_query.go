@@ -71,8 +71,9 @@ func webVariants(raw string,l *Lexicon)[]string{
   // retrieval can still fall back to the topic if no guide exists.
   add(strings.Join(core," "))
  }
- add(original);add(strings.Join(corrected," "))
+ if _,err:=Parse(raw);err==nil{add(raw)}else{add(original)};add(strings.Join(corrected," "))
  if len(core)>0{add(strings.Join(core," "))}
+ if len(core)>=3{for i,w:=range core{if len(out)>=5{break};if _,ok:=brandAliases[w];ok{continue};if strings.IndexFunc(w,unicode.IsDigit)>=0{continue};switch w{case "выбрать","выбор","обзор","стоимость","купить","заказать","лучший":default:continue};relaxed:=append([]string{},core[:i]...);relaxed=append(relaxed,core[i+1:]...);add(strings.Join(relaxed," "))}}
  for _,v:=range l.corrections(raw){add(v)}
  if len(out)==0{return []string{raw}}
  return out

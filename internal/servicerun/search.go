@@ -62,6 +62,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  if cfg.QualityRerank{engine.SetQualitySource(search.PostgresQuality{DB:db})}
  handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
  handler.SetIndexCoverage(coverage)
+ handler.SetProducts(search.PostgresProducts{DB:db,Policy:r})
  aiOrigin:="";if cfg.AIDB!=nil{aiOrigin=cfg.AIOrigin}
  if err=handler.Configure(websearch.Options{Beta:cfg.Beta,Parallel:cfg.Concurrency,PortalOrigin:cfg.PortalOrigin,AIOrigin:aiOrigin,StatsToken:cfg.StatsToken});err!=nil{return err}
  // Do not open the listener before the first authoritative snapshot.
