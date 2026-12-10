@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Explicit operator maintenance: no CI, no deletion of existing index or source policies.
+set -Eeuo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $EUID == 0 ]] || { echo "Run as root" >&2; exit 1; }
+IP=$(python3 -c 'import ipaddress,sys; print(ipaddress.IPv4Address(sys.argv[1]))' "$1")
+export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonly SYSTEMD_PAGER=cat
+exec 9>/run/lock/aionet-admin-quality.lock
+flock -n 9 || { echo "Another upgrade is running" >&2; exit 1; }
+BUILD=$(mktemp -d)
+BACKUP="/root/aionet-quality-backup-$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -m 700 "$BACKUP"
+UNITS=(oly-source-admin.service oly-search.service oly-worker.service oly-crawl.service)
+STOPPED=0
+CHANGED=0
+CORE_OK=0
+CATALOG=0
+if systemctl is-active --quiet oly-catalog.timer; then CATALOG=1; fi
+restore(){
+ rc=$?
+ trap - EXIT
+ set +e
+ if [[ $CORE_OK == 0 && $STOPPED == 1 ]]; then
+   echo "Core deployment failed; restoring previous binaries. Additive migrations are retained." >&2
+   journalctl -u oly-source-admin -u oly-search -u oly-crawl -u oly-worker -n 50 --no-pager >&2
+   systemctl stop "${UNITS[@]}"
+   if [[ $CHANGED == 1 ]]; then
+     for name in oly-service oly-source; do
+       install -o root -g root -m 0555 "$BACKUP/$name" "/opt/oly/bin/$name.restore" &&
+       mv -f "/opt/oly/bin/$name.restore" "/opt/oly/bin/$name"
+     done
+   fi
+   systemctl reset-failed "${UNITS[@]}"
+   systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
+   if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
+ fi
+ rm -rf "$BUILD"
+ echo "Backup: $BACKUP"
+ exit "$rc"
+}
+trap restore EXIT
+echo "=== REVISION ==="
+git rev-parse HEAD
+echo "=== TEST AND BUILD ==="
+go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
+for name in oly-source oly-service; do
+ go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
+ cp -a "/opt/oly/bin/$name" "$BACKUP/$name"
+done
+python3 scripts/migrate.py --plan >/dev/null
+echo "=== BACKUP DB ==="
+runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
+pg_restore --list "$BACKUP/aionet.dump" >/dev/null
+echo "=== APPLY ADDITIVE MIGRATIONS ==="
+STOPPED=1
+if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
+systemctl stop oly-catalog.service || true
+systemctl stop "${UNITS[@]}"
+env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+ PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
+ OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
+ "SELECT 1 WHERE to_regprocedure('corpus.search_presentation(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_presentation(bigint[])','EXECUTE')" | grep -qx 1
+CHANGED=1
+for name in oly-source oly-service; do
+ install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"
+ mv -f "/opt/oly/bin/$name.new" "/opt/oly/bin/$name"
+done
+systemctl reset-failed "${UNITS[@]}"
+systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
+if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
+echo "=== VERIFY SEARCH AND SOURCE ADMIN ==="
+READY=0
+for n in $(seq 1 25); do
+ if curl --noproxy '*' --connect-timeout 2 --max-time 4 -fsS http://127.0.0.1:8080/readyz >/dev/null; then READY=1; break; fi
+ sleep 1
+done
+[[ $READY == 1 ]]
+python3 scripts/check_crawl_preview.py "$IP"
+curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:127.0.0.1" "https://$IP/search?q=BMW" -o "$BUILD/serp.html"
+grep -q '<title>' "$BUILD/serp.html"
+for unit in "${UNITS[@]}"; do systemctl is-active --quiet "$unit"; done
+CORE_OK=1
+echo "Core admin, crawl and search deployment verified."
+echo "=== CRAWL QUALITY AUDIT ==="
+AUDIT_OK=1
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
+echo "=== POLZA AI ADMIN ==="
+AI_OK=1
+bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK. Inspect the failed stage above." >&2
+ exit 1
+fi
+echo "Admin: https://$IP:8443/"
+echo "Polza AI: https://$IP:8443/ai-admin"
+echo "Search: https://$IP/"
+echo "Deployment and route checks completed; document refresh follows normal crawler schedule."

@@ -43,7 +43,7 @@ func(m *Manticore)Retrieve(ctx context.Context,terms,excluded []Term,site string
  for _,t:=range excluded{q,e:=clause(t);if e!=nil{return nil,e};not=append(not,q)}
  if site!=""{must=append(must,map[string]any{"equals":map[string]string{"host":site}})}
  b:=map[string]any{"must":must};if len(not)>0{b["must_not"]=not}
- payload:=map[string]any{"table":"oly_web","query":map[string]any{"bool":b},"limit":limit,"_source":[]string{"document_id","site_id","host","url","title","snippet"},"options":map[string]any{"max_query_time":100,"max_matches":1000,"field_weights":map[string]int{"title":10,"headings":6,"body":2}}}
+ payload:=map[string]any{"table":"oly_web","query":map[string]any{"bool":b},"limit":limit,"_source":[]string{"document_id","site_id","host","url","title","snippet"},"options":map[string]any{"max_query_time":100,"max_matches":1000,"field_weights":map[string]int{"title":16,"headings":10,"body":2}}}
  raw,e:=json.Marshal(payload);if e!=nil{return nil,e}
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,m.endpoint,bytes.NewReader(raw));if e!=nil{return nil,e};req.SetBasicAuth(m.user,m.password);req.Header.Set("Content-Type","application/json")
  res,e:=m.client.Do(req);if e!=nil{return nil,e};defer res.Body.Close();if res.StatusCode!=200{return nil,ErrUnavailable}

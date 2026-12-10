@@ -84,18 +84,35 @@ systemctl enable oly-chat.service
 systemctl restart oly-chat.service
 systemctl restart oly-source-admin.service
 echo "=== VERIFY LOCAL AI ADMIN ==="
-AUTH=$(printf 'operator:%s' "$(cat /etc/oly/secrets/source-admin/ui_password)" | base64 -w0)
-for n in $(seq 1 20); do
-  if curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS \
-     -H "Host: $IP:8443" -H "Authorization: Basic $AUTH" \
-     http://127.0.0.1:8092/ai-admin -o "$BUILD/local.html" && grep -q 'Polza AI' "$BUILD/local.html"; then break; fi
-  sleep 1
-done
-grep -q 'Polza AI' "$BUILD/local.html"
-echo "=== VERIFY THROUGH ADMIN HTTPS ==="
-curl --noproxy '*' --connect-timeout 2 --max-time 8 --cacert "$CERT" --resolve "$IP:8443:127.0.0.1" \
-  -fsS -H "Authorization: Basic $AUTH" "https://$IP:8443/ai-admin" -o "$BUILD/https.html"
-grep -q 'Polza AI' "$BUILD/https.html"
+python3 - "$IP" "$CERT" <<'PY'
+import base64,http.client,pathlib,ssl,sys,time
+ip,cert=sys.argv[1:]
+auth="Basic "+base64.b64encode(("operator:"+pathlib.Path("/etc/oly/secrets/source-admin/ui_password").read_text().strip()).encode()).decode()
+def verify(local,path,marker):
+    conn=(http.client.HTTPConnection("127.0.0.1",8092,timeout=5) if local else
+          http.client.HTTPSConnection(ip,8443,timeout=8,context=ssl.create_default_context(cafile=cert)))
+    try:
+        conn.request("GET",path,headers={"Host":ip+":8443","Authorization":auth})
+        res=conn.getresponse()
+        body=res.read(2*1024*1024)
+        return res.status==200 and marker.encode() in body,res.status
+    finally:
+        conn.close()
+for local in (True,False):
+    for path,marker in (("/ai-admin","Polza AI"),("/ai-admin/history","История диалогов")):
+        status="unavailable"
+        for attempt in range(12):
+            try:
+                ok,status=verify(local,path,marker)
+                if ok:
+                    print(("local" if local else "HTTPS"),path,status)
+                    break
+            except (OSError,http.client.HTTPException) as exc:
+                status=type(exc).__name__
+            time.sleep(1)
+        else:
+            raise SystemExit(f"AI route not verified: local={local} path={path} status={status}")
+PY
 systemctl is-active --quiet oly-chat.service
 systemctl is-active --quiet oly-source-admin.service
 SUCCESS=1

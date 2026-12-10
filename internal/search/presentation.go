@@ -49,7 +49,7 @@ func choosePresentation(h Hit,v Presentation,p Plan)Hit{
  if title!=""{h.Title=title}
  desc:=strings.Join(strings.Fields(v.Description)," ")
  snippet:=strings.Join(strings.Fields(v.Snippet)," ")
- if usefulText(desc,30,600)&&(presentationScore(desc,p)>=presentationScore(snippet,p)||!usefulText(snippet,25,2048)){snippet=desc}
+ if usefulText(desc,30,600){snippet=desc}
  if len(snippet)<=2048&&snippet!=""{h.Snippet=snippet}
  return h
 }

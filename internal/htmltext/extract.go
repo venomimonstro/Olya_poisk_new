@@ -54,6 +54,18 @@ func appendText(b *strings.Builder,s string,max int){
  if len(s)>left{n:=left;for n>0&&!utf8.RuneStart(s[n]){n--};s=s[:n]}
  b.WriteString(s)
 }
+// Conservative structural hints; do not exclude generic "content", "menu"
+// or entire product/navigation categories solely by a substring match.
+func hiddenChrome(t html.Token)bool{
+ switch t.Data{case "div","section","span","ul","ol","dialog":default:return false}
+ for _,a:=range t.Attr{if a.Namespace==""&&a.Key=="hidden"{return true}}
+ if strings.EqualFold(attr(t,"aria-hidden"),"true"){return true}
+ role:=strings.ToLower(attr(t,"role"));if role=="dialog"||role=="alertdialog"{return true}
+ for _,v:=range strings.Fields(strings.ToLower(attr(t,"class")+" "+attr(t,"id"))){
+  switch v{case "cookie-banner","cookie-consent","cookie-notice","cookie-popup","cookies-banner","gdpr-banner","modal-backdrop","popup-overlay","advertisement","ad-banner","ads-banner","social-share","share-buttons","site-footer","site-header","main-navigation","mobile-menu","breadcrumb","breadcrumbs":return true}
+ }
+ return false
+}
 func resolve(base *url.URL,raw string)string{
  if raw==""||len(raw)>4096{return ""}
  u,e:=url.Parse(strings.TrimSpace(raw));if e!=nil{return ""}
@@ -75,6 +87,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  var title,body,headings,focused,chrome,firstHeading,headingText strings.Builder
  var preferredLinks,chromeLinks []string
  mainDepth,chromeDepth:=0,0
+ var headerChrome []bool
  balanced:=true
  out.Input.HeadingStructure.Observed=true
  var cms document.CMSDetector
@@ -127,6 +140,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if kind==html.StartTagToken&&strings.EqualFold(strings.TrimSpace(attr(t,"type")),"application/ld+json")&&attr(t,"src")==""{ldActive=true;ldOverflow=false;ld.Reset()}
    }
    if tag=="link"&&hasWord(attr(t,"rel"),"stylesheet"){cms.Asset(base,attr(t,"href"))}
+   if inBody&&kind==html.StartTagToken&&hiddenChrome(t){skip=append(skip,tag);continue}
    switch tag{
    case "script","style","template","noscript","svg","iframe","textarea","select","form","button":
     if kind==html.StartTagToken{skip=append(skip,tag)}
@@ -134,7 +148,8 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    case "title":inTitle=true
    case "body":inBody=true
    case "main","article":if inBody&&kind==html.StartTagToken{mainDepth++;if mainDepth>64{return Result{},errors.New("semantic nesting limit")}}
-   case "nav","header","footer","aside":if inBody&&kind==html.StartTagToken{chromeDepth++;if chromeDepth>64{return Result{},errors.New("semantic nesting limit")}}
+   case "header":if inBody&&kind==html.StartTagToken{isChrome:=mainDepth==0||chromeDepth>0;headerChrome=append(headerChrome,isChrome);if len(headerChrome)>64{return Result{},errors.New("semantic nesting limit")};if isChrome{chromeDepth++}}
+   case "nav","footer","aside":if inBody&&kind==html.StartTagToken{chromeDepth++;if chromeDepth>64{return Result{},errors.New("semantic nesting limit")}}
    case "h1","h2","h3","h4","h5","h6":if inBody&&chromeDepth==0&&kind==html.StartTagToken{heading=tag;headingText.Reset();out.Input.HeadingStructure.Add(int(tag[1]-'0'))}
    case "link":
     if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
@@ -149,7 +164,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     if ldActive&&t.Data=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
     skip=skip[:len(skip)-1]
    };continue}
-   if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "nav","header","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
+   if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "header":if len(headerChrome)>0{if headerChrome[len(headerChrome)-1]&&chromeDepth>0{chromeDepth--};headerChrome=headerChrome[:len(headerChrome)-1]}else{balanced=false};case "nav","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
    if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{v:=strings.TrimSpace(headingText.String());if v!=""{if headings.Len()>0&&headings.Len()+2<document.MaxHeadings{headings.WriteString(" |")};appendText(&headings,v,document.MaxHeadings);if heading=="h1"&&firstHeading.Len()==0{appendText(&firstHeading,v,8192)}};heading="";headingText.Reset()}
   case html.TextToken:
    if len(skip)>0{
