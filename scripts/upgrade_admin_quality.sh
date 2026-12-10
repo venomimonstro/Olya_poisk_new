@@ -118,9 +118,18 @@ echo "Public route checks: $ROUTES_OK"
 echo "=== PUBLIC PRODUCT QUERY CHECK ==="
 PRODUCT_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -c "SET ROLE oly_search; SELECT count(*) FROM corpus.find_products('bmw','Россия',8);" || PRODUCT_OK=0
-echo "=== SCHEDULE BOUNDED RE-EXTRACTION ==="
+echo "=== VERIFY NEW SERP AND PRODUCT UI ==="
+UI_OK=1
+python3 scripts/check_search_ui.py || UI_OK=0
+echo "=== SCHEDULE BOUNDED RE-EXTRACTION (OPT-IN) ==="
 REFRESH_OK=1
-runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 <<'SQL' || REFRESH_OK=0
+REFRESH_LIMIT=${AIONET_REEXTRACT_LIMIT:-0}
+if [[ ! "$REFRESH_LIMIT" =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( REFRESH_LIMIT > 200 )); then
+ echo "Invalid AIONET_REEXTRACT_LIMIT: use 0..200" >&2; REFRESH_OK=0
+elif (( REFRESH_LIMIT == 0 )); then
+ echo "Existing pages not requeued; conserve HTTP budget."
+else
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -v refresh_limit="$REFRESH_LIMIT" <<'SQL' || REFRESH_OK=0
 BEGIN;
 SET LOCAL lock_timeout='2s';
 SET LOCAL statement_timeout='15s';
@@ -130,7 +139,7 @@ WITH candidates AS (
  JOIN corpus.documents d ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash AND d.url=j.url
  WHERE j.state='done' AND j.sitemap_depth=0 AND o.allowed AND o.index_approved
  AND d.allowed AND NOT d.crawl_hidden AND d.published_revision_id IS NOT NULL
- ORDER BY j.due_at,j.id LIMIT 200 FOR UPDATE OF j SKIP LOCKED
+ ORDER BY j.due_at,j.id LIMIT :refresh_limit FOR UPDATE OF j SKIP LOCKED
 ), changed AS (
  UPDATE crawl.jobs j SET due_at=LEAST(j.due_at,clock_timestamp()),etag_v1='',etag_revision_id=NULL,etag_full_at=NULL
  FROM candidates c WHERE j.id=c.id AND j.state='done' RETURNING j.id
@@ -138,6 +147,7 @@ WITH candidates AS (
 SELECT count(*) AS scheduled_for_fresh_extraction FROM changed;
 COMMIT;
 SQL
+fi
 echo "=== PUBLIC COVERAGE SQL CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -c "SET ROLE oly_search; SELECT * FROM corpus.public_index_coverage();" || echo "Coverage SQL failed; inspect search journal" >&2
 echo "=== CRAWL QUALITY AUDIT ==="
@@ -169,11 +179,11 @@ if [[ $SEARCH_OK != 1 ]]; then
  nginx -t || true
  systemctl status nginx --no-pager -l || true
 fi
-if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $WORKSPACE_OK != 1 || $PRODUCT_OK != 1 ]]; then
- echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK workspace=$WORKSPACE_OK products=$PRODUCT_OK. Inspect the failed stage above." >&2
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $WORKSPACE_OK != 1 || $PRODUCT_OK != 1 || $UI_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK workspace=$WORKSPACE_OK products=$PRODUCT_OK ui=$UI_OK. Inspect the failed stage above." >&2
  exit 1
 fi
 echo "Admin: https://$IP:8443/"
 echo "Polza AI: https://$IP:8443/ai-admin"
 echo "Search: https://$IP/"
-echo "Deployment and route checks completed; up to 200 published pages scheduled for fresh extraction through the ordinary frontier."
+echo "Deployment and route checks completed. Re-extraction is opt-in."

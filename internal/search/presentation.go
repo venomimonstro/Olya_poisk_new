@@ -123,7 +123,7 @@ func queryRegion(p Plan)string{
  // Only an explicit geographic word in the query is a location signal.
  // Unknown/multiregional pages remain eligible; no inferred user location.
  region:=""
- for _,branch:=range p.Branches{for _,term:=range branch{for _,word:=range strings.Fields(term.Text){
+ for _,branch:=range p.Branches{var phrase []string;for _,term:=range branch{phrase=append(phrase,strings.Fields(term.Text)...)};joined:=" "+strings.Join(phrase," ")+" ";if strings.Contains(joined," нижний новгород ")||strings.Contains(joined," нижнем новгороде "){if region!=""&&region!="Нижний Новгород"{return ""};region="Нижний Новгород"};for _,term:=range branch{for _,word:=range strings.Fields(term.Text){
   next:="";switch word{
   case "москва","москве","московский","московская","москвы","moscow":next="Москва"
   case "петербург","петербурге","спб","петербурга":next="Санкт-Петербург"
@@ -132,7 +132,12 @@ func queryRegion(p Plan)string{
   case "новосибирск","новосибирске":next="Новосибирск"
   case "краснодар","краснодаре":next="Краснодар"
   case "самара","самаре":next="Самара"
-  case "ростов","ростове":next="Ростов-на-Дону"
+  case "ростов","ростове","ростова":next="Ростов-на-Дону"
+  case "волгоград","волгограде","волгограда":next="Волгоград"
+  case "уфа","уфе","уфы":next="Уфа"
+  case "пермь","перми":next="Пермь"
+  case "челябинск","челябинске","челябинска":next="Челябинск"
+  case "воронеж","воронеже","воронежа":next="Воронеж"
   }
   if next!=""{if region!=""&&region!=next{return ""};region=next}
  }}}

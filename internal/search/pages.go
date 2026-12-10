@@ -29,7 +29,8 @@ func (e *Engine) SearchPage(ctx context.Context, raw string, page int) (PageResu
 		}
 		return e.executeWithCache(ctx, p, "", PageSize*MaxPages, true)
 	}
-	result, err := searchWebQuery(ctx,raw,run,e.lexicon)
+	lex:=e.lexicon;if e.webVocabulary!=nil{lex=e.webVocabulary.Get(lex)}
+ result, err := searchWebQuery(ctx,raw,run,lex)
 	if err != nil {
 		return PageResult{}, err
 	}

@@ -41,7 +41,7 @@
  {{else}}
   {{if not .Searched}}<div class="intro"><p class="eyebrow">AIONET · ПОИСК</p><h1>Что хотите найти?</h1><p>Исследуйте интернет или задайте вопрос Оле AI.</p></div>{{end}}
   <form action="/search" method="get" role="search" class="search-form">{{if .ProductsMode}}<input type="hidden" name="type" value="products">{{end}}
-   <label class="search-label" for="q">{{if .Searched}}Поиск в интернете{{else}}Введите поисковый запрос{{end}}</label>
+   <label class="search-label" for="q">{{if .ProductsMode}}Поиск товаров{{else if .Searched}}Поиск в интернете{{else}}Введите поисковый запрос{{end}}</label>
    <div class="bar"><input id="q" name="q" type="search" enterkeyhint="search" value="{{.Query}}" maxlength="256" required autocomplete="off" placeholder="Введите запрос или адрес сайта"><button type="submit">Найти</button>{{if not .ProductsMode}}<button class="ai-button" type="submit" formaction="/ai" formnovalidate><span class="ai-spark" aria-hidden="true">✦</span> Оля AI</button>{{if .AI}}<button class="extractive-link" type="submit" formaction="/ask">Цитаты</button>{{end}}{{end}}</div>
   <div class="region-choice"><label for="region">Регион поиска</label> <select id="region" name="region"><option value="">Вся Россия (по умолчанию)</option>{{range .Regions}}<option value="{{.}}"{{if eq . $.Region}} selected{{end}}>{{.}}</option>{{end}}</select></div></form>
   {{if .ProductsMode}}<nav class="vertical-tabs" aria-label="Виды поиска"><a href="{{.WebURL}}">Интернет</a><strong>Товары</strong></nav>{{end}}

@@ -21,7 +21,7 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache; webVocabulary *WebVocabulary }
 // SetQualitySource configures the optional profile once before startup.
 func(e *Engine) SetQualitySource(s QualitySource){e.quality=s}
 // SetLinearModel is used only during private bootstrap; copy immutable weights.

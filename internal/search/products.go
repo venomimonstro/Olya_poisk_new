@@ -15,10 +15,10 @@ type ProductCard struct {
  Updated string
 }
 type ProductSource interface{Find(context.Context,string,string,int)([]ProductCard,error)}
-type PostgresProducts struct{DB *sql.DB; Policy Policy}
+type PostgresProducts struct{DB *sql.DB; Policy Policy; Vocabulary *WebVocabulary}
 func(p PostgresProducts) Find(ctx context.Context,raw,region string,limit int)([]ProductCard,error){
  if p.DB==nil||p.Policy==nil||limit<1||limit>100||!ValidRegion(region){return nil,ErrUnavailable}
- q:=ProductQuery(raw);if q==""||len(q)>1024{return nil,nil}
+ var lex *Lexicon;if p.Vocabulary!=nil{lex=p.Vocabulary.Get(nil)};q:=productQueryWithLexicon(raw,lex);if q==""||len(q)>1024{return nil,nil}
  if plan,e:=ParseWeb(raw);e==nil{if explicit:=queryRegion(plan);explicit!=""{region=explicit}}
  child,cancel:=context.WithTimeout(ctx,180*time.Millisecond);defer cancel()
  rows,e:=p.DB.QueryContext(child,"SELECT document_id,revision_id,origin_id,host,url,title,snippet,price,currency,availability,updated FROM corpus.find_products($1,$2,$3)",q,region,limit)

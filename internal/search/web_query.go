@@ -49,14 +49,16 @@ func correctWebToken(w string,l *Lexicon)string{
  if v:=l.typo([]string{w});v!=""{return v}
  if ws,latin,ok:=correctionWords(w);ok{
   v:=layoutWords(ws,latin);if l.known[v]{return v};if a:=brandAliases[v];a!=""{return a}
+  if latin{v=transliterate(ws);if l.known[v]{return v}}
  }
+ if v:=l.secondEdit(w);v!=""{return v}
  return w
 }
 func webVariants(raw string,l *Lexicon)[]string{
  if !plainWeb(raw){return []string{raw}}
  tokens:=rankTokens(raw);if len(tokens)==0{return []string{raw}}
- out:=make([]string,0,5);seen:=map[string]bool{}
- add:=func(v string){if v==""||seen[v]||len(out)>=5{return};if _,e:=Parse(v);e==nil{seen[v]=true;out=append(out,v)}}
+ out:=make([]string,0,5);seen:=map[cacheKey]bool{}
+ add:=func(v string){if v==""||len(out)>=5{return};if p,e:=Parse(v);e==nil{key:=candidateKey(p);if !seen[key]{seen[key]=true;out=append(out,v)}}}
  original:=strings.Join(tokens," ")
  corrected:=make([]string,0,len(tokens));for _,v:=range tokens{corrected=append(corrected,correctWebToken(v,l))}
  core:=make([]string,0,len(tokens));info:=informational(raw)
@@ -69,7 +71,10 @@ func webVariants(raw string,l *Lexicon)[]string{
  if info&&len(core)>0{
   // Keep the topic, not the conversational wrapper. An article-oriented
   // retrieval can still fall back to the topic if no guide exists.
-  add(strings.Join(core," "))
+  topic:=strings.Join(core," ")
+  guide:=false;for _,w:=range core{switch w{case "выбор","выбрать","обзор","сравнение","рейтинг","инструкция","характеристики","отзывы":guide=true}}
+  if !guide&&len(core)<=5{add(topic+" выбор");add(topic+" обзор")}
+  add(topic)
  }
  if _,err:=Parse(raw);err==nil{add(raw)}else{add(original)};add(strings.Join(corrected," "))
  if len(core)>0{add(strings.Join(core," "))}
@@ -82,16 +87,18 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  ctx,cancel:=context.WithTimeout(ctx,750*time.Millisecond);defer cancel()
  if plainWeb(raw)&&informational(raw){ctx=context.WithValue(ctx,intentKey{},true)}
  variants:=webVariants(raw,l)
+ var firstErr error;successful:=false
  for i,q:=range variants{
   if i>=3{break}
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
-  hits,e:=run(ctx,q);if e!=nil{if i==0{return SearchResult{},e};break}
+  hits,e:=run(ctx,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
   if len(hits)>0{
    out:=SearchResult{Hits:hits}
    if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil
   }
  }
+ if !successful&&firstErr!=nil{return SearchResult{},firstErr}
  return SearchResult{},nil
 }
 
@@ -100,10 +107,12 @@ func ProductIntent(raw string)bool{
  if !plainWeb(raw)||informational(raw){return false}
  w:=rankTokens(raw);return len(w)>0&&len(w)<=8
 }
-func ProductQuery(raw string)string{
+func ProductQuery(raw string)string{return productQueryWithLexicon(raw,nil)}
+func productQueryWithLexicon(raw string,l *Lexicon)string{
  if !plainWeb(raw){return ""}
  var out []string
- for _,w:=range rankTokens(raw){w=correctWebToken(w,nil);switch w{case "купить","куплю","цена","цены","стоимость","продажа","заказать","недорого","дешево","дёшево","buy","price":continue}
+ tokens:=rankTokens(raw)
+ for i,w:=range tokens{if i+1<len(tokens)&&(w=="санкт"&&strings.HasPrefix(tokens[i+1],"петербург")||w=="нижний"&&strings.HasPrefix(tokens[i+1],"новгород")||w=="нижнем"&&strings.HasPrefix(tokens[i+1],"новгород")){continue};if i>0&&(strings.HasPrefix(w,"новгород")&&(tokens[i-1]=="нижний"||tokens[i-1]=="нижнем")||w=="дону"&&i>1&&tokens[i-1]=="на"&&strings.HasPrefix(tokens[i-2],"ростов")){continue};w=correctWebToken(w,l);switch w{case "купить","куплю","цена","цены","стоимость","продажа","заказать","недорого","дешево","дёшево","buy","price":continue}
   if queryNoise[w]||queryRegion(Plan{Branches:[][]Term{{{Text:w}}}})!=""{continue};out=append(out,w)
  }
  return strings.Join(uniqueWebWords(out)," ")
