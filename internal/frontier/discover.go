@@ -38,7 +38,7 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
  for _,u:=range urls{
   if retained+inserted>=cap{break}
   hash:=sha256.Sum256([]byte(u));var id int64
-  e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
+  e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],discovery.QueuePriority(u),time.Now().UTC()).Scan(&id)
   if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return 0,e};inserted++
  }
  }

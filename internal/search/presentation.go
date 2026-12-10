@@ -92,6 +92,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  out:=candidates[:0]
  for i,v:=range candidates{
   meta,ok:=data[refs[i]];if !ok{continue}
+  if !objectEvidence(ctx,p,v.hit,meta){continue}
   v.hit=choosePresentation(v.hit,meta,p)
   // Prefer evidence in actual title, heading, or meaningful description.
   // Body-only matches are retained, but do not outrank topical results.

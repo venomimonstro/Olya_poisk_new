@@ -9,6 +9,7 @@ import (
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/discovery"
  "github.com/venomimonstro/Olya_poisk_new/internal/sitemap"
 )
 
@@ -74,7 +75,7 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   }else if s.BatchDiscovery{n,err:=admitPagesBatch(ctx,tx,l.OriginID,origin,plan.Pages);if err!=nil{return err};inserted+=n}else{
   for _,u:=range plan.Pages{
    hash:=sha256.Sum256([]byte(u));var id int64
-   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
+   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],discovery.QueuePriority(u),time.Now().UTC()).Scan(&id)
    if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return e};inserted++
   }
   }

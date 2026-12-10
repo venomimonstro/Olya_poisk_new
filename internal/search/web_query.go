@@ -41,6 +41,7 @@ func informationWeight(ctx context.Context,h Hit)float64{
 }
 func correctWebToken(w string,l *Lexicon)string{
  if a:=brandAliases[w];a!=""{return a}
+ if topicWord(w)!=""||intentWord(w){return w}
  // Preserve numbers and normalize common Cyrillic look-alike model letters only
  // inside identifiers. Never guess a model number or replace one digit.
  digit:=false;for _,r:=range w{if unicode.IsDigit(r){digit=true}}
@@ -86,6 +87,7 @@ func webVariants(raw string,l *Lexicon)[]string{
 func searchWebQuery(ctx context.Context,raw string,run func(context.Context,string)([]Hit,error),l *Lexicon)(SearchResult,error){
  ctx,cancel:=context.WithTimeout(ctx,750*time.Millisecond);defer cancel()
  if plainWeb(raw)&&informational(raw){ctx=context.WithValue(ctx,intentKey{},true)}
+ if plainWeb(raw){ctx=context.WithValue(ctx,objectKey{},objectRequirements(raw,l))}
  variants:=webVariants(raw,l)
  var firstErr error;successful:=false
  for i,q:=range variants{
@@ -93,6 +95,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
   hits,e:=run(ctx,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
   if len(hits)>0{
+   if plainWeb(raw){hits=filterObjectHits(ctx,hits);if len(hits)==0{continue}}
    out:=SearchResult{Hits:hits}
    if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil

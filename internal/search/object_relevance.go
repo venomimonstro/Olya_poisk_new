@@ -1,0 +1,117 @@
+package search
+
+import (
+ "context"
+ "net/url"
+ "strings"
+ "unicode"
+ "unicode/utf8"
+)
+
+// Topic vocabulary is deliberately conservative. It is not a full Russian
+// stemmer or a neural classifier. These aliases identify broad domains;
+// exact entity families below additionally protect the requested object.
+type objectKey struct{}
+type objectRequirement struct{groups [][]string; models []string; topic string}
+var objectFamilies=[][]string{
+ {"квартир","apartment","flat","апартамент"},
+ {"автомобил","авто","машина","машину","машины","car","cars"},
+ {"недвижимост","realty","realestate","real-estate"},
+ {"ноутбук","laptop","notebook","лэптоп"},
+ {"смартфон","smartphone","мобильник"},
+ {"стоматолог","дантист","dentist"},
+ {"холодильник","fridge","refrigerator"},
+ {"ипотек","mortgage"},
+ {"автосервис","авторемонт"},
+ {"репетитор","tutor"},
+ {"пылесос","vacuum"},
+ {"велосипед","bicycle"},
+ {"диван","sofa"},
+ {"телевизор","television"},
+ {"гостиниц","отел","hotel"},
+ {"кроссовк","sneaker"},
+ {"плать","dress"},
+ {"стиральн"},
+ {"телефон","phone"},
+ {"новостро","жилой"},
+}
+func intentWord(w string)bool{
+ switch w{case "купить","куплю","покупка","покупать","продажа","продать","цена","цены","стоимость","заказать","заказ","аренда","арендовать","снять","buy","sale","price","rent":return true}
+ return false
+}
+func familyMatch(w,root string)bool{
+ if w==root{return true}
+ // Latin identifiers and short ambiguous tokens must be exact.
+ if utf8.RuneCountInString(root)<4||!strings.ContainsAny(root,"абвгдеёжзийклмнопрстуфхцчшщъыьэюя"){return false}
+ if root=="авто"{return strings.HasPrefix(w,"автомобил")}
+ return strings.HasPrefix(w,root)
+}
+func objectFamily(w string)[]string{
+ for _,family:=range objectFamilies{for _,root:=range family{if familyMatch(w,root){return family}}};return nil
+}
+func topicWord(w string)string{
+ for _,root:=range []string{"квартир","недвижимост","ипотек","новостро","апартамент"}{if familyMatch(w,root){return "realestate"}}
+ for _,root:=range []string{"авто","автомобил","автосервис","автозапчаст","машина","машину","машины","bmw","mercedes","toyota","kia","audi","ford"}{if familyMatch(w,root){return "auto"}}
+ if objectFamily(w)!=nil{return "other"}
+ return ""
+}
+func objectRequirements(raw string,l *Lexicon)objectRequirement{
+ var out objectRequirement
+ if !plainWeb(raw){return out}
+ seen:=map[string]bool{}
+ for _,w:=range rankTokens(raw){
+  if len(out.groups)>=8{break}
+  if queryNoise[w]||intentWord(w){continue}
+  w=correctWebToken(w,l)
+  if family:=objectFamily(w);family!=nil&&!seen[family[0]]{out.groups=append(out.groups,family);seen[family[0]]=true}
+  if t:=topicWord(w);t=="auto"||t=="realestate"{if out.topic==""{out.topic=t}else if out.topic!=t{out.topic="mixed"}}
+  if strings.IndexFunc(w,unicode.IsDigit)>=0&&strings.IndexFunc(w,unicode.IsLetter)>=0&&!seen[w]{out.models=append(out.models,w);seen[w]=true}
+ }
+ return out
+}
+func hasFamily(words,family []string)bool{
+ for _,w:=range words{for _,root:=range family{if familyMatch(w,root){return true}}};return false
+}
+func objectCoverage(wanted map[string]bool,words []string)float64{
+ if len(wanted)==0{return 0};n:=0
+ for w:=range wanted{if family:=objectFamily(w);family!=nil&&hasFamily(words,family){n++;continue};for _,v:=range words{if w==v{n++;break}}}
+ return float64(n)/float64(len(wanted))
+}
+func objectEvidence(ctx context.Context,p Plan,h Hit,m Presentation)bool{
+ req,ok:=ctx.Value(objectKey{}).(objectRequirement);if !ok{return true}
+ if len(req.groups)==0&&len(req.models)==0&&req.topic==""{return true}
+ route:="";if u,e:=url.Parse(h.URL);e==nil{route=u.Path}
+ // Navigation snippets are not evidence. Category labels cannot alone
+ // authorize a match, and unknown categories do not disqualify a page.
+ snippet:=h.Snippet;if navigationNoise(snippet)||strings.Contains(snippet,"{{"){snippet=""}
+ primary:=rankTokens(h.Title+" "+m.Title+" "+m.Headings+" "+route)
+ secondary:=rankTokens(m.Description+" "+snippet)
+ all:=append(append([]string{},primary...),secondary...)
+ for _,family:=range req.groups{if !hasFamily(all,family){return false}}
+ for _,model:=range req.models{found:=false;for _,w:=range all{if normalizeModel(w)==model{found=true;break}};if !found{return false}}
+ if req.topic=="realestate"||req.topic=="auto"{
+  wanted,conflict:=false,false
+  for _,w:=range primary{t:=topicWord(w);if t==req.topic{wanted=true};if t=="realestate"&&req.topic=="auto"||t=="auto"&&req.topic=="realestate"{conflict=true}}
+  if !wanted{
+   for _,w:=range secondary{if topicWord(w)==req.topic{wanted=true;break}}
+   if !wanted||conflict{return false}
+   if req.topic=="realestate"&&m.Category=="Авто и мото"||req.topic=="auto"&&m.Category=="Недвижимость"{return false}
+  }
+ }
+ return true
+}
+func normalizeModel(w string)string{
+ if strings.IndexFunc(w,unicode.IsDigit)<0{return w}
+ return correctWebToken(w,nil)
+}
+func filterObjectCandidates(ctx context.Context,p Plan,in []scored)[]scored{
+ // Presentation already checked headings if available. Here only check
+ // candidates when the presentation source is absent or its fallback path
+ // has not supplied evidence, using the visible hit.
+ if _,ok:=ctx.Value(objectKey{}).(objectRequirement);!ok{return in}
+ out:=in[:0];for _,v:=range in{if objectEvidence(ctx,p,v.hit,Presentation{}){out=append(out,v)}}
+ return out
+}
+func filterObjectHits(ctx context.Context,in []Hit)[]Hit{
+ out:=make([]Hit,0,len(in));for _,h:=range in{if objectEvidence(ctx,Plan{},h,Presentation{}){out=append(out,h)}};return out
+}

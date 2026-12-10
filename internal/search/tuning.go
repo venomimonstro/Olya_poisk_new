@@ -24,7 +24,7 @@ func purchaseEvidence(p Plan,h Hit)float64{
  path:="";if u,e:=url.Parse(h.URL);e==nil{path=u.Path}
  title:=rankTokens(h.Title);route:=rankTokens(path)
  // Commercial intent is useful only when the requested entity is present.
- if coverage(entity,append(append([]string{},title...),route...))<1{return 0}
+ if objectCoverage(entity,append(append([]string{},title...),route...))<1{return 0}
  score:=0.0
  for _,w:=range append(append([]string{},title...),route...){switch w{case "купить","продажа","цена","цену","стоимость","sale","buy","price","catalog","cars","auto","avto","наличии","дилер":score=1}}
  if score==0{return 0}
