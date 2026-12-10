@@ -13,4 +13,5 @@ GRANT EXECUTE ON FUNCTION crawl.import_archive(bigint,bigint,text,text,jsonb,tex
 GRANT EXECUTE ON FUNCTION crawl.import_source_batch(text[],text,boolean,integer) TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.site_passport(bigint) TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.source_quality_rejections(bigint) TO oly_source_admin;
+GRANT EXECUTE ON FUNCTION crawl.source_structured_facts(bigint) TO oly_source_admin;
 COMMIT;

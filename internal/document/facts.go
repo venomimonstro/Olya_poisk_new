@@ -19,6 +19,7 @@ type Facts struct{
  Price string `json:"price,omitempty"`
  Currency string `json:"currency,omitempty"`
  Availability string `json:"availability,omitempty"`
+ ValidUntil string `json:"valid_until,omitempty"`
  Organization string `json:"organization,omitempty"`
  Address string `json:"address,omitempty"`
  Service string `json:"service,omitempty"`
@@ -87,6 +88,10 @@ func(d StructuredDetector) Facts(source string)Facts{
    f.Price=priceValue(o["price"]);f.Currency=currencyValue(o["priceCurrency"])
    if f.Price==""||f.Currency==""{f.Price="";f.Currency=""}
    f.Availability=availabilityValue(o["availability"])
+   if v,exists:=o["priceValidUntil"];exists{
+    // Accept only a date, not an ambiguous timestamp or arbitrary text.
+    raw,_:=v.(string);if len(raw)==10&&publicationDate(raw)==raw{f.ValidUntil=raw}else{f.Price="";f.Currency="";f.Availability=""}
+   }
   }
  }
  if d.organizations==1{
@@ -107,11 +112,12 @@ func(f Facts) encode(mask int)(string,error){
  // enter the index. The extractor already normalizes fields.
  if f==(Facts{}){return "{}",nil}
  for _,v:=range []struct{s string;n int}{{f.ProductName,512},{f.Brand,128},{f.Model,128},{f.Organization,512},{f.Address,1024},{f.Service,512}}{if factText(v.s,v.n)!=v.s{return "",ErrFacts}}
- if (f.ProductName!=""||f.Brand!=""||f.Model!=""||f.Price!=""||f.Currency!=""||f.Availability!="")&&mask&SchemaProduct==0{return "",ErrFacts}
+ if (f.ProductName!=""||f.Brand!=""||f.Model!=""||f.Price!=""||f.Currency!=""||f.Availability!=""||f.ValidUntil!="")&&mask&SchemaProduct==0{return "",ErrFacts}
  if (f.Organization!=""||f.Address!="")&&mask&(SchemaOrganization|SchemaLocalBusiness)==0{return "",ErrFacts}
  if f.Service!=""&&mask&SchemaService==0||f.Published!=""&&(mask&SchemaArticle==0||publicationDate(f.Published)!=f.Published){return "",ErrFacts}
  if (f.Price=="")!=(f.Currency=="")||f.Price!=""&&(priceValue(f.Price)!=f.Price||currencyValue(f.Currency)!=f.Currency){return "",ErrFacts}
  if f.Availability!=""&&f.Availability!="yes"&&f.Availability!="no"{return "",ErrFacts}
+ if f.ValidUntil!=""&&publicationDate(f.ValidUntil)!=f.ValidUntil{return "",ErrFacts}
  raw,e:=json.Marshal(f);return string(raw),e
 }
 

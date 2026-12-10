@@ -27,3 +27,11 @@ func TestFactsRevision(t *testing.T){
  if e!=nil||a.ContentHash!=b.ContentHash||a.RevisionHash==b.RevisionHash{t.Fatal(b,e)}
  if _,e=Prepare(Input{Body:"Текст",Facts:Facts{Price:"100",Currency:"RUB"}});e==nil{t.Fatal("untyped offer")}
 }
+
+func TestOfferValidity(t *testing.T){
+ for _,tc:=range []struct{date,price,until string}{{"2025-01-02","100","2025-01-02"},{"invalid","",""},{"2025-01-02T10:00:00Z","",""}}{
+  var d StructuredDetector
+  d.Add([]byte(`{"@context":"https://schema.org","@type":"Product","offers":{"@type":"Offer","price":"100","priceCurrency":"RUB","priceValidUntil":"`+tc.date+`"}}`))
+  got:=d.Facts("https://example.org/item");if got.Price!=tc.price||got.ValidUntil!=tc.until{t.Fatal(got,tc)}
+ }
+}
