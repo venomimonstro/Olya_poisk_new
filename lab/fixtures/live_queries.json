@@ -1,0 +1,282 @@
+[
+  {
+    "id": "auto-1",
+    "group": "auto",
+    "query": "купить BMW X5"
+  },
+  {
+    "id": "auto-2",
+    "group": "auto",
+    "query": "купть бмв х5"
+  },
+  {
+    "id": "auto-3",
+    "group": "auto",
+    "query": "купить Toyota Camry"
+  },
+  {
+    "id": "auto-4",
+    "group": "auto",
+    "query": "как выбрать автомобиль"
+  },
+  {
+    "id": "auto-5",
+    "group": "auto",
+    "query": "ремонт двигателя"
+  },
+  {
+    "id": "auto-6",
+    "group": "auto",
+    "query": "автосервис в Москве"
+  },
+  {
+    "id": "auto-7",
+    "group": "auto",
+    "query": "запчасти для Kia Rio"
+  },
+  {
+    "id": "auto-8",
+    "group": "auto",
+    "query": "BMW X5 характеристики"
+  },
+  {
+    "id": "realestate-1",
+    "group": "realestate",
+    "query": "купить квартиру"
+  },
+  {
+    "id": "realestate-2",
+    "group": "realestate",
+    "query": "купть квартру"
+  },
+  {
+    "id": "realestate-3",
+    "group": "realestate",
+    "query": "квартиры в Москве"
+  },
+  {
+    "id": "realestate-4",
+    "group": "realestate",
+    "query": "аренда квартиры в Казани"
+  },
+  {
+    "id": "realestate-5",
+    "group": "realestate",
+    "query": "новостройки Санкт-Петербург"
+  },
+  {
+    "id": "realestate-6",
+    "group": "realestate",
+    "query": "ипотека условия"
+  },
+  {
+    "id": "realestate-7",
+    "group": "realestate",
+    "query": "купить дом"
+  },
+  {
+    "id": "realestate-8",
+    "group": "realestate",
+    "query": "ремонт квартиры"
+  },
+  {
+    "id": "electronics-1",
+    "group": "electronics",
+    "query": "купить ноутбук"
+  },
+  {
+    "id": "electronics-2",
+    "group": "electronics",
+    "query": "ноутбук для работы"
+  },
+  {
+    "id": "electronics-3",
+    "group": "electronics",
+    "query": "купить iPhone 15 Pro"
+  },
+  {
+    "id": "electronics-4",
+    "group": "electronics",
+    "query": "айфон 15 про цена"
+  },
+  {
+    "id": "electronics-5",
+    "group": "electronics",
+    "query": "смартфон недорого"
+  },
+  {
+    "id": "electronics-6",
+    "group": "electronics",
+    "query": "как выбрать телевизор"
+  },
+  {
+    "id": "electronics-7",
+    "group": "electronics",
+    "query": "ремонт компьютера"
+  },
+  {
+    "id": "electronics-8",
+    "group": "electronics",
+    "query": "купить холодильник"
+  },
+  {
+    "id": "services-1",
+    "group": "services",
+    "query": "стоматология Москва"
+  },
+  {
+    "id": "services-2",
+    "group": "services",
+    "query": "репетитор английского языка"
+  },
+  {
+    "id": "services-3",
+    "group": "services",
+    "query": "заказать разработку сайта"
+  },
+  {
+    "id": "services-4",
+    "group": "services",
+    "query": "настройка Яндекс Директ"
+  },
+  {
+    "id": "services-5",
+    "group": "services",
+    "query": "ремонт стиральной машины"
+  },
+  {
+    "id": "services-6",
+    "group": "services",
+    "query": "салон красоты Казань"
+  },
+  {
+    "id": "services-7",
+    "group": "services",
+    "query": "доставка цветов"
+  },
+  {
+    "id": "services-8",
+    "group": "services",
+    "query": "купить строительные материалы"
+  },
+  {
+    "id": "knowledge-1",
+    "group": "knowledge",
+    "query": "почему небо голубое"
+  },
+  {
+    "id": "knowledge-2",
+    "group": "knowledge",
+    "query": "как работает поисковая система"
+  },
+  {
+    "id": "knowledge-3",
+    "group": "knowledge",
+    "query": "что такое инфляция"
+  },
+  {
+    "id": "knowledge-4",
+    "group": "knowledge",
+    "query": "как приготовить борщ"
+  },
+  {
+    "id": "knowledge-5",
+    "group": "knowledge",
+    "query": "история России"
+  },
+  {
+    "id": "knowledge-6",
+    "group": "knowledge",
+    "query": "как вырастить помидоры"
+  },
+  {
+    "id": "knowledge-7",
+    "group": "knowledge",
+    "query": "обзор велосипедов"
+  },
+  {
+    "id": "knowledge-8",
+    "group": "knowledge",
+    "query": "инструкция по настройке роутера"
+  },
+  {
+    "id": "local-1",
+    "group": "local",
+    "query": "гостиница в Волгограде"
+  },
+  {
+    "id": "local-2",
+    "group": "local",
+    "query": "ресторан Екатеринбург"
+  },
+  {
+    "id": "local-3",
+    "group": "local",
+    "query": "спортивный зал Самара"
+  },
+  {
+    "id": "local-4",
+    "group": "local",
+    "query": "аптека Новосибирск"
+  },
+  {
+    "id": "local-5",
+    "group": "local",
+    "query": "купить диван Краснодар"
+  },
+  {
+    "id": "local-6",
+    "group": "local",
+    "query": "купить квартиру Пермь"
+  },
+  {
+    "id": "local-7",
+    "group": "local",
+    "query": "ремонт телефона Уфа"
+  },
+  {
+    "id": "local-8",
+    "group": "local",
+    "query": "автосервис Челябинск"
+  },
+  {
+    "id": "operators-1",
+    "group": "operators",
+    "query": "\"ремонт квартиры\""
+  },
+  {
+    "id": "operators-2",
+    "group": "operators",
+    "query": "ремонт -автомобиль"
+  },
+  {
+    "id": "operators-3",
+    "group": "operators",
+    "query": "=квартиры"
+  },
+  {
+    "id": "operators-4",
+    "group": "operators",
+    "query": "ремонт OR отделка"
+  },
+  {
+    "id": "operators-5",
+    "group": "operators",
+    "query": "bmw site:example.org"
+  },
+  {
+    "id": "operators-6",
+    "group": "operators",
+    "query": "ghbdtn"
+  },
+  {
+    "id": "operators-7",
+    "group": "operators",
+    "query": "remont kvartiry"
+  },
+  {
+    "id": "operators-8",
+    "group": "operators",
+    "query": "купить BMW X5 в Нижнем Новгороде"
+  }
+]
