@@ -4,9 +4,10 @@ import (
  "context"
  "crypto/sha256"
  "encoding/hex"
- "encoding/json"\n "html"
+ "encoding/json"
  "errors"
  "fmt"
+ "html"
  "io"
  "log"
  "net"
@@ -21,9 +22,8 @@ import (
  "syscall"
  "time"
 
- xhtml "golang.org/x/net/html"
-
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlpolicy"
+ xhtml "golang.org/x/net/html"
 )
 
 const catalogDir="/var/lib/oly-catalog"
