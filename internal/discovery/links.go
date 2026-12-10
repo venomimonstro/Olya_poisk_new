@@ -16,21 +16,29 @@ const PerDocument=4
 const MaxInput=256
 type candidate struct{url string; priority int; score [32]byte}
 
-func Select(source string,links []string)[]string{
+func Select(source string,links []string)[]string{return SelectAdaptive(source,links,nil,nil)}
+
+// Eligible exposes normalized same-origin candidates before selection; no network permission is implied.
+func Eligible(source string,links []string)[]string{
+ if len(links)>MaxInput{return nil};out:=make([]string,0,len(links));seen:=map[string]bool{}
+ for _,raw:=range links{v:=PageCandidate(source,raw);if v!=""&&!seen[v]{out=append(out,v);seen[v]=true}}
+ return out
+}
+func SelectAdaptive(source string,links []string,known map[string]bool,hints RouteHints)[]string{
  n,e:=registry.Normalize(source);if e!=nil||n!=source||len(links)>MaxInput{return nil}
  base,e:=url.Parse(n);if e!=nil{return nil}
  seen:=map[string]bool{}
  choices:=make([]candidate,0,len(links))
  for _,raw:=range links{
-  v,e:=registry.Normalize(raw);if e!=nil||v==source||seen[v]{continue}
+  v,e:=registry.Normalize(raw);if e!=nil||v==source||seen[v]||known[v]{continue}
   u,e:=url.Parse(v);if e!=nil||u.Scheme!=base.Scheme||u.Host!=base.Host||!plausible(u){continue}
   seen[v]=true
-  choices=append(choices,candidate{v,ContentPriority(u),sha256.Sum256([]byte(source+"\x00"+v))})
+  choices=append(choices,candidate{v,ContentPriority(u)+hints.Adjustment(v),sha256.Sum256([]byte(source+"\x00"+v))})
  }
  sort.Slice(choices,func(i,j int)bool{if choices[i].priority!=choices[j].priority{return choices[i].priority>choices[j].priority};return string(choices[i].score[:])<string(choices[j].score[:])})
  if len(choices)>PerDocument{
   // Retain one deterministic exploration slot, so unknown routes are not starved.
-  best:=PerDocument-1;for i:=PerDocument;i<len(choices);i++{if choices[i].priority>=0&&string(choices[i].score[:])<string(choices[best].score[:]){best=i}}
+  best:=PerDocument-1;for i:=PerDocument;i<len(choices);i++{if (choices[i].priority>=0||hints.Adjustment(choices[i].url)<0)&&string(choices[i].score[:])<string(choices[best].score[:]){best=i}}
   // The home page may spend one exploration slot on an actual contact route.
   if base.Path==""||base.Path=="/"{for i:=PerDocument-1;i<len(choices);i++{if u,e:=url.Parse(choices[i].url);e==nil&&isContactRoute(u.Path){best=i;break}}}
   choices[PerDocument-1]=choices[best];choices=choices[:PerDocument]

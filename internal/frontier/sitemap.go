@@ -72,11 +72,18 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
    delay=24*time.Hour
    if ownerSubmitted{if e=replaceProductOffers(ctx,tx,l,plan.Offers);e!=nil{return e}}
    n,err:=admitFeedPages(ctx,tx,l,origin,plan.Offers);if err!=nil{return err};inserted+=n
-  }else if s.BatchDiscovery{n,err:=admitPagesBatch(ctx,tx,l.OriginID,origin,plan.Pages);if err!=nil{return err};inserted+=n}else{
-  for _,u:=range plan.Pages{
+  }else{
+  known,err:=knownLinks(ctx,tx,l.OriginID,plan.Pages);if err!=nil{return err}
+  fresh:=make([]string,0,len(plan.Pages));for _,u:=range plan.Pages{if !known[u]{fresh=append(fresh,u)}}
+  var hints discovery.RouteHints
+  if len(fresh)>0{hints,err=routeHints(ctx,tx,l.OriginID,l.PolicyVersion);if err!=nil{return err}}
+  fresh=hints.Order(fresh)
+  if s.BatchDiscovery{n,err:=admitPagesBatchWithHints(ctx,tx,l.OriginID,origin,fresh,hints);if err!=nil{return err};inserted+=n}else{
+  for _,u:=range fresh{
    hash:=sha256.Sum256([]byte(u));var id int64
-   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],discovery.QueuePriority(u),time.Now().UTC()).Scan(&id)
+   e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],hints.Priority(u),time.Now().UTC()).Scan(&id)
    if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return e};inserted++
+  }
   }
   }
   // Existing/duplicate/capacity-skipped jobs conservatively mark partial.
