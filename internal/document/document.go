@@ -21,6 +21,8 @@ type Input struct{
  // EntityKey is populated only from validated structured observations.
  // A different nonempty key prevents near-duplicate suppression.
  EntityKey string
+ // CanonicalHash is a same-origin normalized URL hint, never a policy decision.
+ CanonicalHash string
  Headings,CMS string
  CMSConfidence int
  SchemaTypes int
@@ -28,6 +30,7 @@ type Input struct{
 type Prepared struct{
  HeadingProfile string
  Title,Description,Body,EntityKey,Snippet string
+ CanonicalHash string
  Headings,CMS string
  CMSConfidence int
  SchemaTypes int
@@ -37,6 +40,7 @@ type Prepared struct{
  TokenCount int
  Profile ContentProfile
 }
+var canonicalDigest=regexp.MustCompile("^[0-9a-f]{64}$")
 var templateExpr=regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
 func clean(s string,limit int)(string,error){
  if !utf8.ValidString(s)||len(s)>limit{return "",errors.New("invalid text or size")}
@@ -56,6 +60,7 @@ func Prepare(in Input)(Prepared,error){
  if p.Description,e=clean(in.Description,8192);e!=nil{return p,e}
  if p.Body,e=clean(in.Body,MaxBody);e!=nil{return p,e}
  if p.EntityKey,e=clean(in.EntityKey,512);e!=nil{return p,e}
+ if in.CanonicalHash!=""&&!canonicalDigest.MatchString(in.CanonicalHash){return p,errors.New("invalid canonical digest")};p.CanonicalHash=in.CanonicalHash
  if p.Headings,e=clean(in.Headings,MaxHeadings);e!=nil{return p,e}
  if !ValidCMS(in.CMS,in.CMSConfidence){return p,errors.New("invalid CMS evidence")}
  p.CMS,p.CMSConfidence=in.CMS,in.CMSConfidence
@@ -72,6 +77,7 @@ func Prepare(in Input)(Prepared,error){
  if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
  if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
+ if p.CanonicalHash!=""{fields=append(fields,"aionet-canonical-v1",p.CanonicalHash)}
  for _,s:=range fields{
   var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(s)));h.Write(n[:]);h.Write([]byte(s))
  }

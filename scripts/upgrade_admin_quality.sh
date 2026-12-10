@@ -83,6 +83,8 @@ runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_classifiers.sql
 echo "=== QUALITY GATE SCHEMA AND ROLE CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_quality_gate.sql
+echo "=== DUPLICATE SIGNAL SCHEMA AND ROLE CHECK ==="
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_duplicate_signals.sql
 STOPPED=1
 if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
 systemctl stop oly-catalog.service || true

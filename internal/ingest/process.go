@@ -75,6 +75,7 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
   if e=p.Store.CompleteObservation(ctx,j,string(crawlrun.Restricted));e!=nil{return ProcessResult{},e}
   return ProcessResult{Outcome:crawlrun.Restricted},nil
  }
+ extracted.Input.CanonicalHash=canonicalHint(j.URL,extracted.Canonical)
  prepared,e:=document.Prepare(extracted.Input);if e!=nil{return ProcessResult{},e}
  if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
  if reason:=document.EvaluateQuality(prepared);reason.Rejected(){

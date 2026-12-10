@@ -21,7 +21,7 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache; webVocabulary *WebVocabulary }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache; webVocabulary *WebVocabulary; duplicates DuplicateSource }
 // SetQualitySource configures the optional profile once before startup.
 func(e *Engine) SetQualitySource(s QualitySource){e.quality=s}
 // SetLinearModel is used only during private bootstrap; copy immutable weights.
@@ -140,6 +140,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  }else{sortScores(candidates)}
  if useCache&&e.linear!=nil{rerankLinear(candidates,p,e.linear)}
  if useCache&&e.presentation!=nil{candidates=e.rerankPresentation(ctx,p,candidates)}else if useCache{candidates=filterObjectCandidates(ctx,p,candidates)}
+ if useCache&&e.duplicates!=nil&&p.Site==""{candidates=deduplicateWindow(ctx,e.duplicates,candidates)}
  var out []Hit
  if useCache&&e.presentation!=nil&&strictBrandQuery(p){out=selectTopicalBrand(candidates,p,limit)}else{out=selectCandidates(candidates,p.Site,limit)}
  refs=refs[:0];for _,h:=range out{refs=append(refs,Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID})}

@@ -57,6 +57,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  engine.SetLexicon(cfg.Lexicon)
  vocabulary:=&search.WebVocabulary{};engine.SetWebVocabulary(vocabulary)
  engine.SetPresentationSource(search.PostgresPresentation{DB:db})
+ engine.SetDuplicateSource(search.PostgresDuplicates{DB:db})
  tuning:=&search.TuningCache{};engine.SetTuning(tuning)
  coverage:=&websearch.IndexCoverage{}
  if cfg.Linear!=nil{if cfg.Beta||!cfg.QualityRerank{return errors.New("LTR requires private quality profile")};if err=engine.SetLinearModel(cfg.Linear);err!=nil{return err}}
