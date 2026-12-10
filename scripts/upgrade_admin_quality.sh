@@ -60,7 +60,7 @@ echo "=== TEST AND BUILD ==="
 python3 -m unittest discover -s scripts -p test_check_crawl_preview.py
 python3 -m unittest discover -s scripts -p test_prepare_curlie_seeds.py
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
-go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
+go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/fetch ./internal/htmltext ./internal/document ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
  go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"
@@ -115,6 +115,9 @@ echo "Core binaries installed and running; checking public routes separately."
 ROUTES_OK=1
 python3 scripts/check_crawl_preview.py "$IP" || ROUTES_OK=0
 echo "Public route checks: $ROUTES_OK"
+echo "=== PUBLIC PRODUCT QUERY CHECK ==="
+PRODUCT_OK=1
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -c "SET ROLE oly_search; SELECT count(*) FROM corpus.find_products('bmw','Россия',8);" || PRODUCT_OK=0
 echo "=== SCHEDULE BOUNDED RE-EXTRACTION ==="
 REFRESH_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 <<'SQL' || REFRESH_OK=0
@@ -166,8 +169,8 @@ if [[ $SEARCH_OK != 1 ]]; then
  nginx -t || true
  systemctl status nginx --no-pager -l || true
 fi
-if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $WORKSPACE_OK != 1 ]]; then
- echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK workspace=$WORKSPACE_OK. Inspect the failed stage above." >&2
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $WORKSPACE_OK != 1 || $PRODUCT_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK workspace=$WORKSPACE_OK products=$PRODUCT_OK. Inspect the failed stage above." >&2
  exit 1
 fi
 echo "Admin: https://$IP:8443/"

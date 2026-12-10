@@ -55,10 +55,10 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
  var actual string;var allowed bool;var version int64
  e=tx.QueryRowContext(ctx,"SELECT origin,allowed AND index_approved,policy_version FROM crawl.origins WHERE id=$1 FOR UPDATE",l.OriginID).Scan(&actual,&allowed,&version)
  if e!=nil{return e};if !allowed||actual!=origin||version!=l.PolicyVersion{return ErrLease}
- var attempts int;var robots,page bool
- e=tx.QueryRowContext(ctx,`SELECT attempts,robots_permitted,page_permitted FROM crawl.jobs
+ var attempts int;var robots,page,ownerSubmitted bool
+ e=tx.QueryRowContext(ctx,`SELECT attempts,robots_permitted,page_permitted,webmaster_submitted_at IS NOT NULL FROM crawl.jobs
  WHERE id=$1 AND origin_id=$2 AND generation=$3 AND lease_token=$4::uuid AND url=$5 AND policy_version=$6 AND sitemap_depth=$7
- AND state='leased' AND lease_until>clock_timestamp() FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion,l.SitemapDepth).Scan(&attempts,&robots,&page)
+ AND state='leased' AND lease_until>clock_timestamp() FOR UPDATE`,l.ID,l.OriginID,l.Generation,l.Token,l.URL,l.PolicyVersion,l.SitemapDepth).Scan(&attempts,&robots,&page,&ownerSubmitted)
  if errors.Is(e,sql.ErrNoRows){return ErrLease};if e!=nil{return e}
  state:="done";nextAttempts:=0;delay:=7*24*time.Hour
  if o.Outcome==crawlrun.Candidate{
@@ -67,7 +67,11 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   if len(plan.Maps)>0{
    inserted,e=admitMaps(ctx,tx,l.OriginID,l.SitemapDepth+1,plan.Maps);if e!=nil{return e}
   }
-  if s.BatchDiscovery{n,err:=admitPagesBatch(ctx,tx,l.OriginID,origin,plan.Pages);if err!=nil{return err};inserted+=n}else{
+  if plan.ProductFeed{
+   delay=24*time.Hour
+   if ownerSubmitted{if e=replaceProductOffers(ctx,tx,l,plan.Offers);e!=nil{return e}}
+   n,err:=admitFeedPages(ctx,tx,l,origin,plan.Offers);if err!=nil{return err};inserted+=n
+  }else if s.BatchDiscovery{n,err:=admitPagesBatch(ctx,tx,l.OriginID,origin,plan.Pages);if err!=nil{return err};inserted+=n}else{
   for _,u:=range plan.Pages{
    hash:=sha256.Sum256([]byte(u));var id int64
    e=tx.QueryRowContext(ctx,AdmitSQL,l.OriginID,u,hash[:],100,time.Now().UTC()).Scan(&id)
@@ -79,6 +83,7 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   if _,e=tx.ExecContext(ctx,"UPDATE crawl.jobs SET sitemap_entries=$2,sitemap_partial=$3,sitemap_checked_at=clock_timestamp() WHERE id=$1",l.ID,plan.Entries,partial);e!=nil{return e}
  }else{
   p,e:=crawlpolicy.PlanObservation(string(o.Outcome),attempts);if e!=nil{return e}
+  if p.Hide&&ownerSubmitted{if _,e=tx.ExecContext(ctx,"DELETE FROM crawl.product_offers WHERE feed_job_id=$1 AND origin_id=$2",l.ID,l.OriginID);e!=nil{return e}}
   if p.Hide&&(!robots||o.Outcome==crawlrun.Denied&&page||o.Outcome!=crawlrun.Denied&&!page){return ErrLease}
   delay=p.Delay
   if p.Retry{nextAttempts=attempts;state="queued";if o.Outcome==crawlrun.BudgetDeferred||o.Outcome==crawlrun.PacingDeferred{nextAttempts--}else if attempts>=5{state="failed"}}

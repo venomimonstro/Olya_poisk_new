@@ -38,4 +38,5 @@ GRANT INSERT(version,document_id,revision_id) ON corpus.publication_events TO ol
 
 -- Database CONNECT, pg_hba.conf SCRAM/TLS, passwords and separate DB owners
 -- are provisioned outside this file. No runtime membership in owner roles.
+GRANT EXECUTE ON FUNCTION corpus.find_products(text,text,integer) TO oly_search;
 COMMIT;

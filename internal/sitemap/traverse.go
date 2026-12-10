@@ -19,7 +19,7 @@ const MaxChildren=4
 const MaxPages=12
 const MaxMapsPerOrigin=16
 
-type Traversal struct{Maps,Pages []string;Entries int;Partial bool}
+type Traversal struct{Maps,Pages []string;Entries int;Partial bool; ProductFeed bool; Offers []ProductOffer}
 func exactOrigin(raw string)(string,error){
  n,e:=registry.Normalize(raw);if e!=nil||n!=raw{return "",errors.New("invalid sitemap source")}
  u,e:=url.Parse(n);if e!=nil{return "",e};return u.Scheme+"://"+u.Host,nil
@@ -50,6 +50,7 @@ func Plan(ctx context.Context,source string,depth int,body []byte)(Traversal,err
 func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Time)(Traversal,error){
  var out Traversal
  origin,e:=exactOrigin(source);if e!=nil||depth<1||depth>MaxDepth||len(body)==0||len(body)>fetch.MaxSitemap||now.Unix()<0{return out,errors.New("invalid sitemap observation")}
+ if yes,err:=isYML(body);err!=nil{return out,err}else if yes{return planYML(ctx,source,body,now)}
  epoch:=uint64(now.Unix()/604800)
  sampler,e:=NewRotatingSampler(origin,16,2,epoch);if e!=nil{return out,e}
  var recent Entry;var recentAt time.Time

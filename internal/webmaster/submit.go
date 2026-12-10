@@ -10,14 +10,14 @@ import (
 )
 
 var submissionPath = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
-var excludedPageExtension = regexp.MustCompile(`\.(jpg|jpeg|png|gif|webp|svg|ico|css|js|zip|gz|tar|pdf|mp4|mp3|woff|woff2|xml|exe|json|txt|php[0-9]+|sql|bak|env|log)/?$`)
+var excludedPageExtension = regexp.MustCompile(`\.(jpg|jpeg|png|gif|webp|svg|ico|css|js|zip|gz|tar|pdf|mp4|mp3|woff|woff2|xml|yml|exe|json|txt|php[0-9]+|sql|bak|env|log)/?$`)
 
 // submissionURL is deliberately narrower than inspection. Only simple ASCII
 // paths are admitted by this initial profile; no queries or encoded paths.
 // This limits crawler traps, not authorization or network safety.
 func submissionURL(raw, kind string) (string, error) {
 	normalized, err := normalizePageURL(raw)
-	if err != nil || (kind != "page" && kind != "sitemap") {
+	if err != nil || (kind != "page" && kind != "sitemap" && kind != "product_feed") {
 		return "", ErrProof
 	}
 	u, err := url.Parse(normalized)
@@ -41,7 +41,9 @@ func submissionURL(raw, kind string) (string, error) {
 		if !sitemapPath(p) {
 			return "", ErrProof
 		}
-	} else if excludedPageExtension.MatchString(p) {
+	} else if kind == "product_feed" {
+        if !productFeedPath(p) { return "", ErrProof }
+    } else if excludedPageExtension.MatchString(p) {
 		return "", ErrProof
 	}
 	return normalized, nil
@@ -70,3 +72,5 @@ func (s Store) SubmitURL(ctx context.Context, session, project, property, raw, k
 		return "", ErrProof
 	}
 }
+
+func productFeedPath(path string)bool{p:=strings.ToLower(path);return strings.HasSuffix(p,".xml")||strings.HasSuffix(p,".yml")||strings.HasSuffix(p,".xml.gz")||strings.HasSuffix(p,".yml.gz")}
