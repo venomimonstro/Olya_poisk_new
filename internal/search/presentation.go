@@ -86,7 +86,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
   out:=candidates[:0]
-  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if !objectEvidence(ctx,p,v.hit,Presentation{}){continue};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit);out=append(out,v)}
+  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if !objectEvidence(ctx,p,v.hit,Presentation{}){continue};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,Presentation{})*originalCoverageWeight(ctx,v.hit,Presentation{});out=append(out,v)}
   sortScores(out);return out
  }
  out:=candidates[:0]
@@ -100,7 +100,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
   supporting:=presentationScore(v.hit.Snippet,p)
   urlScore:=0.0;if u,err:=url.Parse(v.hit.URL);err==nil{urlScore=presentationScore(u.Path,p)}
   v.score*=1+weights.Title*topical+weights.URL*urlScore+weights.Snippet*supporting+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx)
-  v.score*=contextMultiplier(p,meta)*regionalBoost(ctx,p,meta)*informationWeight(ctx,v.hit)
+  v.score*=contextMultiplier(p,meta)*regionalBoost(ctx,p,meta)*informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,meta)*originalCoverageWeight(ctx,v.hit,meta)
   // A strong topical match belongs ahead of general portal pages. The
   // original title is never rewritten to contain an invented query.
   if topical==0&&urlScore==0&&supporting==0{v.score*=.2}

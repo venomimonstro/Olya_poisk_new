@@ -13,6 +13,7 @@ const (
 	candidateCacheTTL     = 8 * time.Second
 	candidateCacheEntries = 64
 	candidateCacheBytes   = 4 << 20
+ candidateEntryBytes = 2 << 20
  hotCacheTTL = 30*time.Second
  hotCacheReads = 3
 )
@@ -82,8 +83,8 @@ func (c *candidateCache) get(key cacheKey, now time.Time) ([][]Hit, bool) {
  return e.batches,true
 }
 
-// put admits only complete, bounded batches. Never extend an entry's TTL on
-// reads, or let a slower older request replace a more recent observation.
+// put admits only complete, bounded batches. Promotion never changes the
+// observation timestamp. A slower older request cannot replace a newer one.
 func (c *candidateCache) put(key cacheKey, batches [][]Hit, started, now time.Time) {
 	if len(batches) == 0 || len(batches) > 3 || now.Before(started) || now.Sub(started) >= candidateCacheTTL {
 		return
@@ -99,7 +100,7 @@ func (c *candidateCache) put(key cacheKey, batches [][]Hit, started, now time.Ti
 			}
 			rows++
 			size += 128 + len(h.Host) + len(h.URL) + len(h.Title) + len(h.Snippet)
-			if size > candidateCacheBytes {
+			if size > candidateEntryBytes {
 				return
 			}
 		}

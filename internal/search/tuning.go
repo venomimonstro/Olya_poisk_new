@@ -19,7 +19,7 @@ func(c *TuningCache)Run(ctx context.Context,db *sql.DB)error{
 func purchaseEvidence(p Plan,h Hit)float64{
  if len(p.Branches)!=1{return 0}
  intent:=false;entity:=map[string]bool{}
- for _,t:=range p.Branches[0]{for _,w:=range strings.Fields(t.Text){switch w{case "купить","куплю","продажа","цена","стоимость","buy","price":intent=true;default:entity[w]=true}}}
+ for _,t:=range p.Branches[0]{for _,w:=range strings.Fields(t.Text){switch{case intentWord(w):intent=true;case queryNoise[w]||queryRegion(Plan{Branches:[][]Term{{{Text:w}}}})!="":continue;default:entity[w]=true}}}
  if !intent||len(entity)==0{return 0}
  path:="";if u,e:=url.Parse(h.URL);e==nil{path=u.Path}
  title:=rankTokens(h.Title);route:=rankTokens(path)

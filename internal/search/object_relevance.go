@@ -58,7 +58,7 @@ func topicWord(w string)string{
 }
 func objectRequirements(raw string,l *Lexicon)objectRequirement{
  var out objectRequirement
- if !plainWeb(raw){return out}
+ if !plainWeb(raw)||containsConstraint(raw){return out}
  seen:=map[string]bool{}
  for _,w:=range rankTokens(raw){
   if len(out.groups)>=8{break}

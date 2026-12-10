@@ -25,11 +25,7 @@ func ParseWeb(raw string)(Plan,error){
 var queryNoise=map[string]bool{"как":true,"какой":true,"какая":true,"какие":true,"какое":true,"который":true,"что":true,"где":true,"почему":true,"чем":true,"мне":true,"можно":true,"ли":true,"нужно":true,"пожалуйста":true,"подскажи":true,"расскажи":true,"найди":true,"и":true,"или":true,"в":true,"на":true,"для":true,"по":true,"из":true,"с":true,"у":true,"это":true,"самый":true,"лучше":true,"лучший":true,"лучшие":true,"стоит":true}
 var brandAliases=map[string]string{"бмв":"bmw","бмве":"bmw","мерседес":"mercedes","мерс":"mercedes","тойота":"toyota","тоета":"toyota","хендай":"hyundai","хундай":"hyundai","киа":"kia","ауди":"audi","фольксваген":"volkswagen","шкода":"skoda","ниссан":"nissan","хонда":"honda","мазда":"mazda","айфон":"iphone","самсунг":"samsung","сяоми":"xiaomi"}
 func uniqueWebWords(words []string)[]string{seen:=map[string]bool{};out:=make([]string,0,len(words));for _,w:=range words{if w!=""&&!seen[w]{seen[w]=true;out=append(out,w)}};return out}
-func informational(raw string)bool{
- w:=rankTokens(raw);if len(w)<2{return false}
- for _,v:=range w{switch v{case "как","почему","зачем","какой","какое","какая","какие","лучше","сравнение","обзор","характеристики","отзывы","инструкция","выбрать","выбор":return true}}
- return false
-}
+func informational(raw string)bool{return classifyIntent(raw)==intentInformation}
 type intentKey struct{}
 func commercialWeight(ctx context.Context)float64{if v,_:=ctx.Value(intentKey{}).(bool);v{return 0};return 1}
 func informationWeight(ctx context.Context,h Hit)float64{
@@ -56,7 +52,7 @@ func correctWebToken(w string,l *Lexicon)string{
  return w
 }
 func webVariants(raw string,l *Lexicon)[]string{
- if !plainWeb(raw){return []string{raw}}
+ if !plainWeb(raw)||containsConstraint(raw){return []string{raw}}
  tokens:=rankTokens(raw);if len(tokens)==0{return []string{raw}}
  out:=make([]string,0,5);seen:=map[cacheKey]bool{}
  add:=func(v string){if v==""||len(out)>=5{return};if p,e:=Parse(v);e==nil{key:=candidateKey(p);if !seen[key]{seen[key]=true;out=append(out,v)}}}
@@ -79,6 +75,11 @@ func webVariants(raw string,l *Lexicon)[]string{
  }
  if _,err:=Parse(raw);err==nil{add(raw)}else{add(original)};add(strings.Join(corrected," "))
  if len(core)>0{add(strings.Join(core," "))}
+ if len(core)>=2&&classifyIntent(raw)==intentPurchase&&knownObject(core){
+  // Relax the transaction verb only; preserve every object, model, number,
+  // region and condition. The original intent still drives reranking.
+  var required []string;for _,w:=range core{if !intentWord(w){required=append(required,w)}};if len(required)>0{add(strings.Join(required," "))}
+ }
  if len(core)>=3{for i,w:=range core{if len(out)>=5{break};if _,ok:=brandAliases[w];ok{continue};if strings.IndexFunc(w,unicode.IsDigit)>=0{continue};switch w{case "выбрать","выбор","обзор","стоимость","купить","заказать","лучший":default:continue};relaxed:=append([]string{},core[:i]...);relaxed=append(relaxed,core[i+1:]...);add(strings.Join(relaxed," "))}}
  for _,v:=range l.corrections(raw){add(v)}
  if len(out)==0{return []string{raw}}
@@ -86,8 +87,12 @@ func webVariants(raw string,l *Lexicon)[]string{
 }
 func searchWebQuery(ctx context.Context,raw string,run func(context.Context,string)([]Hit,error),l *Lexicon)(SearchResult,error){
  ctx,cancel:=context.WithTimeout(ctx,750*time.Millisecond);defer cancel()
- if plainWeb(raw)&&informational(raw){ctx=context.WithValue(ctx,intentKey{},true)}
- if plainWeb(raw){ctx=context.WithValue(ctx,objectKey{},objectRequirements(raw,l))}
+ if plainWeb(raw){
+  intent:=classifyIntent(raw);if intent==intentInformation{ctx=context.WithValue(ctx,intentKey{},true)}
+  ctx=context.WithValue(ctx,webIntentKey{},intent)
+  ctx=context.WithValue(ctx,objectKey{},objectRequirements(raw,l))
+  ctx=context.WithValue(ctx,originalTermsKey{},originalTerms(raw,l))
+ }
  variants:=webVariants(raw,l)
  var firstErr error;successful:=false
  for i,q:=range variants{
@@ -107,7 +112,9 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
 
 // ProductIntent deliberately avoids informational questions and strict operators.
 func ProductIntent(raw string)bool{
- if !plainWeb(raw)||informational(raw){return false}
+ if !plainWeb(raw)||informational(raw)||containsConstraint(raw){return false}
+ if in:=classifyIntent(raw);in==intentRental||in==intentLocal||in==intentNavigation{return false}
+ for _,w:=range rankTokens(raw){if topicWord(w)=="realestate"{return false}}
  w:=rankTokens(raw);return len(w)>0&&len(w)<=8
 }
 func ProductQuery(raw string)string{return productQueryWithLexicon(raw,nil)}
