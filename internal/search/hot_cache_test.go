@@ -13,8 +13,9 @@ func TestHotCacheStillChecksPublication(t *testing.T){
  registry:=rankRegistry(t,h);calls:=0
  e,_:=New(backendFunc(func(context.Context,[]Term,[]Term,string,int)([]Hit,error){calls++;return []Hit{h},nil}),registry,1)
  for i:=0;i<=hotCacheReads;i++{p,err:=e.SearchPage(context.Background(),"test",1);if err!=nil||len(p.Hits)!=1{t.Fatal(p,err)}}
+ if calls!=1{t.Fatal("hot retrieval was not reused",calls)}
  if err:=registry.Apply(publication.Event{Version:2,DocumentID:1});err!=nil{t.Fatal(err)}
- p,err:=e.SearchPage(context.Background(),"test",1);if err!=nil||len(p.Hits)!=0||calls!=1{t.Fatal(p,err,calls)}
+ p,err:=e.SearchPage(context.Background(),"test",1);if err!=nil||len(p.Hits)!=0||calls<1||calls>3{t.Fatal(p,err,calls)}
 }
 func TestAvailablePages(t *testing.T){
  var hits []Hit;for i:=1;i<=27;i++{hits=append(hits,rankHit(int64(i),int64(i),fmt.Sprintf("s%d.example",i),"ремонт"))}

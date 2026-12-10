@@ -89,7 +89,7 @@ body.search-page .results{max-width:1340px;width:100%;margin:0 auto;padding:26px
 .result-card h2 a:hover,.product-card h3 a:hover{text-decoration:underline}
 .snippet{font-size:14px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere;margin:0}
 .result-card .snippet{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-mark{color:inherit;background:transparent;font-weight:720}
+mark {color:inherit;background:transparent;font-weight:720}
 .notice{color:var(--ink);border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:15px 16px;margin:12px 0 20px;overflow-wrap:anywhere;font-size:14px}
 .notice a{font-weight:650}
 .index-coverage{min-width:0;margin-top:7px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:19px 21px}

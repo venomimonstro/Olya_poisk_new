@@ -26,6 +26,6 @@ func TestSuggestionRendering(t *testing.T){
   s:=&suggestionStub{result:search.SearchResult{Hits:tc.hits,Suggestion:tc.suggestion},err:tc.err};h,e:=New(s);if e!=nil{t.Fatal(e)}
   w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=ghbdtn",nil));body:=w.Body.String()
   if w.Code!=tc.status||s.calls!=1||strings.Contains(body,"Возможно, вы имели в виду:")!=tc.visible||!strings.Contains(body,`value="ghbdtn"`){t.Fatal(w.Code,body)}
-  if tc.visible{m:=regexp.MustCompile(`href="(/search\?q=[^"]+)"`).FindStringSubmatch(body);if len(m)!=2{t.Fatal(body)};u,e:=url.Parse(html.UnescapeString(m[1]));if e!=nil||u.Query().Get("q")!=tc.suggestion||len(u.Query())!=1{t.Fatal(m,e)}}
+  if tc.visible{m:=regexp.MustCompile(`<p class="notice">Возможно, вы имели в виду: <a href="(/search\?q=[^"]+)"`).FindStringSubmatch(body);if len(m)!=2{t.Fatal(body)};u,e:=url.Parse(html.UnescapeString(m[1]));if e!=nil||u.Query().Get("q")!=tc.suggestion||len(u.Query())!=1{t.Fatal(m,e)}}
  })}
 }
