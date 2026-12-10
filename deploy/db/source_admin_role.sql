@@ -12,4 +12,5 @@ GRANT SELECT ON crawl.seed_audit TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.import_archive(bigint,bigint,text,text,jsonb,text),crawl.withdraw_archive(bigint,bigint,text,text) TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.import_source_batch(text[],text,boolean,integer) TO oly_source_admin;
 GRANT EXECUTE ON FUNCTION crawl.site_passport(bigint) TO oly_source_admin;
+GRANT EXECUTE ON FUNCTION crawl.source_quality_rejections(bigint) TO oly_source_admin;
 COMMIT;
