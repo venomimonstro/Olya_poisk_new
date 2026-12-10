@@ -106,6 +106,20 @@ func saveCatalog(dir string,j CatalogJob)error{
  d,e:=os.Open(dir);if e!=nil{return e};defer d.Close();return d.Sync()
 }
 var errCatalogQueued=errors.New("catalog already queued")
+func controlCatalog(dir,action string)error{
+ if action!="retry"&&action!="cancel"{return ErrInvalid}
+ f,e:=catalogLock(dir);if e!=nil{return e};defer f.Close()
+ j,e:=loadCatalog(dir);if e!=nil{return e}
+ switch action{
+ case "retry":
+  j.State="queued";j.RetryAt=time.Time{}
+  if j.Group=="auto"&&j.Provider=="liveinternet"&&strings.Contains(j.Message,"429"){j.Provider="rambler";j.NextURL=fallbackAutoURL}
+  j.Message="Повтор запрошен оператором"
+ case "cancel":
+  j.State="cancelled";j.RetryAt=time.Time{};j.Message="Импорт отменён оператором"
+ }
+ return saveCatalog(dir,j)
+}
 func startCatalog(dir,raw string,limit int)error{
  j,err:=parseCatalogURL(strings.TrimSpace(raw));if err!=nil||limit<1||limit>30000{return ErrInvalid}
  f,e:=catalogLock(dir);if e!=nil{return e};defer f.Close()
