@@ -119,6 +119,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    finishParagraph()
    out.Input.Title=title.String();if strings.TrimSpace(out.Input.Title)==""{out.Input.Title=firstHeading.String()};out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
+   out.Input.Facts=structured.Facts(source)
    if balanced&&mainDepth==0&&chromeDepth==0&&chrome.Len()>=64&&chrome.Len()<4096{sum:=sha256.Sum256([]byte(strings.Join(strings.Fields(chrome.String())," ")));out.TemplateHash=append([]byte(nil),sum[:]...)}
    out.Links=append(preferredLinks,chromeLinks...);if len(out.Links)>MaxLinks{out.Links=out.Links[:MaxLinks]};if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}

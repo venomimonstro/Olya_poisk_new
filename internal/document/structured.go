@@ -29,6 +29,8 @@ type StructuredDetector struct {
  blocks,products int
  sku string
  incomplete bool
+ product,organization,service,article map[string]any
+ organizations,services,articles int
 }
 var skuPattern=regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
@@ -79,6 +81,10 @@ func(d *StructuredDetector) inspect(v any,inherited bool,depth int){
   mask:=0
   switch types:=x["@type"].(type){case []any:for _,t:=range types{mask|=schemaType(t)};default:mask=schemaType(types)}
   d.mask|=mask
+  if mask&SchemaProduct!=0{d.product=x}
+  if mask&(SchemaOrganization|SchemaLocalBusiness)!=0{d.organizations++;d.organization=x}
+  if mask&SchemaService!=0{d.services++;d.service=x}
+  if mask&SchemaArticle!=0{d.articles++;d.article=x}
   if mask&SchemaProduct!=0{
    d.products++;sku,_:=x["sku"].(string);if d.products==1&&skuPattern.MatchString(sku){d.sku=sku}else{d.sku=""}
   }

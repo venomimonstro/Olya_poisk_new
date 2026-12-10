@@ -54,6 +54,11 @@ SELECT count(*) AS sampled_documents,count(DISTINCT content_hash) AS distinct_te
  count(*) FILTER(WHERE canonical_hash<>'') AS with_canonical_hint,
  count(*) FILTER(WHERE (schema_types & 1)=1) AS protected_product_pages
  FROM sample;
+\echo === STRUCTURED FACTS: UP TO 5000 PUBLISHED REVISIONS ===
+WITH sample AS (SELECT r.structured_facts AS f FROM corpus.documents d JOIN corpus.revisions r ON r.id=d.published_revision_id WHERE d.allowed AND NOT d.crawl_hidden ORDER BY d.id DESC LIMIT 5000)
+SELECT count(*) AS sampled,count(*) FILTER(WHERE f<>'{}'::jsonb) AS with_facts,
+ count(*) FILTER(WHERE f ? 'price') AS price_observations,count(*) FILTER(WHERE f ? 'address') AS addresses,
+ count(*) FILTER(WHERE f ? 'published') AS dates,count(*) FILTER(WHERE f ? 'service') AS services FROM sample;
 \echo === SOURCE COVERAGE AND RETAINED SLOT PRESSURE ===
 SELECT o.origin,o.discovery_limit,count(j.id) AS retained,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='queued') AS queued_pages,count(j.id) FILTER(WHERE j.sitemap_depth=0 AND j.state='done') AS completed_pages
 FROM crawl.origins o LEFT JOIN crawl.jobs j ON j.origin_id=o.id WHERE o.allowed AND o.index_approved GROUP BY o.id,o.origin,o.discovery_limit ORDER BY retained DESC LIMIT 50;

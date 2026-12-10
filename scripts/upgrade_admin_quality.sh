@@ -85,6 +85,8 @@ echo "=== QUALITY GATE SCHEMA AND ROLE CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_quality_gate.sql
 echo "=== DUPLICATE SIGNAL SCHEMA AND ROLE CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_duplicate_signals.sql
+echo "=== STRUCTURED FACTS CHECK ==="
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_structured_facts.sql
 STOPPED=1
 if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
 systemctl stop oly-catalog.service || true

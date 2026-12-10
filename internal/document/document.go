@@ -26,6 +26,7 @@ type Input struct{
  Headings,CMS string
  CMSConfidence int
  SchemaTypes int
+ Facts Facts
 }
 type Prepared struct{
  HeadingProfile string
@@ -34,6 +35,7 @@ type Prepared struct{
  Headings,CMS string
  CMSConfidence int
  SchemaTypes int
+ FactsJSON string
  ContentHash [32]byte
  RevisionHash [32]byte
  SimHash uint64
@@ -67,6 +69,7 @@ func Prepare(in Input)(Prepared,error){
  if in.SchemaTypes<0||in.SchemaTypes & ^SchemaMask!=0{return p,errors.New("invalid schema evidence")}
  if in.SchemaTypes!=0&&p.EntityKey!=""&&(in.SchemaTypes&SchemaProduct==0||!structuredProductKey.MatchString(p.EntityKey)){return p,errors.New("invalid product evidence")}
  p.SchemaTypes=in.SchemaTypes
+ if p.FactsJSON,e=in.Facts.encode(p.SchemaTypes);e!=nil{return p,e}
  if p.HeadingProfile,e=in.HeadingStructure.Encode();e!=nil{return p,e}
  if p.Body==""{return p,errors.New("empty document body")}
  hint,e:=clean(in.SnippetHint,2048);if e!=nil{return p,e}
@@ -78,6 +81,7 @@ func Prepare(in Input)(Prepared,error){
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
  if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
  if p.CanonicalHash!=""{fields=append(fields,"aionet-canonical-v1",p.CanonicalHash)}
+ if p.FactsJSON!="{}"{fields=append(fields,"aionet-facts-v1",p.FactsJSON)}
  for _,s:=range fields{
   var n [8]byte;binary.BigEndian.PutUint64(n[:],uint64(len(s)));h.Write(n[:]);h.Write([]byte(s))
  }

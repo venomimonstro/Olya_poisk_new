@@ -11,7 +11,7 @@ GRANT UPDATE(budget_day,reserved_count,next_at) ON crawl.http_budget TO oly_craw
 GRANT SELECT ON corpus.documents,corpus.revisions,corpus.contents,corpus.index_outbox,corpus.publication_clock TO oly_crawl;
 GRANT INSERT(origin_id,url,url_hash,allowed) ON corpus.documents TO oly_crawl;
 GRANT UPDATE(latest_revision_id,published_revision_id,crawl_hidden,policy_version,last_checked_at) ON corpus.documents TO oly_crawl;
-GRANT INSERT(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key,heading_profile,profile_version,page_kind,script_group,quality_flags,token_count,simhash,canonical_hash) ON corpus.revisions TO oly_crawl;
+GRANT INSERT(document_id,content_hash,revision_hash,policy_version,origin_policy_version,title,description,snippet,headings,cms,cms_confidence,schema_types,product_key,heading_profile,profile_version,page_kind,script_group,quality_flags,token_count,simhash,canonical_hash,structured_facts) ON corpus.revisions TO oly_crawl;
 GRANT INSERT(hash,codec,raw_size,payload) ON corpus.contents TO oly_crawl;
 GRANT INSERT(revision_id) ON corpus.index_outbox TO oly_crawl;
 GRANT SELECT,INSERT,UPDATE ON corpus.link_observations TO oly_crawl;
