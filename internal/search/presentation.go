@@ -81,8 +81,9 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  data,err:=e.presentation.Load(child,refs)
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
-  for i:=range candidates{if navigationNoise(candidates[i].hit.Snippet){candidates[i].hit.Snippet=""}}
-  return candidates
+  out:=candidates[:0]
+  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+4*title+1.5*path+.4*snippet;out=append(out,v)}
+  sortScores(out);return out
  }
  out:=candidates[:0]
  for i,v:=range candidates{
@@ -111,8 +112,8 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
 func strictBrandQuery(p Plan)bool{
  if len(p.Branches)!=1||len(p.Branches[0])!=1||p.Site!=""||len(p.Excluded)>0{return false}
  w:=p.Branches[0][0].Text;if len(w)<2||len(w)>20{return false}
- for _,r:=range w{if r<'a'||r>'z'{return false}}
- return true
+ switch w{case "bmw","mercedes","toyota","volkswagen","hyundai","kia","audi","ford","nissan","honda","mazda","skoda","renault","peugeot","subaru","volvo","porsche","lexus","chery","geely","haval":return true}
+ return false
 }
 func contextMultiplier(p Plan,v Presentation)float64{
  // Only an explicit geographic word in the query is a location signal.
@@ -131,7 +132,11 @@ func contextMultiplier(p Plan,v Presentation)float64{
   }
   if next!=""{if region!=""&&region!=next{return 1};region=next}
  }}}
- if region==""{return 1}
- if v.Region==region{return 1.35}
- return 1
+ factor:=1.0
+ if region!=""&&v.Region==region{factor*=1.35}
+ if len(p.Branches)==1{for _,term:=range p.Branches[0]{for _,word:=range strings.Fields(term.Text){
+  category:="";switch word{case "bmw","mercedes","toyota","авто","автомобиль","автосервис","автозапчасти":category="Авто и мото";case "квартира","ипотека","недвижимость":category="Недвижимость";case "стоматология","клиника","врач":category="Здоровье";case "репетитор","университет","обучение":category="Образование";case "маникюр","косметолог":category="Красота";case "ресторан","кафе","рецепт":category="Еда и рестораны"}
+  if category!=""&&category==v.Category{return factor*1.15}
+ }}}
+ return factor
 }

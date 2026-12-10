@@ -35,4 +35,24 @@ SELECT count(*) AS sample_size,count(*) FILTER(WHERE title='') AS empty_title,
  count(*) FILTER(WHERE token_count<20) AS short_content,
  count(*) FILTER(WHERE (quality_flags & 2)<>0) AS repetitive
  FROM sample;
+\echo === SOURCE PROFILES: UP TO 100 MOST RECENT APPROVED ORIGINS ===
+SELECT o.origin,c.category,c.region,c.sample_count
+FROM crawl.source_contexts(ARRAY(SELECT id FROM crawl.origins WHERE allowed AND index_approved ORDER BY id DESC LIMIT 100)) c
+JOIN crawl.origins o ON o.id=c.origin_id
+ORDER BY c.sample_count DESC,o.origin;
+\echo === CRAWL PATH MIX: LATEST 5000 JOBS ===
+WITH sample AS (SELECT origin_id,url,state,sitemap_depth FROM crawl.jobs ORDER BY id DESC LIMIT 5000),
+routes AS (
+ SELECT o.origin,CASE WHEN j.sitemap_depth>0 THEN 'sitemap'
+ WHEN split_part(j.url,'?',1) ~* '/(tag|tags|author|authors|archive|archives|page|pages|category|about|contacts|contact|privacy|terms|policy|agreement|delivery|payment|help|faq)(/|[.]|$)' THEN 'service_or_listing'
+ WHEN split_part(j.url,'?',1) ~ '^https?://[^/]+/? THEN 'home'
+ ELSE 'content_or_unknown' END AS route,j.state FROM sample j JOIN crawl.origins o ON o.id=j.origin_id)
+SELECT origin,route,state,count(*) FROM routes GROUP BY origin,route,state ORDER BY count(*) DESC LIMIT 60;
+\echo === ACTUAL RECENT INDEXED TITLES AND URLS: UP TO 40 ===
+SELECT left(split_part(d.url,'?',1),170) AS url,left(r.title,130) AS title,
+ corpus.context_category(r.title,r.description,r.headings) AS category,
+ corpus.context_region(r.title,r.description) AS geo,
+ r.token_count,(r.snippet LIKE '%{{%') AS template_noise
+FROM corpus.documents d JOIN corpus.revisions r ON r.id=d.published_revision_id
+WHERE d.allowed AND NOT d.crawl_hidden ORDER BY d.id DESC LIMIT 40;
 COMMIT;

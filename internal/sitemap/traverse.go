@@ -65,7 +65,13 @@ func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Tim
   return sampler.Add(entry)
  });if e!=nil{return Traversal{},e}
  groups,_:=sampler.Groups()
- for round:=0;round<2;round++{for _,g:=range groups{if round<len(g.Entries)&&len(out.Pages)<MaxPages{out.Pages=append(out.Pages,g.Entries[round].Location)}}}
+ // Keep the rotating strata, but admit useful content before service routes.
+ var choices []string
+ for round:=0;round<2;round++{for _,g:=range groups{if round<len(g.Entries){choices=append(choices,g.Entries[round].Location)}}}
+ priority:=func(raw string)int{u,e:=url.Parse(raw);if e!=nil{return 0};return discovery.ContentPriority(u)}
+ sort.SliceStable(choices,func(i,j int)bool{return priority(choices[i])>priority(choices[j])})
+ if len(choices)>MaxPages{explore:=choices[MaxPages-1:];sort.SliceStable(explore,func(i,j int)bool{return groupLess(epoch,explore[i],explore[j])});choices=choices[:MaxPages]}
+ out.Pages=choices
  if recent.Location!=""{
   found:=false;for _,v:=range out.Pages{if v==recent.Location{found=true;break}}
   if !found{if len(out.Pages)==MaxPages{out.Pages=out.Pages[:MaxPages-1]};out.Pages=append(out.Pages,recent.Location)}

@@ -81,11 +81,16 @@ RETURNS TABLE(origin_id bigint,category text,region text,sample_count bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
  IF p_ids IS NULL OR array_ndims(p_ids) IS DISTINCT FROM 1 OR cardinality(p_ids) NOT BETWEEN 1 AND 200 THEN RAISE EXCEPTION 'invalid context batch'; END IF;
- RETURN QUERY SELECT o.id,
- coalesce((SELECT s.category FROM crawl.page_contexts(o.id) s WHERE s.category<>'Не определена' GROUP BY s.category ORDER BY count(*) DESC,s.category LIMIT 1),'Не определена'),
- coalesce((SELECT CASE WHEN count(DISTINCT s.region)>1 THEN 'Несколько регионов' ELSE max(s.region) END FROM crawl.page_contexts(o.id) s WHERE s.region<>'Не определена'),'Не определена'),
- (SELECT count(*) FROM crawl.page_contexts(o.id))
- FROM crawl.origins o WHERE o.id=ANY(p_ids);
+ RETURN QUERY SELECT o.id,coalesce(x.topic,'Не определена'),coalesce(x.geo,'Не определена'),x.n
+ FROM crawl.origins o CROSS JOIN LATERAL (
+ WITH sample AS MATERIALIZED (SELECT * FROM crawl.page_contexts(o.id)),
+ counts AS (SELECT s.category,count(*) AS n FROM sample s WHERE s.category<>'Не определена' GROUP BY s.category),
+ leaders AS (SELECT c.category,c.n FROM counts c WHERE c.n=(SELECT max(z.n) FROM counts z))
+ SELECT (SELECT CASE WHEN count(*)=1 THEN max(l.category) END FROM leaders l) AS topic,
+ (SELECT CASE WHEN bool_or(s.region='Россия / федеральный') THEN 'Россия / федеральный'
+  WHEN count(DISTINCT s.region)>1 THEN 'Несколько регионов' ELSE max(s.region) END FROM sample s WHERE s.region<>'Не определена') AS geo,
+ (SELECT count(*) FROM sample) AS n
+ ) x WHERE o.id=ANY(p_ids);
 END $$;
 REVOKE ALL ON FUNCTION corpus.search_context(bigint[]),crawl.page_contexts(bigint),crawl.source_contexts(bigint[]) FROM PUBLIC;
 ALTER FUNCTION corpus.search_context(bigint[]) OWNER TO oly_presentation_gate;
