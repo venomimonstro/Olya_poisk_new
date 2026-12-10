@@ -15,6 +15,7 @@ import (
  "mime"
  "net"
  "net/http"
+ "net/http/httputil"
  "net/url"
  "strconv"
  "strings"
@@ -31,14 +32,17 @@ type AdminBackend interface{
  PendingReviews(context.Context,int64,int)([]Review,error)
  DecideReview(context.Context,int64,string,string)(string,error)
 }
-type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{};opsPath string; proxyHost,proxyOrigin string}
+type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;slots chan struct{};opsPath string; proxyHost,proxyOrigin string; chatProxy *httputil.ReverseProxy}
 func NewAdmin(s AdminBackend,host,secret string)(*Admin,error){
  h,p,e:=net.SplitHostPort(host);port,pe:=strconv.Atoi(p)
  if s==nil||e!=nil||pe!=nil||port<1||port>65535||h!="127.0.0.1"||len(secret)<32||len(secret)>128||strings.TrimSpace(secret)!=secret{return nil,ErrInvalid}
  // Stable, domain-separated token derived from the high-entropy operator secret.
  // Exact Origin, Basic auth and constant-time comparison remain mandatory.
  mac:=hmac.New(sha256.New,[]byte(secret));mac.Write([]byte("aionet/sourceadmin/csrf/v2"))
- return &Admin{s,host,"http://"+host,hex.EncodeToString(mac.Sum(nil)),sha256.Sum256([]byte(secret)),make(chan struct{},2),"","",""},nil
+ target,_:=url.Parse("http://127.0.0.1:8092")
+ proxy:=httputil.NewSingleHostReverseProxy(target)
+ proxy.ErrorHandler=func(w http.ResponseWriter,r *http.Request,e error){log.Printf("ai admin proxy unavailable: %v",e);http.Error(w,"Оля AI временно недоступна.",503)}
+ return &Admin{store:s,host:host,origin:"http://"+host,csrf:hex.EncodeToString(mac.Sum(nil)),password:sha256.Sum256([]byte(secret)),slots:make(chan struct{},2),chatProxy:proxy},nil
 }
 // SetProxyOrigin enables exactly one explicitly configured HTTPS origin.
 func(h *Admin) SetProxyOrigin(raw string) error {
@@ -78,6 +82,14 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
  for _,header:=range []string{"Forwarded","X-Forwarded-For","X-Forwarded-Host","X-Forwarded-Proto","X-Real-IP","X-Aionet-Edge"}{if len(r.Header.Values(header))!=0{log.Printf("admin forbidden proxy header: %s",header);http.Error(w,"Запрос отклонён: неожиданный заголовок прокси.",403);return}}
  u,p,ok:=r.BasicAuth();digest:=sha256.Sum256([]byte(p))
  if !ok||len(p)>128||u!="operator"||subtle.ConstantTimeCompare(digest[:],h.password[:])!=1{w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
+ if r.Method=="GET"&&(r.URL.Path=="/ai-admin"||r.URL.Path=="/ai-admin/history"||r.URL.Path=="/ai/style.css"){
+  if h.chatProxy==nil{http.Error(w,"Оля AI временно недоступна.",503);return}
+  h.chatProxy.ServeHTTP(w,r);return
+ }
+ if r.Method=="POST"&&(r.URL.Path=="/ai-admin"||r.URL.Path=="/ai-admin/history"){
+  if h.chatProxy==nil{http.Error(w,"Оля AI временно недоступна.",503);return}
+  h.chatProxy.ServeHTTP(w,r);return
+ }
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
  searchURL:="http://127.0.0.1:8080/";if h.proxyOrigin!=""{if u,e:=url.Parse(h.proxyOrigin);e==nil{searchURL="http://"+u.Hostname()+"/"}}
