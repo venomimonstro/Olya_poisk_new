@@ -57,10 +57,19 @@ SET LOCAL statement_timeout='45s';
 -- Existing seed_source takes this lock. Acquire it before origin locks
 -- to preserve the same ordering as the live frontier.
 SELECT singleton FROM crawl.capacity WHERE singleton FOR UPDATE;
-SET LOCAL ROLE oly_source_admin;
 CREATE TEMP TABLE seed_input(origin text PRIMARY KEY) ON COMMIT DROP;
 INSERT INTO seed_input VALUES {values};
 CREATE TEMP TABLE seed_result(status text NOT NULL) ON COMMIT DROP;
+-- Prevent a concurrent manual policy decision (including version-preserving
+-- limit edits) between the provenance check and the audited policy function.
+DO $lock_origins$
+BEGIN
+ PERFORM o.id FROM crawl.origins o JOIN seed_input i ON i.origin=o.origin ORDER BY o.id FOR UPDATE OF o;
+END
+$lock_origins$;
+GRANT SELECT ON seed_input TO oly_source_admin;
+GRANT SELECT,INSERT ON seed_result TO oly_source_admin;
+SET LOCAL ROLE oly_source_admin;
 DO $activate$
 DECLARE v record; site record; current_version bigint; outcome text;
 BEGIN

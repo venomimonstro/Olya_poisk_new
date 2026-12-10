@@ -13,7 +13,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $passport$
  AND r.indexed_at IS NOT NULL AND r.policy_version=d.policy_version AND r.origin_policy_version=o.policy_version
  ORDER BY (d.url=o.origin||'/') DESC,d.id LIMIT 50
  ), cms_counts AS (
- SELECT s.cms,count(*) AS n FROM sample s WHERE s.cms_confidence>=50 AND s.cms NOT IN ('','unknown') GROUP BY s.cms
+ SELECT s.cms,count(*) AS n FROM sample s WHERE s.cms_confidence>=1 AND s.cms NOT IN ('','unknown') GROUP BY s.cms
  ), script_counts AS (
  SELECT s.script_group,count(*) AS n FROM sample s WHERE s.profile_version=1 AND s.script_group<>'unknown' GROUP BY s.script_group
  )
