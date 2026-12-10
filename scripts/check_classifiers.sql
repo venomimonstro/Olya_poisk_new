@@ -1,4 +1,5 @@
-SELECT current_setting('server_encoding') AS encoding, current_setting('lc_ctype') AS locale;
+SELECT current_setting('server_encoding') AS encoding, current_setting('client_encoding') AS client_encoding;
+SELECT encode(convert_to('Москва','UTF8'),'hex') AS moscow_utf8;
 SELECT corpus.context_region('Москва','') AS direct_moscow, corpus.context_region('МОСКВА','') AS uppercase_moscow;
 SELECT corpus.context_category('BMW X5 — автомобиль','Обзор модели','') AS category,
  corpus.context_region('Автосервис в Москве','') AS region,

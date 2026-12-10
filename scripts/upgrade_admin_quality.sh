@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]] || { echo "Run as root" >&2; exit 1; }
 IP=$(python3 -c 'import ipaddress,sys; print(ipaddress.IPv4Address(sys.argv[1]))' "$1")
-export PAGER=cat PSQL_PAGER=cat
+export PAGER=cat PSQL_PAGER=cat PGCLIENTENCODING=UTF8
 export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonly SYSTEMD_PAGER=cat
 exec 9>/run/lock/aionet-admin-quality.lock
 flock -n 9 || { echo "Another upgrade is running" >&2; exit 1; }
@@ -71,7 +71,7 @@ echo "=== BACKUP DB ==="
 runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
 pg_restore --list "$BACKUP/aionet.dump" >/dev/null
 echo "=== APPLY ADDITIVE MIGRATIONS ==="
-env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 PGCLIENTENCODING=UTF8 \
  PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
