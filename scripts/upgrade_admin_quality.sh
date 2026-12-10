@@ -140,6 +140,13 @@ runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=of
 echo "=== CRAWL QUALITY AUDIT ==="
 AUDIT_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -P pager=off -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
+echo "=== WORKSPACE REGION UPDATE ==="
+WORKSPACE_OK=1
+if systemctl is-active --quiet oly-workspace.service; then
+ bash scripts/upgrade_workspace_region.sh || WORKSPACE_OK=0
+else
+ echo "Workspace not running; region settings available when separately deployed."
+fi
 echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
@@ -159,8 +166,8 @@ if [[ $SEARCH_OK != 1 ]]; then
  nginx -t || true
  systemctl status nginx --no-pager -l || true
 fi
-if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 ]]; then
- echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK. Inspect the failed stage above." >&2
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $WORKSPACE_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK workspace=$WORKSPACE_OK. Inspect the failed stage above." >&2
  exit 1
 fi
 echo "Admin: https://$IP:8443/"

@@ -1,0 +1,7 @@
+# Regional search
+
+The public search defaults to all Russia. The visitor can choose a city; the selection is preserved in the query URL and pagination. An explicit city in a query takes precedence over the selected city. Regional relevance is a soft multiplier, not an exclusion filter. The initial list includes 14 cities and Russia; an automatic IP-to-city database is not configured in the current preview.
+
+For a page with no clear geographic mention, the regional ranking lookup uses an exact-origin site profile. A currently verified Webmaster property can set a site-level region; expired or reset proof invalidates the preference. Conflicting owner preferences are ignored. Otherwise contact-page metadata with address markers takes priority, followed by two or more consistent published pages, then Russia. Existing metadata is sampled (up to 50 published pages); not all full addresses are extracted yet. One discovery slot can be used for a contact page from a home page. Explicit page geography is retained on regional searches.
+
+For larger indices, persist/cache site profiles and use validated structured addresses (PostalAddress, contact pages, local business records) instead of recalculating samples during ranking. The current bounded regional lookup has a deadline and falls back to ordinary ranking on read failure. Automatic visitor region detection needs a maintained local IP geo database and trusted proxy integration; do not infer a city from browser language or Russian TLD. Do not retain IP addresses for this feature.

@@ -14,6 +14,7 @@ import(
  "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/ai"
+ "github.com/venomimonstro/Olya_poisk_new/internal/search"
 )
 func validOrigin(s string)bool{
  u,e:=url.Parse(s);return e==nil&&u.Scheme=="https"&&u.Host!=""&&u.User==nil&&u.Path==""&&u.RawQuery==""&&!u.ForceQuery&&u.Fragment==""&&s=="https://"+u.Host
@@ -71,6 +72,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
  p:=chatPage{CSRF:v.CSRF,Registered:v.Registered};code:=200
  q:=r.URL.Query()
  if r.Method=="GET"{
+  if region,exists:=q["region"];exists{if len(region)!=1||!search.ValidRegion(region[0]){w.WriteHeader(400);return};q.Del("region")}
   if len(q)>1||len(q["id"])>1||len(q["q"])>1||len(q)>0&&q.Get("id")==""&&q.Get("q")==""{w.WriteHeader(400);return}
   p.ID=q.Get("id");p.Question=q.Get("q")
  }else{

@@ -102,7 +102,9 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/ask":
 		if h.options.AIOrigin == "" { http.NotFound(w,r); return }
-		q, ok := draftQuery(r.URL.RawQuery)
+		raw:=r.URL.RawQuery
+  if values,e:=url.ParseQuery(raw);e==nil{if region,exists:=values["region"];exists&&len(region)==1&&search.ValidRegion(region[0]){values.Del("region");raw=values.Encode()}}
+  q, ok := draftQuery(raw)
 		if !ok { http.Error(w,"Bad request",400); return }
 		if _, e := search.Parse(q); e != nil { http.Error(w,"Bad request",400); return }
 		http.Redirect(w,r,h.options.AIOrigin+"/workspace/ai?"+url.Values{"q":{q}}.Encode(),http.StatusSeeOther)
