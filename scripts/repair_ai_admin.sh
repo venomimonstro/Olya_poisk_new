@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Repair the private Olya AI admin runtime without replacing the search/nginx stack.
+set -Eeuo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $EUID == 0 ]] || { echo "Run as root" >&2; exit 1; }
+IP=$(python3 -c 'import ipaddress,sys; print(ipaddress.IPv4Address(sys.argv[1]))' "${1:?usage: repair_ai_admin.sh SERVER_IPV4}")
+export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonly SYSTEMD_PAGER=cat
+CERT=/etc/oly/tls/ip-preview.crt
+test -f "$CERT"
+test -f /etc/oly/secrets/source-admin/ui_password
+test -f /etc/oly/secrets/source-admin/postgres_dsn
+openssl x509 -in "$CERT" -noout -checkip "$IP"
+BUILD=$(mktemp -d)
+BACKUP="/root/aionet-ai-admin-backup-$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -m 700 "$BACKUP"
+SUCCESS=0
+restore(){
+ rc=$?
+ trap - EXIT
+ if [[ $SUCCESS == 0 ]]; then
+   set +e
+   echo "AI admin repair failed." >&2
+   journalctl -u oly-chat.service -u oly-source-admin.service -n 80 --no-pager >&2
+   if [[ -f "$BACKUP/oly-chat" ]]; then
+     install -o root -g root -m 0555 "$BACKUP/oly-chat" /usr/local/lib/aionet/oly-chat
+     systemctl restart oly-chat.service
+   fi
+ fi
+ rm -rf "$BUILD"
+ exit "$rc"
+}
+trap restore EXIT
+echo "=== TEST AND BUILD OLYA AI ==="
+go test -count=1 -tags olyzstd ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/sourceadmin
+go build -trimpath -tags olyzstd -o "$BUILD/oly-chat" ./cmd/oly-chat
+echo "=== ENSURE CHAT SCHEMA ==="
+NEED=$(runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT CASE WHEN to_regclass('ai.chat_settings') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='oly_chat') THEN 0 ELSE 1 END")
+if [[ "$NEED" == "1" ]]; then
+  runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
+  pg_restore --list "$BACKUP/aionet.dump" >/dev/null
+  env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+    PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
+    OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
+fi
+if ! id oly-chat >/dev/null 2>&1; then
+  useradd --system --user-group --no-create-home --shell /usr/sbin/nologin oly-chat
+fi
+install -d -o root -g root -m 0700 /etc/oly/secrets/chat
+python3 - <<'PY'
+import os,pathlib,secrets,subprocess,tempfile,urllib.parse
+src=urllib.parse.urlsplit(pathlib.Path('/etc/oly/secrets/source-admin/postgres_dsn').read_text().strip())
+if src.hostname!='127.0.0.1' or src.port!=55432 or src.path!='/aionet':
+    raise SystemExit('Unexpected PostgreSQL target')
+p=pathlib.Path('/etc/oly/secrets/chat/postgres_dsn')
+password=''
+if p.exists():
+    cur=urllib.parse.urlsplit(p.read_text().strip())
+    if cur.username=='oly_chat' and cur.hostname==src.hostname and cur.port==src.port and cur.path==src.path and cur.query==src.query:
+        password=urllib.parse.unquote(cur.password or '')
+if len(password)!=64 or any(c not in '0123456789abcdef' for c in password):
+    password=secrets.token_hex(32)
+sql="BEGIN; ALTER ROLE oly_chat LOGIN PASSWORD '"+password+"'; GRANT CONNECT ON DATABASE aionet TO oly_chat; COMMIT;\n"
+subprocess.run(['runuser','-u','postgres','--','psql','-X','-q','-p','55432','-d','aionet','-v','ON_ERROR_STOP=1'],input=sql,text=True,check=True)
+dsn=urllib.parse.urlunsplit((src.scheme,'oly_chat:'+password+'@'+src.hostname+':'+str(src.port),src.path,src.query,''))
+fd,tmp=tempfile.mkstemp(dir=p.parent)
+try:
+    with os.fdopen(fd,'w') as f:
+        os.fchmod(f.fileno(),0o600);f.write(dsn+'\n');f.flush();os.fsync(f.fileno())
+    os.replace(tmp,p)
+finally:
+    if os.path.exists(tmp): os.unlink(tmp)
+PY
+install -d -o root -g root -m 0755 /usr/local/lib/aionet
+if [[ -f /usr/local/lib/aionet/oly-chat ]]; then cp -a /usr/local/lib/aionet/oly-chat "$BACKUP/oly-chat"; fi
+install -o root -g root -m 0555 "$BUILD/oly-chat" /usr/local/lib/aionet/oly-chat.new
+mv -f /usr/local/lib/aionet/oly-chat.new /usr/local/lib/aionet/oly-chat
+printf 'CHAT_ORIGIN=https://%s\nCHAT_ADMIN_ORIGIN=https://%s:8443\n' "$IP" "$IP" > /etc/oly/chat-preview.env
+chmod 0600 /etc/oly/chat-preview.env
+install -m 0644 deploy/systemd/oly-chat.service /etc/systemd/system/oly-chat.service
+systemctl daemon-reload
+systemctl reset-failed oly-chat.service oly-source-admin.service
+systemctl enable --now oly-chat.service
+systemctl restart oly-source-admin.service
+echo "=== VERIFY LOCAL AI ADMIN ==="
+AUTH=$(printf 'operator:%s' "$(cat /etc/oly/secrets/source-admin/ui_password)" | base64 -w0)
+for n in $(seq 1 20); do
+  if curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS \
+     -H "Host: $IP:8443" -H "Authorization: Basic $AUTH" \
+     http://127.0.0.1:8092/ai-admin -o "$BUILD/local.html" && grep -q 'Polza AI' "$BUILD/local.html"; then break; fi
+  sleep 1
+done
+grep -q 'Polza AI' "$BUILD/local.html"
+echo "=== VERIFY THROUGH ADMIN HTTPS ==="
+curl --noproxy '*' --connect-timeout 2 --max-time 8 --cacert "$CERT" --resolve "$IP:8443:127.0.0.1" \
+  -fsS -H "Authorization: Basic $AUTH" "https://$IP:8443/ai-admin" -o "$BUILD/https.html"
+grep -q 'Polza AI' "$BUILD/https.html"
+systemctl is-active --quiet oly-chat.service
+systemctl is-active --quiet oly-source-admin.service
+SUCCESS=1
+echo "Olya AI admin is available: https://$IP:8443/ai-admin"
+echo "Backup: $BACKUP"
