@@ -1,7 +1,8 @@
 package websearch
 
 import (
-	"regexp"\n\t"strings"
+	"regexp"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
