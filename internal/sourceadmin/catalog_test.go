@@ -48,3 +48,17 @@ func TestCatalogCurrentAutoTargets(t *testing.T){
   if got:=catalogTarget(j);got!=tc.want{t.Fatalf("%s: %s",tc.raw,got)}
  }
 }
+
+
+func TestRamblerFallbackParser(t *testing.T){
+ raw:=[]byte(`<!doctype html><html><body>
+ <a href="https://www.exist.ru/">Exist</a>
+ <a href="https://www.zr.ru/">За рулем</a>
+ <a href="https://ads.sber.ru/stat">Статистика</a>
+ <a href="/navi?categoryId=1000&page=2">2</a>
+ </body></html>`)
+ sites,next,e:=parseRamblerCatalog(raw,fallbackAutoURL,2)
+ if e!=nil{t.Fatal(e)}
+ if strings.Join(sites,",")!="https://www.exist.ru,https://www.zr.ru"{t.Fatal(sites)}
+ if next!="https://top100.rambler.ru/navi?categoryId=1000&page=2"{t.Fatal(next)}
+}
