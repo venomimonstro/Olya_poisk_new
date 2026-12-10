@@ -31,7 +31,9 @@ var objectFamilies=[][]string{
  {"гостиниц","отел","hotel"},
  {"кроссовк","sneaker"},
  {"плать","dress"},
- {"стиральн"},
+ {"стиральн","washing"},
+ {"посудомоеч","dishwasher"},
+ {"швейн","sewing"},
  {"телефон","phone"},
  {"новостро","жилой"},
 }
@@ -60,8 +62,10 @@ func objectRequirements(raw string,l *Lexicon)objectRequirement{
  var out objectRequirement
  if !plainWeb(raw)||containsConstraint(raw){return out}
  seen:=map[string]bool{}
- for _,w:=range rankTokens(raw){
+ tokens:=rankTokens(raw)
+ for i,w:=range tokens{
   if len(out.groups)>=8{break}
+  if applianceMachine(tokens,i){continue}
   if queryNoise[w]||intentWord(w){continue}
   w=correctWebToken(w,l)
   if family:=objectFamily(w);family!=nil&&!seen[family[0]]{out.groups=append(out.groups,family);seen[family[0]]=true}
@@ -95,9 +99,9 @@ func objectEvidence(ctx context.Context,p Plan,h Hit,m Presentation)bool{
  for _,model:=range req.models{found:=false;for _,w:=range all{if normalizeModel(w)==model{found=true;break}};if !found{return false}}
  if req.topic=="realestate"||req.topic=="auto"{
   wanted,conflict:=false,false
-  for _,w:=range primary{t:=topicWord(w);if t==req.topic{wanted=true};if t=="realestate"&&req.topic=="auto"||t=="auto"&&req.topic=="realestate"{conflict=true}}
+  for i,w:=range primary{if applianceMachine(primary,i){continue};t:=topicWord(w);if t==req.topic{wanted=true};if t=="realestate"&&req.topic=="auto"||t=="auto"&&req.topic=="realestate"{conflict=true}}
   if !wanted{
-   for _,w:=range secondary{if topicWord(w)==req.topic{wanted=true;break}}
+   for i,w:=range secondary{if applianceMachine(secondary,i){continue};if topicWord(w)==req.topic{wanted=true;break}}
    if !wanted||conflict{return false}
    if req.topic=="realestate"&&m.Category=="Авто и мото"||req.topic=="auto"&&m.Category=="Недвижимость"{return false}
   }
@@ -124,4 +128,15 @@ func canonicalCarBrand(w string)string{
  if a:=brandAliases[w];a!=""{w=a}
  switch w{case "bmw","mercedes","toyota","volkswagen","hyundai","kia","audi","ford","nissan","honda","mazda","skoda","renault","peugeot","subaru","volvo","porsche","lexus","chery","geely","haval":return w}
  return ""
+}
+
+// "Стиральная машина" must not create an automotive object constraint.
+// Only disambiguate a known adjacent appliance qualifier.
+func applianceMachine(words []string,i int)bool{
+ if i<0||i>=len(words)||!strings.HasPrefix(words[i],"машин"){return false}
+ for _,j:=range []int{i-1,i+1}{
+  if j<0||j>=len(words){continue}
+  w:=words[j];if strings.HasPrefix(w,"стиральн")||strings.HasPrefix(w,"посудомоеч")||strings.HasPrefix(w,"швейн"){return true}
+ }
+ return false
 }

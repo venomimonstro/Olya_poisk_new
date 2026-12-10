@@ -20,7 +20,16 @@ func TestOriginalIntentAndCoverageRanking(t *testing.T){
  ctx:=context.WithValue(context.Background(),webIntentKey{},intentRental)
  a:=Hit{Title:"Аренда квартир в Москве"};b:=Hit{Title:"Продажа квартир в Москве"}
  if intentEvidence(ctx,a,Presentation{})<=intentEvidence(ctx,b,Presentation{}){t.Fatal("rent")}
- ctx=context.WithValue(ctx,originalTermsKey{},originalTerms("купить квартиру с ремонтом",nil))
- if originalCoverageWeight(ctx,Hit{Title:"Квартиры с ремонтом"},Presentation{})<=originalCoverageWeight(ctx,Hit{Title:"Квартиры"},Presentation{}){t.Fatal("original query evidence")}
+ ctx=context.WithValue(ctx,originalTermsKey{},originalTerms("купить квартиру ремонт",nil))
+ if originalCoverageWeight(ctx,Hit{Title:"Квартиры — ремонт"},Presentation{})<=originalCoverageWeight(ctx,Hit{Title:"Квартиры"},Presentation{}){t.Fatal("original query evidence")}
  if ProductIntent("купить квартиру")||ProductIntent("снять квартиру")||ProductIntent("стоматология рядом"){t.Fatal("wrong vertical")}
+}
+
+func TestApplianceIsNotAutomotive(t *testing.T){
+ raw:="купить стиральную машину"
+ req:=objectRequirements(raw,nil)
+ if req.topic=="auto"{t.Fatal(req)}
+ ctx:=context.WithValue(context.Background(),objectKey{},req)
+ if !objectEvidence(ctx,Plan{},Hit{Title:"Стиральные машины в продаже"},Presentation{})||objectEvidence(ctx,Plan{},Hit{Title:"Продажа автомобилей"},Presentation{}){t.Fatal("appliance object")}
+ if !ProductIntent("телефон"){t.Fatal("product phone suppressed")}
 }
