@@ -55,6 +55,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  authority:=rankprofile.NewStore(cfg.Authority)
  engine,err:=search.NewWithProfileStore(backend,r,cfg.Concurrency,authority);if err!=nil{return err}
  engine.SetLexicon(cfg.Lexicon)
+ engine.SetPresentationSource(search.PostgresPresentation{DB:db})
  if cfg.Linear!=nil{if cfg.Beta||!cfg.QualityRerank{return errors.New("LTR requires private quality profile")};if err=engine.SetLinearModel(cfg.Linear);err!=nil{return err}}
  if cfg.QualityRerank{engine.SetQualitySource(search.PostgresQuality{DB:db})}
  handler,err:=websearch.NewWithDirectory(engine,cfg.BusinessDB!=nil);if err!=nil{return err}
