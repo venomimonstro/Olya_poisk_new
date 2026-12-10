@@ -6,6 +6,7 @@ import(
  "encoding/binary"
  "errors"
  "math/bits"
+ "regexp"
  "strings"
  "strconv"
  "unicode"
@@ -34,8 +35,10 @@ type Prepared struct{
  TokenCount int
  Profile ContentProfile
 }
+var templateExpr=regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
 func clean(s string,limit int)(string,error){
  if !utf8.ValidString(s)||len(s)>limit{return "",errors.New("invalid text or size")}
+ s=templateExpr.ReplaceAllString(s," ")
  var b strings.Builder
  gap:=false
  for _,r:=range s{
@@ -61,7 +64,7 @@ func Prepare(in Input)(Prepared,error){
  if p.Body==""{return p,errors.New("empty document body")}
  p.ContentHash=sha256.Sum256([]byte(p.Body))
  h:=sha256.New()
- fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey,"aionet-content-profile-v1"}
+ fields:=[]string{p.Title,p.Description,p.Body,p.EntityKey,"aionet-content-profile-v1","aionet-text-presentation-v2"}
  if p.Headings!=""||p.CMS!=""{fields=append(fields,"aionet-signals-v1",p.Headings,p.CMS,string(rune('0'+p.CMSConfidence)))}
  if p.SchemaTypes!=0{fields=append(fields,"aionet-schema-v1",strconv.Itoa(p.SchemaTypes))}
  if p.HeadingProfile!=""{fields=append(fields,"aionet-heading-profile-v1",p.HeadingProfile)}
@@ -70,6 +73,7 @@ func Prepare(in Input)(Prepared,error){
  }
  copy(p.RevisionHash[:],h.Sum(nil))
  p.Snippet=p.Body
+ if len([]rune(p.Description))>=30&&p.Description!=p.Title{p.Snippet=p.Description}
  if len(p.Snippet)>2048{
   n:=2048;for !utf8.RuneStart(p.Snippet[n]){n--};p.Snippet=p.Snippet[:n]
  }

@@ -80,33 +80,35 @@ func highlight(text string, words map[string]bool) []textPart {
 var templateNoise = regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
 
 func displaySnippet(text string, words map[string]bool) string {
-	if text=="" || !utf8.ValidString(text) { return "" }
-	text=templateNoise.ReplaceAllString(text," ")
-	text=strings.Join(strings.Fields(text)," ")
-	if text=="" { return "" }
-	runes:=[]rune(text)
-	const maxRunes=260
-	if len(runes)<=maxRunes { return text }
-	lower:=strings.ToLower(text)
-	matchByte:=-1
-	for word:=range words {
-		if word=="" { continue }
-		if p:=strings.Index(lower, strings.ToLower(word)); p>=0 && (matchByte<0 || p<matchByte) { matchByte=p }
-	}
-	startRune:=0
-	if matchByte>0 { startRune=utf8.RuneCountInString(text[:matchByte])-55; if startRune<0 { startRune=0 } }
-	endRune:=startRune+maxRunes
-	if endRune>len(runes) { endRune=len(runes); startRune=endRune-maxRunes; if startRune<0 { startRune=0 } }
-	fragment:=strings.TrimSpace(string(runes[startRune:endRune]))
-	if startRune>0 {
-		if i:=strings.IndexRune(fragment,' '); i>=0 && i<len(fragment)-1 { fragment=strings.TrimSpace(fragment[i+1:]) }
-		fragment="…"+fragment
-	}
-	if endRune<len(runes) {
-		if i:=strings.LastIndex(fragment," "); i>20 { fragment=strings.TrimSpace(fragment[:i]) }
-		fragment+="…"
-	}
-	return fragment
+ if !utf8.ValidString(text){return ""}
+ text=strings.Join(strings.Fields(templateNoise.ReplaceAllString(text," "))," ")
+ if text==""{return ""}
+ const maxRunes=260
+ runes:=[]rune(text)
+ if len(runes)<=maxRunes{return text}
+ best:="";bestScore:=-1
+ start:=0
+ for i,r:=range runes{
+  if r!='.'&&r!='!'&&r!='?'&&r!='…'&&i!=len(runes)-1{continue}
+  if i+1<len(runes)&&!unicode.IsSpace(runes[i+1]){continue}
+  sentence:=strings.TrimSpace(string(runes[start:i+1]));start=i+1
+  n:=len([]rune(sentence));if n<25||n>maxRunes{continue}
+  score:=0;seen:=map[string]bool{}
+  for _,w:=range strings.FieldsFunc(strings.ToLower(sentence),func(r rune)bool{return !unicode.IsLetter(r)&&!unicode.IsDigit(r)}){
+   if words[w]&&!seen[w]{seen[w]=true;score++}
+  }
+  if score>bestScore{best,bestScore=sentence,score}
+ }
+ if bestScore>0{return best}
+ lower:=[]rune(strings.ToLower(text))
+ at:=-1
+ for word:=range words{q:=[]rune(strings.ToLower(word));if len(q)==0{continue};for i:=0;i+len(q)<=len(lower);i++{if string(lower[i:i+len(q)])==string(q){if at<0||i<at{at=i};break}}}
+ from:=0;if at>60{from=at-60}
+ end:=from+maxRunes;if end>len(runes){end=len(runes);from=end-maxRunes}
+ fragment:=strings.TrimSpace(string(runes[from:end]))
+ if from>0{if i:=strings.IndexRune(fragment,' ');i>=0&&i<len(fragment)-1{fragment=strings.TrimSpace(fragment[i+1:])};fragment="…"+fragment}
+ if end<len(runes){if i:=strings.LastIndex(fragment," ");i>20{fragment=strings.TrimSpace(fragment[:i])};fragment+="…"}
+ return fragment
 }
 
 func makeResults(hits []search.Hit, p search.Plan) []resultView {

@@ -49,7 +49,7 @@ func hasWord(s,w string)bool{for _,v:=range strings.Fields(strings.ToLower(s)){i
 func appendText(b *strings.Builder,s string,max int){
  if b.Len()>=max{return}
  s=strings.TrimSpace(s);if s==""{return}
- if b.Len()>0{b.WriteByte(' ')}
+ if b.Len()>0{if b.Len()+1>=max{return};b.WriteByte(' ')}
  left:=max-b.Len()
  if len(s)>left{n:=left;for n>0&&!utf8.RuneStart(s[n]){n--};s=s[:n]}
  b.WriteString(s)
@@ -72,7 +72,8 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
  base,e:=url.Parse(n);if e!=nil{return out,e}
  for _,v:=range headers.Values("X-Robots-Tag"){r,f:=directives(v);out.Restricted=out.Restricted||r;out.NoFollow=out.NoFollow||f}
  z:=html.NewTokenizer(bytes.NewReader(raw));z.SetMaxBuf(256<<10)
- var title,body,headings,focused,chrome strings.Builder
+ var title,body,headings,focused,chrome,firstHeading,headingText strings.Builder
+ var preferredLinks,chromeLinks []string
  mainDepth,chromeDepth:=0,0
  balanced:=true
  out.Input.HeadingStructure.Observed=true
@@ -91,10 +92,10 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
   if kind==html.ErrorToken{
    if z.Err()!=io.EOF{return Result{},z.Err()}
    if len(skip)>0||inTitle{return Result{},errors.New("incomplete HTML container")}
-   out.Input.Title=title.String();out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
+   out.Input.Title=title.String();if strings.TrimSpace(out.Input.Title)==""{out.Input.Title=firstHeading.String()};out.Input.Body=body.String();if balanced&&mainDepth==0&&chromeDepth==0&&focused.Len()>=160&&focused.Len()*4>=body.Len(){out.Input.Body=focused.String()};out.Input.Headings=headings.String();out.Input.CMS,out.Input.CMSConfidence=cms.Result()
    out.Input.SchemaTypes,out.Input.EntityKey=structured.Result(base.Scheme+"://"+base.Host)
    if balanced&&mainDepth==0&&chromeDepth==0&&chrome.Len()>=64&&chrome.Len()<4096{sum:=sha256.Sum256([]byte(strings.Join(strings.Fields(chrome.String())," ")));out.TemplateHash=append([]byte(nil),sum[:]...)}
-   if out.NoFollow{out.Links=nil}
+   out.Links=append(preferredLinks,chromeLinks...);if len(out.Links)>MaxLinks{out.Links=out.Links[:MaxLinks]};if out.NoFollow{out.Links=nil}
    if !out.Restricted&&strings.TrimSpace(out.Input.Body)==""{return Result{},errors.New("empty extracted body")}
    return out,nil
   }
@@ -127,20 +128,20 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
    }
    if tag=="link"&&hasWord(attr(t,"rel"),"stylesheet"){cms.Asset(base,attr(t,"href"))}
    switch tag{
-   case "script","style","template","noscript","svg","iframe","textarea","select":
+   case "script","style","template","noscript","svg","iframe","textarea","select","form","button":
     if kind==html.StartTagToken{skip=append(skip,tag)}
     continue
    case "title":inTitle=true
    case "body":inBody=true
    case "main","article":if inBody&&kind==html.StartTagToken{mainDepth++;if mainDepth>64{return Result{},errors.New("semantic nesting limit")}}
    case "nav","header","footer","aside":if inBody&&kind==html.StartTagToken{chromeDepth++;if chromeDepth>64{return Result{},errors.New("semantic nesting limit")}}
-   case "h1","h2","h3","h4","h5","h6":if inBody&&kind==html.StartTagToken{heading=tag;out.Input.HeadingStructure.Add(int(tag[1]-'0'))}
+   case "h1","h2","h3","h4","h5","h6":if inBody&&chromeDepth==0&&kind==html.StartTagToken{heading=tag;headingText.Reset();out.Input.HeadingStructure.Add(int(tag[1]-'0'))}
    case "link":
     if out.Canonical==""&&hasWord(attr(t,"rel"),"canonical"){out.Canonical=resolve(base,attr(t,"href"))}
    case "a":
     rel:=attr(t,"rel")
-    if len(out.Links)<MaxLinks&&!hasWord(rel,"nofollow")&&!hasWord(rel,"sponsored")&&!hasWord(rel,"ugc"){
-     link:=resolve(base,attr(t,"href"));if link!=""&&link!=source&&!seen[link]{seen[link]=true;out.Links=append(out.Links,link)}
+    if len(preferredLinks)+len(chromeLinks)<2*MaxLinks&&!hasWord(rel,"nofollow")&&!hasWord(rel,"sponsored")&&!hasWord(rel,"ugc"){
+     link:=resolve(base,attr(t,"href"));if link!=""&&link!=source&&!seen[link]{if chromeDepth==0&&len(preferredLinks)<MaxLinks{seen[link]=true;preferredLinks=append(preferredLinks,link)}else if chromeDepth>0&&len(chromeLinks)<64{seen[link]=true;chromeLinks=append(chromeLinks,link)}}
     }
    }
   case html.EndTagToken:
@@ -149,13 +150,13 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     skip=skip[:len(skip)-1]
    };continue}
    if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "nav","header","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
-   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{heading=""}
+   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{v:=strings.TrimSpace(headingText.String());if v!=""{if headings.Len()>0&&headings.Len()+2<document.MaxHeadings{headings.WriteString(" |")};appendText(&headings,v,document.MaxHeadings);if heading=="h1"&&firstHeading.Len()==0{appendText(&firstHeading,v,8192)}};heading="";headingText.Reset()}
   case html.TextToken:
    if len(skip)>0{
     if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
     continue
    }
-   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{appendText(&body,s,document.MaxBody);if mainDepth>0&&chromeDepth==0{appendText(&focused,s,document.MaxBody)};if chromeDepth>0{appendText(&chrome,s,4096)};if heading!=""{appendText(&headings,s,document.MaxHeadings)}}
+   s:=string(z.Text());if inTitle{appendText(&title,s,8192)}else if inBody{if chromeDepth==0{appendText(&body,s,document.MaxBody);if mainDepth>0{appendText(&focused,s,document.MaxBody)};if heading!=""{appendText(&headingText,s,2048)}}else{appendText(&chrome,s,4096)}}
   }
  }
  return Result{},errors.New("HTML token budget exceeded")
