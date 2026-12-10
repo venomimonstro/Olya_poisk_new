@@ -8,7 +8,7 @@ func WithRegion(ctx context.Context,v string)context.Context{if !ValidRegion(v){
 func selectedRegion(ctx context.Context)string{v,_:=ctx.Value(regionKey{}).(string);return v}
 func regionalBoost(ctx context.Context,p Plan,v Presentation)float64{
  region:=selectedRegion(ctx)
- if region==""||region=="Россия"{return 1}
+ if region==""||region=="Россия"||queryRegion(p)!=""{return 1}
  if v.Region==region{return 1.5}
  return 1
 }

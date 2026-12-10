@@ -60,7 +60,7 @@ echo "=== TEST AND BUILD ==="
 python3 -m unittest discover -s scripts -p test_check_crawl_preview.py
 python3 -m unittest discover -s scripts -p test_prepare_curlie_seeds.py
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
-go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg
+go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/htmltext ./internal/document ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
  go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"

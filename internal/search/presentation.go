@@ -22,7 +22,9 @@ func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revisi
  if p.DB==nil||len(refs)<1||len(refs)>100{return nil,ErrUnavailable}
  ids:=make([]int64,0,len(refs));wanted:=map[Revision]bool{}
  for _,r:=range refs{if r.DocumentID<=0||r.RevisionID<=0||wanted[r]{return nil,ErrUnavailable};wanted[r]=true;ids=append(ids,r.RevisionID)}
- rows,e:=p.DB.QueryContext(ctx,"SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context($1::bigint[])",ids);if e!=nil{return nil,e};defer rows.Close()
+ query:="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context($1::bigint[])"
+ if region:=selectedRegion(ctx);region!=""&&region!="Россия"{query="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context_regional($1::bigint[])"}
+ rows,e:=p.DB.QueryContext(ctx,query,ids);if e!=nil{return nil,e};defer rows.Close()
  out:=map[Revision]Presentation{}
  for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet,&v.Category,&v.Region);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048||len(v.Category)>64||len(v.Region)>64{return nil,ErrUnavailable};out[r]=v}
  return out,rows.Err()
@@ -79,6 +81,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  refs:=make([]Revision,0,len(candidates))
  for _,v:=range candidates{refs=append(refs,Revision{DocumentID:v.hit.DocumentID,RevisionID:v.hit.RevisionID})}
  child,cancel:=context.WithTimeout(ctx,100*time.Millisecond);defer cancel()
+ if region:=queryRegion(p);region!=""{child=WithRegion(child,region)}
  data,err:=e.presentation.Load(child,refs)
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
@@ -116,7 +119,7 @@ func strictBrandQuery(p Plan)bool{
  switch w{case "bmw","mercedes","toyota","volkswagen","hyundai","kia","audi","ford","nissan","honda","mazda","skoda","renault","peugeot","subaru","volvo","porsche","lexus","chery","geely","haval":return true}
  return false
 }
-func contextMultiplier(p Plan,v Presentation)float64{
+func queryRegion(p Plan)string{
  // Only an explicit geographic word in the query is a location signal.
  // Unknown/multiregional pages remain eligible; no inferred user location.
  region:=""
@@ -131,8 +134,12 @@ func contextMultiplier(p Plan,v Presentation)float64{
   case "самара","самаре":next="Самара"
   case "ростов","ростове":next="Ростов-на-Дону"
   }
-  if next!=""{if region!=""&&region!=next{return 1};region=next}
+  if next!=""{if region!=""&&region!=next{return ""};region=next}
  }}}
+ return region
+}
+func contextMultiplier(p Plan,v Presentation)float64{
+ region:=queryRegion(p)
  factor:=1.0
  if region!=""&&v.Region==region{factor*=1.35}
  if len(p.Branches)==1{for _,term:=range p.Branches[0]{for _,word:=range strings.Fields(term.Text){

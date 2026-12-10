@@ -31,6 +31,8 @@ func Select(source string,links []string)[]string{
  if len(choices)>PerDocument{
   // Retain one deterministic exploration slot, so unknown routes are not starved.
   best:=PerDocument-1;for i:=PerDocument;i<len(choices);i++{if choices[i].priority>=0&&string(choices[i].score[:])<string(choices[best].score[:]){best=i}}
+  // The home page may spend one exploration slot on an actual contact route.
+  if base.Path==""||base.Path=="/"{for i:=PerDocument-1;i<len(choices);i++{if u,e:=url.Parse(choices[i].url);e==nil&&isContactRoute(u.Path){best=i;break}}}
   choices[PerDocument-1]=choices[best];choices=choices[:PerDocument]
  }
  out:=make([]string,0,len(choices));for _,c:=range choices{out=append(out,c.url)};return out
@@ -74,4 +76,9 @@ func ContentPriority(u *url.URL)int{
  }
  if len(parts)>1{score++}
  if score>12{return 12};if score< -12{return -12};return score
+}
+
+func isContactRoute(raw string)bool{
+ for _,part:=range strings.Split(strings.ToLower(raw),"/"){switch part{case "contact","contacts","contact-us","kontakty","kontakti","контакты","адреса","addresses":return true}}
+ return false
 }
