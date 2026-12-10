@@ -1,8 +1,10 @@
 import tempfile
+import io
+import tarfile
 import pathlib
 import unittest
 from unittest.mock import patch
-from prepare_curlie_seeds import origin,main
+from prepare_curlie_seeds import origin,main,records
 
 class SeedsTests(unittest.TestCase):
     def test_origin(self):
@@ -20,3 +22,10 @@ class SeedsTests(unittest.TestCase):
                 main()
             self.assertEqual((output/"batch-0001.txt").read_text(),"https://example.ru\n")
             self.assertIn("CC BY 3.0",(output/"SOURCE.txt").read_text())
+    def test_streamed_archive(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=pathlib.Path(d)/"directory.tar.gz"
+            data="https://example.ru/\tОписание\n".encode("utf-8-sig")
+            with tarfile.open(path,"w:gz") as t:
+                info=tarfile.TarInfo("rdf-World-c.tsv");info.size=len(data);t.addfile(info,io.BytesIO(data))
+            self.assertEqual(list(records(path)),[["https://example.ru/","Описание"]])

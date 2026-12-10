@@ -11,7 +11,6 @@ import pathlib
 import re
 import sys
 import tarfile
-import io
 from urllib.parse import urlsplit
 
 EXCLUDED = ("yandex.ru","ya.ru","dzen.ru","google.ru","google.com","mail.ru","rambler.ru","vk.com","ok.ru","liveinternet.ru","2gis.ru")
@@ -44,8 +43,8 @@ def records(path):
                     continue
                 handle=archive.extractfile(member)
                 if handle is not None:
-                    with io.TextIOWrapper(handle,encoding="utf-8-sig",errors="strict",newline="") as stream:
-                        yield from csv.reader(stream,delimiter="\t")
+                    with handle:
+                        yield from csv.reader((line.decode("utf-8-sig" if i==0 else "utf-8") for i,line in enumerate(handle)),delimiter="\t")
     else:
         with path.open(encoding="utf-8-sig",newline="") as stream:
             yield from csv.reader(stream,delimiter="\t")

@@ -5,7 +5,6 @@ No website is contacted, approved, or represented as freshly verified.
 """
 import argparse
 import csv
-import io
 import json
 import pathlib
 import tarfile
@@ -54,8 +53,8 @@ def records(archive, suffix):
                 continue
             handle=t.extractfile(member)
             if handle is not None:
-                with io.TextIOWrapper(handle,encoding="utf-8-sig",errors="strict",newline="") as stream:
-                    yield from csv.reader(stream,delimiter="\t")
+                with handle:
+                    yield from csv.reader((line.decode("utf-8-sig" if i==0 else "utf-8") for i,line in enumerate(handle)),delimiter="\t")
 
 def host_key(value):
     h=urlsplit(value).hostname
