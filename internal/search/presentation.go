@@ -4,6 +4,7 @@ import (
  "context"
  "log"
  "regexp"
+ "net/url"
  "database/sql"
  "strings"
  "time"
@@ -13,7 +14,7 @@ import (
  "github.com/venomimonstro/Olya_poisk_new/internal/document"
 )
 
-type Presentation struct{Title,Description,Headings,HeadingProfile,Snippet string}
+type Presentation struct{Title,Description,Headings,HeadingProfile,Snippet,Category,Region string}
 type PresentationSource interface{Load(context.Context,[]Revision)(map[Revision]Presentation,error)}
 type PostgresPresentation struct{DB *sql.DB}
 
@@ -21,9 +22,9 @@ func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revisi
  if p.DB==nil||len(refs)<1||len(refs)>100{return nil,ErrUnavailable}
  ids:=make([]int64,0,len(refs));wanted:=map[Revision]bool{}
  for _,r:=range refs{if r.DocumentID<=0||r.RevisionID<=0||wanted[r]{return nil,ErrUnavailable};wanted[r]=true;ids=append(ids,r.RevisionID)}
- rows,e:=p.DB.QueryContext(ctx,"SELECT document_id,revision_id,title,description,headings,heading_profile,snippet FROM corpus.search_presentation($1::bigint[])",ids);if e!=nil{return nil,e};defer rows.Close()
+ rows,e:=p.DB.QueryContext(ctx,"SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context($1::bigint[])",ids);if e!=nil{return nil,e};defer rows.Close()
  out:=map[Revision]Presentation{}
- for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048{return nil,ErrUnavailable};out[r]=v}
+ for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet,&v.Category,&v.Region);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048||len(v.Category)>64||len(v.Region)>64{return nil,ErrUnavailable};out[r]=v}
  return out,rows.Err()
 }
 func(e *Engine)SetPresentationSource(s PresentationSource){e.presentation=s}
@@ -51,8 +52,8 @@ func choosePresentation(h Hit,v Presentation,p Plan)Hit{
  if title!=""{h.Title=title}
  desc:=strings.Join(strings.Fields(v.Description)," ")
  snippet:=strings.Join(strings.Fields(v.Snippet)," ")
- if usefulText(desc,30,600)&&!navigationNoise(desc){snippet=desc}
- if navigationNoise(snippet){snippet=""}
+ if usefulText(desc,30,600)&&!navigationNoise(desc)&&(presentationScore(desc,p)>=presentationScore(snippet,p)||navigationNoise(snippet)){snippet=desc}
+ if navigationNoise(snippet)||strings.Contains(snippet,"{{")||strings.Contains(snippet,"}}"){snippet=""}
  if len(snippet)<=2048{h.Snippet=snippet}
  return h
 }
@@ -65,7 +66,9 @@ func navigationNoise(s string)bool{
  // of shared separators between adjacent matches.
  words:=rankTokens(s);n:=0
  for _,w:=range words{if navTerms.MatchString(w){n++}}
- return n>=5&&n*5>=len(words)
+ // A flat legacy list can be longer than a modern description. Detect
+ // multiple independent menu signals even when the list is very long.
+ return n>=5&&(n*6>=len(words)||n>=8&&strings.Count(s,".")+strings.Count(s,"!")+strings.Count(s,"?")<=1)
 }
 func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored)[]scored{
  if len(candidates)==0{return candidates}
@@ -89,9 +92,46 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
   // Body-only matches are retained, but do not outrank topical results.
   topical:=presentationScore(v.hit.Title,p)
   supporting:=presentationScore(v.hit.Snippet,p)
-  v.score*=1+2.5*topical+.35*supporting
+  urlScore:=0.0;if u,err:=url.Parse(v.hit.URL);err==nil{urlScore=presentationScore(u.Path,p)}
+  v.score*=1+4*topical+1.5*urlScore+.4*supporting
+  v.score*=contextMultiplier(p,meta)
+  // A strong topical match belongs ahead of general portal pages. The
+  // original title is never rewritten to contain an invented query.
+  if topical==0&&urlScore==0&&supporting==0{v.score*=.2}
+  if strictBrandQuery(p)&&topical==0&&urlScore==0&&supporting==0{continue}
   out=append(out,v)
  }
  sortScores(out)
  return out
+}
+
+// Single Latin words such as BMW should not return pages with no visible
+// evidence whatsoever. Russian morphology, phrases and operators retain
+// ordinary lexical fallback.
+func strictBrandQuery(p Plan)bool{
+ if len(p.Branches)!=1||len(p.Branches[0])!=1||p.Site!=""||len(p.Excluded)>0{return false}
+ w:=p.Branches[0][0].Text;if len(w)<2||len(w)>20{return false}
+ for _,r:=range w{if r<'a'||r>'z'{return false}}
+ return true
+}
+func contextMultiplier(p Plan,v Presentation)float64{
+ // Only an explicit geographic word in the query is a location signal.
+ // Unknown/multiregional pages remain eligible; no inferred user location.
+ region:=""
+ for _,branch:=range p.Branches{for _,term:=range branch{for _,word:=range strings.Fields(term.Text){
+  next:="";switch word{
+  case "москва","москве","московский","московская","москвы","moscow":next="Москва"
+  case "петербург","петербурге","спб","петербурга":next="Санкт-Петербург"
+  case "казань","казани":next="Казань"
+  case "екатеринбург","екатеринбурге":next="Екатеринбург"
+  case "новосибирск","новосибирске":next="Новосибирск"
+  case "краснодар","краснодаре":next="Краснодар"
+  case "самара","самаре":next="Самара"
+  case "ростов","ростове":next="Ростов-на-Дону"
+  }
+  if next!=""{if region!=""&&region!=next{return 1};region=next}
+ }}}
+ if region==""{return 1}
+ if v.Region==region{return 1.35}
+ return 1
 }

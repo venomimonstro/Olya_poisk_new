@@ -76,7 +76,7 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
- "SELECT 1 WHERE to_regprocedure('corpus.search_presentation(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_presentation(bigint[])','EXECUTE')" | grep -qx 1
+ "SELECT 1 WHERE to_regprocedure('corpus.search_context(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_context(bigint[])','EXECUTE') AND has_function_privilege('oly_source_admin','crawl.source_contexts(bigint[])','EXECUTE')" | grep -qx 1
 CHANGED=1
 for name in oly-source oly-service; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"

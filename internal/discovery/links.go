@@ -14,7 +14,7 @@ import (
 
 const PerDocument=4
 const MaxInput=256
-type candidate struct{url string; score [32]byte}
+type candidate struct{url string; priority int; score [32]byte}
 
 func Select(source string,links []string)[]string{
  n,e:=registry.Normalize(source);if e!=nil||n!=source||len(links)>MaxInput{return nil}
@@ -25,10 +25,14 @@ func Select(source string,links []string)[]string{
   v,e:=registry.Normalize(raw);if e!=nil||v==source||seen[v]{continue}
   u,e:=url.Parse(v);if e!=nil||u.Scheme!=base.Scheme||u.Host!=base.Host||!plausible(u){continue}
   seen[v]=true
-  choices=append(choices,candidate{v,sha256.Sum256([]byte(source+"\x00"+v))})
+  choices=append(choices,candidate{v,ContentPriority(u),sha256.Sum256([]byte(source+"\x00"+v))})
  }
- sort.Slice(choices,func(i,j int)bool{return string(choices[i].score[:])<string(choices[j].score[:])})
- if len(choices)>PerDocument{choices=choices[:PerDocument]}
+ sort.Slice(choices,func(i,j int)bool{if choices[i].priority!=choices[j].priority{return choices[i].priority>choices[j].priority};return string(choices[i].score[:])<string(choices[j].score[:])})
+ if len(choices)>PerDocument{
+  // Retain one deterministic exploration slot, so unknown routes are not starved.
+  best:=PerDocument-1;for i:=PerDocument;i<len(choices);i++{if string(choices[i].score[:])<string(choices[best].score[:]){best=i}}
+  choices[PerDocument-1]=choices[best];choices=choices[:PerDocument]
+ }
  out:=make([]string,0,len(choices));for _,c:=range choices{out=append(out,c.url)};return out
 }
 func plausible(u *url.URL)bool{
@@ -51,4 +55,23 @@ func PageCandidate(source,raw string)string{
  n,e:=registry.Normalize(raw);if e!=nil||n==source{return ""}
  base,e:=url.Parse(source);if e!=nil{return ""};u,e:=url.Parse(n)
  if e!=nil||u.Scheme!=base.Scheme||u.Host!=base.Host||!plausible(u){return ""};return n
+}
+
+// ContentPriority is a weak URL-only discovery signal, not a publication
+// policy or a topic classifier. Preserve unknown routes for exploration.
+func ContentPriority(u *url.URL)int{
+ if u==nil{return 0}
+ parts:=strings.Split(strings.Trim(strings.ToLower(u.Path),"/"),"/")
+ score:=0
+ for _,seg:=range parts{
+  switch seg{
+  case "cars","auto","avto","catalog","models","model","brands","marki","marka","products","product","services","uslugi","articles","article","reviews","review","obzory","encyclopedia","wiki":score+=3
+  case "news","novosti","blog":score++
+  case "tag","tags","author","authors","archive","archives","page","pages","category":score-=3
+  case "about","contacts","contact","privacy","terms","policy","agreement","delivery","payment","help","faq":score-=5
+  }
+  if strings.Contains(seg,"-")&&len(seg)>=8{score+=2}
+ }
+ if len(parts)>1{score++}
+ if score>12{return 12};if score< -12{return -12};return score
 }
