@@ -36,6 +36,8 @@ type CatalogJob struct{
  Geo,Group,Period,RatingURL string
  StartPage int
  RetryAt time.Time
+ RobotsAt time.Time
+ RobotsText string
  Seen map[string]bool
  Pages map[string]bool
 }
@@ -82,7 +84,7 @@ func loadCatalog(dir string)(CatalogJob,error){
  var j CatalogJob
  f,e:=os.OpenFile(filepath.Join(dir,"job.json"),os.O_RDONLY|syscall.O_NOFOLLOW,0);if e!=nil{return j,e};defer f.Close()
  b,e:=io.ReadAll(io.LimitReader(f,8<<20));if e!=nil{return j,e};e=json.Unmarshal(b,&j)
- if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||j.Seen==nil||j.Pages==nil{return j,ErrInvalid}
+ if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||len(j.RobotsText)>crawlpolicy.MaxRobotsBytes||j.Seen==nil||j.Pages==nil{return j,ErrInvalid}
  if j.RatingURL==""{j.RatingURL=catalogURL;j.Geo="ru";j.Period="today";j.StartPage=1}
  spec,e:=parseCatalogURL(j.RatingURL);if e!=nil||j.Geo!=spec.Geo||j.Group!=spec.Group||j.Period!=spec.Period||j.StartPage!=spec.StartPage||j.Page<j.StartPage{return j,ErrInvalid}
  return j,nil
@@ -197,8 +199,12 @@ func parseCatalog(b []byte)([]string,error){
 // so interruption before checkpoint cannot duplicate a source.
 func RunCatalog(ctx context.Context,s Store)error{
  f,e:=catalogLock(catalogDir);if e!=nil{return e};defer f.Close()
- j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e};if j.State!="queued"{return nil}
+ j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e}
  now:=time.Now().UTC()
+ // Upgrade compatibility: old versions treated 429 as fatal. Resume only
+ // that known transient state; genuine policy/format errors remain stopped.
+ if j.State=="error"&&strings.Contains(j.Message,"HTTP 429"){j.State="queued";j.RetryAt=time.Time{};j.Message="Повтор после временного HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
+ if j.State!="queued"{return nil}
  if !j.RetryAt.IsZero()&&now.Before(j.RetryAt){return nil}
  fail:=func(msg string)error{j.State="error";j.Message=msg;j.RetryAt=time.Time{};log.Print(msg);return saveCatalog(catalogDir,j)}
  retry:=func(msg string,delay time.Duration)error{
@@ -208,11 +214,18 @@ func RunCatalog(ctx context.Context,s Store)error{
   return saveCatalog(catalogDir,j)
  }
  c:=catalogClient()
- raw,status,headers,e:=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
- if e!=nil{log.Printf("catalog robots: %v",e);return retry("robots.txt: временная сетевая ошибка",5*time.Minute)}
- if status==429{return retry("robots.txt: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
- if status==502||status==503||status==504{return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
- if status!=200{return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))}
+ var raw []byte
+ if j.RobotsText!=""&&!j.RobotsAt.IsZero()&&now.Sub(j.RobotsAt)<6*time.Hour{
+  raw=[]byte(j.RobotsText)
+ }else{
+  var status int;var headers http.Header
+  raw,status,headers,e=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
+  if e!=nil{log.Printf("catalog robots: %v",e);return retry("robots.txt: временная сетевая ошибка",5*time.Minute)}
+  if status==429{return retry("robots.txt: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
+  if status==502||status==503||status==504{return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
+  if status!=200{return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))}
+  j.RobotsText=string(raw);j.RobotsAt=now
+ }
  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
  target:=catalogTarget(j)
  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
