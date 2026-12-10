@@ -41,16 +41,32 @@ systemctl daemon-reload
 systemctl reset-failed oly-catalog.service oly-catalog.timer oly-source-admin.service
 systemctl restart oly-source-admin.service
 systemctl enable --now oly-catalog.timer
-echo "=== RUN ONE CATALOG STEP ==="
-systemctl start oly-catalog.service
-sleep 3
+echo "=== RUN CATALOG STEPS ==="
+BEFORE=$(runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || echo 0)
+for n in 1 2 3 4 5; do
+  systemctl start oly-catalog.service
+  sleep 3
+  AFTER=$(runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || echo 0)
+  STATE=$(python3 - <<'PY'
+import json
+try:
+    j=json.load(open('/var/lib/oly-catalog/job.json'))
+    print(j.get('State',''))
+except Exception:
+    print('')
+PY
+)
+  echo "step=$n sources=$AFTER state=$STATE"
+  if [[ "$AFTER" =~ ^[0-9]+$ && "$BEFORE" =~ ^[0-9]+$ && "$AFTER" -gt "$BEFORE" ]]; then break; fi
+  if [[ "$STATE" == "done" || "$STATE" == "error" ]]; then break; fi
+done
 echo "=== JOB ==="
 cat /var/lib/oly-catalog/job.json || true
 echo
 echo "=== SOURCE COUNT ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || true
 echo "=== LAST CATALOG LOG ==="
-journalctl -u oly-catalog.service -n 25 --no-pager
+journalctl -u oly-catalog.service -n 40 --no-pager
 SUCCESS=1
 echo "Catalog importer deployed from $HEAD"
 echo "Backup: $BACKUP"
