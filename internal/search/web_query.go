@@ -60,7 +60,7 @@ func webVariants(raw string,l *Lexicon)[]string{
  out:=make([]string,0,5);seen:=map[cacheKey]bool{}
  add:=func(v string){if v==""||len(out)>=5{return};if p,e:=Parse(v);e==nil{key:=candidateKey(p);if !seen[key]{seen[key]=true;out=append(out,v)}}}
  original:=strings.Join(tokens," ")
- corrected:=make([]string,0,len(tokens));for _,v:=range tokens{corrected=append(corrected,correctWebToken(v,l))}
+ corrected:=make([]string,0,len(tokens));correctionBudget:=8;for _,v:=range tokens{if correctionBudget>0{fixed:=correctWebToken(v,l);if fixed!=v||!queryNoise[v]{correctionBudget--};corrected=append(corrected,fixed)}else{corrected=append(corrected,v)}}
  core:=make([]string,0,len(tokens));info:=informational(raw)
  for _,v:=range corrected{
   if queryNoise[v]{continue}

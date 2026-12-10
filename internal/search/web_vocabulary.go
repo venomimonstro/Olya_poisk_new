@@ -62,11 +62,12 @@ func extendVocabulary(base *Lexicon,counts map[string]int)*Lexicon{
 func(l *Lexicon)secondEdit(word string)string{
  n:=utf8.RuneCountInString(word);if n<6||n>20||l.known[word]{return ""}
  _,latin,ok:=correctionWords(word);if !ok||latin{return ""}
- x:=[]rune(word);candidate:="";tested:=0
+ x:=[]rune(word);candidate:="";tested:=0;comparisons:=0
  for k:=n-2;k<=n+2;k++{for _,w:=range l.byLen[k]{
   if tested>=4000{return ""};tested++
   if w==word||!strings.ContainsAny(w,"абвгдеёжзийклмнопрстуфхцчшщъыьэюя"){continue}
-  if distanceAtMost2(x,[]rune(w))>2{continue}
+  y:=[]rune(w);if comparisons>=384{return ""};comparisons++
+  if distanceAtMost2(x,y)>2{continue}
   if candidate!=""&&candidate!=w{return ""};candidate=w
  }}
  return candidate

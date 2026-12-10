@@ -90,7 +90,7 @@ func TestPageCorrectionStableAcrossPages(t *testing.T) {
 		t.Fatal(got, err, calls)
 	}
 	got, err = e.SearchPage(context.Background(), "ghbdtn", 1)
-	if err != nil || got.Suggestion != "привет" || len(got.Hits) != 1 || calls != 4 {
+	if err != nil || got.Suggestion != "привет" || len(got.Hits) != 1 || calls != 3 {
 		t.Fatal(got, err, calls)
 	}
 }

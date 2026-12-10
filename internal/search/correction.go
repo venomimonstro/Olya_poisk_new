@@ -7,8 +7,9 @@ import (
  "unicode/utf8"
 )
 
-// SearchResult retains the exact query results. Suggestion is a separate,
-// verified alternative, never an automatic replacement of user intent.
+// SearchDetailed retains exact results and offers a verified alternative.
+// SearchPage may instead return verified results for a recovered natural-language
+// query, marking the actual formulation in Suggestion.
 type SearchResult struct {
  Hits []Hit `json:"hits"`
  Suggestion string `json:"suggestion,omitempty"`
