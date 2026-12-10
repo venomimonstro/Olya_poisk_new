@@ -95,7 +95,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
   hits,e:=run(ctx,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
   if len(hits)>0{
-   if plainWeb(raw){hits=filterObjectHits(ctx,hits);if len(hits)==0{continue}}
+   if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(ctx,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
    if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil
@@ -120,3 +120,7 @@ func productQueryWithLexicon(raw string,l *Lexicon)string{
  }
  return strings.Join(uniqueWebWords(out)," ")
 }
+
+// Only Engine.SearchPage may assert that its own retrieval pipeline already
+// performed object validation, including authoritative heading metadata.
+type engineObjectGateKey struct{}

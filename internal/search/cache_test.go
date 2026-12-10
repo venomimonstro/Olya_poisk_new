@@ -84,7 +84,7 @@ func TestCandidateCacheKeyIsolation(t *testing.T) {
 }
 
 func TestCachedSearchRevalidatesPolicy(t *testing.T) {
-	h := rankHit(1, 1, "one.example", "test")
+	h := rankHit(1, 1, "one.example", "test1")
 	r := rankRegistry(t, h)
 	calls := 0
 	e, _ := New(backendFunc(func(context.Context, []Term, []Term, string, int) ([]Hit, error) { calls++; return []Hit{h}, nil }), r, 1)
@@ -143,7 +143,7 @@ func TestCacheScopeAndFailures(t *testing.T) {
 }
 
 func TestExpiredCacheDoesNotMaskIndexFailure(t *testing.T) {
-	h := rankHit(1, 1, "one.example", "test")
+	h := rankHit(1, 1, "one.example", "test1")
 	calls := 0
 	fail := false
 	e, _ := New(backendFunc(func(context.Context, []Term, []Term, string, int) ([]Hit, error) {

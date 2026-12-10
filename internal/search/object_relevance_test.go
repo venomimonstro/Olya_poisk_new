@@ -18,3 +18,16 @@ func TestRejectIrrelevantFirstProbe(t *testing.T){
  got,e:=searchWebQuery(context.Background(),q,func(context.Context,string)([]Hit,error){return []Hit{{Title:"Купить автомобиль"}},nil},nil)
  if e!=nil||len(got.Hits)!=0{t.Fatal(got,e)}
 }
+
+func TestObjectHeadingEvidenceNotLost(t *testing.T){
+ h:=Hit{DocumentID:1,RevisionID:11,SiteID:1,Host:"one.example",URL:"https://one.example/list",Title:"Предложения",Snippet:"Актуальные предложения"}
+ e,_:=New(backendFunc(func(context.Context,[]Term,[]Term,string,int)([]Hit,error){return []Hit{h},nil}),rankRegistry(t,h),1)
+ e.SetPresentationSource(presentationStub{Revision{DocumentID:1,RevisionID:11}:Presentation{Title:h.Title,Headings:"Квартиры в продаже | Условия покупки",Snippet:h.Snippet}})
+ p,err:=e.SearchPage(context.Background(),"купить квартиру",1)
+ if err!=nil||len(p.Hits)!=1{t.Fatal(p,err)}
+}
+func TestModelIdentifierStillRequired(t *testing.T){
+ ctx:=context.WithValue(context.Background(),objectKey{},objectRequirements("test1",nil))
+ if objectEvidence(ctx,Plan{},Hit{Title:"test"},Presentation{}){t.Fatal("missing identifier accepted")}
+ if !objectEvidence(ctx,Plan{},Hit{Title:"test1"},Presentation{}){t.Fatal("matching identifier rejected")}
+}

@@ -86,7 +86,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
   out:=candidates[:0]
-  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit);out=append(out,v)}
+  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if !objectEvidence(ctx,p,v.hit,Presentation{}){continue};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit);out=append(out,v)}
   sortScores(out);return out
  }
  out:=candidates[:0]
