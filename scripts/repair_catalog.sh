@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Deploy only the LiveInternet catalog importer and print proof of the deployed revision.
+set -Eeuo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+[[ $EUID == 0 ]] || { echo "Run as root" >&2; exit 1; }
+export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonly SYSTEMD_PAGER=cat
+HEAD=$(git rev-parse HEAD)
+echo "DEPLOY_COMMIT=$HEAD"
+echo "DEPLOY_SUBJECT=$(git log -1 --pretty=%s)"
+BIN=/opt/oly/bin/oly-source
+BUILD=$(mktemp -d)
+BACKUP="/root/aionet-catalog-backup-$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -m 700 "$BACKUP"
+SUCCESS=0
+restore(){
+ rc=$?
+ trap - EXIT
+ if [[ $SUCCESS == 0 && -f "$BACKUP/oly-source" ]]; then
+   set +e
+   echo "Catalog deploy failed; restoring previous oly-source." >&2
+   install -o root -g root -m 0555 "$BACKUP/oly-source" "$BIN.restore" &&
+     mv -f "$BIN.restore" "$BIN"
+   systemctl reset-failed oly-source-admin.service oly-catalog.service
+   systemctl restart oly-source-admin.service
+ fi
+ rm -rf "$BUILD"
+ exit "$rc"
+}
+trap restore EXIT
+echo "=== TEST CATALOG ==="
+go test -count=1 -tags olyzstd ./internal/sourceadmin ./internal/crawlpolicy ./internal/runtimecfg
+echo "=== BUILD CATALOG ==="
+go build -trimpath -tags olyzstd -o "$BUILD/oly-source" ./cmd/oly-source
+cp -a "$BIN" "$BACKUP/oly-source"
+install -o root -g root -m 0555 "$BUILD/oly-source" "$BIN.new"
+mv -f "$BIN.new" "$BIN"
+install -m 0644 deploy/systemd/oly-catalog.service /etc/systemd/system/oly-catalog.service
+install -m 0644 deploy/systemd/oly-catalog.timer /etc/systemd/system/oly-catalog.timer
+systemctl daemon-reload
+systemctl reset-failed oly-catalog.service oly-catalog.timer oly-source-admin.service
+systemctl restart oly-source-admin.service
+systemctl enable --now oly-catalog.timer
+echo "=== RUN ONE CATALOG STEP ==="
+systemctl start oly-catalog.service
+sleep 3
+echo "=== JOB ==="
+cat /var/lib/oly-catalog/job.json || true
+echo
+echo "=== SOURCE COUNT ==="
+runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || true
+echo "=== LAST CATALOG LOG ==="
+journalctl -u oly-catalog.service -n 25 --no-pager
+SUCCESS=1
+echo "Catalog importer deployed from $HEAD"
+echo "Backup: $BACKUP"
