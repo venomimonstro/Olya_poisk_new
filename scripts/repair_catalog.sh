@@ -64,9 +64,24 @@ echo "=== JOB ==="
 cat /var/lib/oly-catalog/job.json || true
 echo
 echo "=== SOURCE COUNT ==="
-runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || true
+FINAL=$(runuser -u postgres -- psql -X -p 55432 -d aionet -Atqc "SELECT count(*) FROM crawl.origins;" || echo 0)
+echo "$FINAL"
 echo "=== LAST CATALOG LOG ==="
 journalctl -u oly-catalog.service -n 40 --no-pager
+read -r JOB_STATE JOB_FOUND JOB_PROVIDER JOB_MESSAGE < <(python3 - <<'PY'
+import json
+try:
+    j=json.load(open('/var/lib/oly-catalog/job.json'))
+    msg=str(j.get('Message','')).replace('\n',' ').replace('\t',' ')
+    print(j.get('State',''),j.get('Found',0),j.get('Provider',''),msg)
+except Exception:
+    print('missing 0 unknown missing-job')
+PY
+)
+if [[ "$JOB_STATE" == "queued" && "$JOB_FOUND" == "0" && "$FINAL" =~ ^[0-9]+$ && "$BEFORE" =~ ^[0-9]+$ && "$FINAL" -le "$BEFORE" ]]; then
+  echo "Catalog is still queued with zero imported sources. provider=$JOB_PROVIDER message=$JOB_MESSAGE" >&2
+  exit 1
+fi
 SUCCESS=1
-echo "Catalog importer deployed from $HEAD"
+echo "Catalog importer deployed from $HEAD; sources before=$BEFORE after=$FINAL provider=$JOB_PROVIDER found=$JOB_FOUND"
 echo "Backup: $BACKUP"
