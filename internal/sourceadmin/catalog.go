@@ -28,16 +28,19 @@ import (
 
 const catalogDir="/var/lib/oly-catalog"
 const catalogHost="www.liveinternet.ru"
+const fallbackHost="top100.rambler.ru"
 const catalogAgent="AIONET"
 const catalogURL="https://www.liveinternet.ru/rating/ru/#geo=ru;"
+const fallbackAutoURL="https://top100.rambler.ru/navi?categoryId=1000"
 type CatalogJob struct{
  Limit,Page,Found,Added,Existing,Skipped int
  State,Message string
  Geo,Group,Period,RatingURL string
  StartPage int
+ Provider,NextURL string
  RetryAt time.Time
- RobotsAt time.Time
- RobotsText string
+ RobotsAt,FallbackRobotsAt time.Time
+ RobotsText,FallbackRobotsText string
  Seen map[string]bool
  Pages map[string]bool
 }
@@ -84,9 +87,15 @@ func loadCatalog(dir string)(CatalogJob,error){
  var j CatalogJob
  f,e:=os.OpenFile(filepath.Join(dir,"job.json"),os.O_RDONLY|syscall.O_NOFOLLOW,0);if e!=nil{return j,e};defer f.Close()
  b,e:=io.ReadAll(io.LimitReader(f,8<<20));if e!=nil{return j,e};e=json.Unmarshal(b,&j)
- if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||len(j.RobotsText)>crawlpolicy.MaxRobotsBytes||j.Seen==nil||j.Pages==nil{return j,ErrInvalid}
+ if e!=nil||j.Limit<1||j.Limit>30000||j.Page<1||j.Page>2001||len(j.RobotsText)>crawlpolicy.MaxRobotsBytes||len(j.FallbackRobotsText)>crawlpolicy.MaxRobotsBytes||len(j.NextURL)>2048||j.Seen==nil||j.Pages==nil{return j,ErrInvalid}
  if j.RatingURL==""{j.RatingURL=catalogURL;j.Geo="ru";j.Period="today";j.StartPage=1}
+ if j.Provider==""{j.Provider="liveinternet"}
+ if j.Provider!="liveinternet"&&j.Provider!="rambler"{return j,ErrInvalid}
  spec,e:=parseCatalogURL(j.RatingURL);if e!=nil||j.Geo!=spec.Geo||j.Group!=spec.Group||j.Period!=spec.Period||j.StartPage!=spec.StartPage||j.Page<j.StartPage{return j,ErrInvalid}
+ if j.Provider=="rambler"{
+  if j.Group!="auto"{return j,ErrInvalid}
+  if j.NextURL!=""{u,e:=url.Parse(j.NextURL);if e!=nil||u.Scheme!="https"||u.Host!=fallbackHost||u.Path!="/navi"||u.User!=nil||u.Fragment!=""{return j,ErrInvalid}}
+ }
  return j,nil
 }
 func saveCatalog(dir string,j CatalogJob)error{
@@ -103,7 +112,7 @@ func startCatalog(dir,raw string,limit int)error{
  old,e:=loadCatalog(dir)
  if e==nil&&old.State=="queued"{return errCatalogQueued}
  if e!=nil&&!os.IsNotExist(e){return e}
- j.Limit=limit;j.State="queued";j.Seen=map[string]bool{};j.Pages=map[string]bool{};return saveCatalog(dir,j)
+ j.Limit=limit;j.State="queued";j.Provider="liveinternet";j.Seen=map[string]bool{};j.Pages=map[string]bool{};return saveCatalog(dir,j)
 }
 func catalogClient()*http.Client{
  tr:=&http.Transport{DisableKeepAlives:true,Proxy:nil,DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){
@@ -125,6 +134,23 @@ func catalogRedirect(r *http.Request,via []*http.Request)error{
  first:=via[0].URL
  if r.URL.Path!=first.Path||r.URL.RawQuery!=first.RawQuery{return http.ErrUseLastResponse}
  return nil
+}
+func ramblerClient()*http.Client{
+ tr:=&http.Transport{DisableKeepAlives:true,Proxy:nil,DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){
+  host,port,e:=net.SplitHostPort(addr);if e!=nil||host!=fallbackHost||port!="443"{return nil,ErrInvalid}
+  ips,e:=net.DefaultResolver.LookupNetIP(ctx,"ip",host);if e!=nil{return nil,e}
+  d:=net.Dialer{Timeout:4*time.Second};var last error
+  for _,ip:=range ips{
+   ip=ip.Unmap()
+   if !ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsMulticast()||netip.MustParsePrefix("100.64.0.0/10").Contains(ip)||netip.MustParsePrefix("198.18.0.0/15").Contains(ip)||netip.MustParsePrefix("192.0.0.0/24").Contains(ip){continue}
+   conn,e:=d.DialContext(ctx,"tcp",net.JoinHostPort(ip.String(),"443"));if e==nil{return conn,nil};last=e
+  }
+  if last!=nil{return nil,last};return nil,errors.New("fallback catalog public address unavailable")
+ },TLSHandshakeTimeout:5*time.Second,ResponseHeaderTimeout:8*time.Second,MaxResponseHeaderBytes:32768}
+ return &http.Client{Transport:tr,Timeout:15*time.Second,CheckRedirect:func(r *http.Request,via []*http.Request)error{
+  if len(via)>=4||r.URL.Scheme!="https"||r.URL.Host!=fallbackHost||r.URL.User!=nil{return http.ErrUseLastResponse}
+  return nil
+ }}
 }
 func catalogFetch(ctx context.Context,c *http.Client,raw string,limit int64)([]byte,int,http.Header,error){
  r,e:=http.NewRequestWithContext(ctx,"GET",raw,nil);if e!=nil{return nil,0,nil,e};r.Header.Set("User-Agent",catalogAgent)
@@ -148,7 +174,7 @@ func catalogOrigin(v string)string{
  u,e:=url.Parse(v);if e!=nil||u.User!=nil||u.Port()!=""||u.RawQuery!=""||u.Fragment!=""||(u.Path!=""&&u.Path!="/"){return ""}
  n,e:=NormalizeOrigin(u.Scheme+"://"+u.Host);if e!=nil{return ""}
  host:=strings.ToLower(u.Hostname())
- for _,d:=range []string{"liveinternet.ru","yadro.ru","yandex.ru","ya.ru","dzen.ru","mail.ru","rambler.ru","2gis.ru","google.com","google.ru","vk.com","ok.ru"}{if host==d||strings.HasSuffix(host,"."+d){return ""}}
+ for _,d:=range []string{"liveinternet.ru","yadro.ru","yandex.ru","ya.ru","dzen.ru","mail.ru","rambler.ru","sber.ru","medium.com","2gis.ru","google.com","google.ru","vk.com","ok.ru"}{if host==d||strings.HasSuffix(host,"."+d){return ""}}
  // Discovery only; no approval or fetching of these sites.
  return n
 }
@@ -195,20 +221,65 @@ func parseCatalog(b []byte)([]string,error){
   }
  }
 }
+func parseRamblerCatalog(b []byte,current string,nextPage int)([]string,string,error){
+ if len(b)==0||nextPage<2{return nil,"",errors.New("empty fallback catalog")}
+ base,e:=url.Parse(current);if e!=nil||base.Scheme!="https"||base.Host!=fallbackHost{return nil,"",ErrInvalid}
+ z:=xhtml.NewTokenizer(strings.NewReader(string(b)))
+ out:=make([]string,0,32);seen:=map[string]bool{};next:=""
+ inAnchor:=false;href:="";var label strings.Builder
+ finish:=func(){
+  if !inAnchor{return}
+  raw:=strings.TrimSpace(html.UnescapeString(href))
+  if raw!=""{
+   u,e:=url.Parse(raw)
+   if e==nil{
+    u=base.ResolveReference(u)
+    if n:=catalogOrigin(u.String());n!=""&&!seen[n]{seen[n]=true;out=append(out,n)}
+    if next==""&&u.Scheme=="https"&&u.Host==fallbackHost&&u.Path=="/navi"&&strings.TrimSpace(label.String())==strconv.Itoa(nextPage){next=u.String()}
+   }
+  }
+  inAnchor=false;href="";label.Reset()
+ }
+ for{
+  tt:=z.Next()
+  switch tt{
+  case xhtml.ErrorToken:
+   finish()
+   if z.Err()!=io.EOF{return nil,"",z.Err()}
+   if len(out)==0{return nil,"",errors.New("empty fallback catalog")}
+   if len(out)>100{return nil,"",errors.New("unexpected fallback page size")}
+   return out,next,nil
+  case xhtml.StartTagToken:
+   tok:=z.Token()
+   if tok.Data=="a"{finish();inAnchor=true;for _,a:=range tok.Attr{if a.Key=="href"{href=a.Val}}}
+  case xhtml.TextToken:
+   if inAnchor&&label.Len()<64{label.WriteString(string(z.Text()))}
+  case xhtml.EndTagToken:
+   tok:=z.Token();if tok.Data=="a"{finish()}
+  }
+ }
+}
+func importCatalogSites(ctx context.Context,s Store,j *CatalogJob,sites []string,provider string)error{
+ batch:=[]string{}
+ for _,site:=range sites{
+  if j.Found+len(batch)>=j.Limit{break}
+  if j.Seen[site]{j.Skipped++;continue}
+  batch=append(batch,site)
+ }
+ if len(batch)==0{return nil}
+ rows,e:=s.Import(ctx,strings.Join(batch,"\n"),provider+": "+j.Geo+"/"+j.Group+"/"+j.Period+"; кандидаты без допуска")
+ if e!=nil{return e}
+ for _,row:=range rows{j.Seen[row.Origin]=true;j.Found++;if row.Created{j.Added++}else{j.Existing++}}
+ return nil
+}
 // One bounded page per timer invocation. The database import is idempotent,
 // so interruption before checkpoint cannot duplicate a source.
 func RunCatalog(ctx context.Context,s Store)error{
  f,e:=catalogLock(catalogDir);if e!=nil{return e};defer f.Close()
  j,e:=loadCatalog(catalogDir);if os.IsNotExist(e){return nil};if e!=nil{return e}
  now:=time.Now().UTC()
- // Upgrade compatibility: old versions treated 429 as fatal. Resume only
- // that known transient state; genuine policy/format errors remain stopped.
  if j.State=="error"&&strings.Contains(j.Message,"HTTP 429"){j.State="queued";j.RetryAt=time.Time{};j.Message="Повтор после временного HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
  if j.State!="queued"{return nil}
- // Upgrade compatibility: the previous build stored a 15 minute RetryAt for
- // robots.txt 429. Clear only that known transient wait so the new fallback
- // can be exercised immediately after deployment.
- if !j.RetryAt.IsZero()&&strings.Contains(j.Message,"robots.txt")&&strings.Contains(j.Message,"429"){j.RetryAt=time.Time{};j.Message="Повторная проверка публичного рейтинга после HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
  if !j.RetryAt.IsZero()&&now.Before(j.RetryAt){return nil}
  fail:=func(msg string)error{j.State="error";j.Message=msg;j.RetryAt=time.Time{};log.Print(msg);return saveCatalog(catalogDir,j)}
  retry:=func(msg string,delay time.Duration)error{
@@ -217,61 +288,70 @@ func RunCatalog(ctx context.Context,s Store)error{
   log.Printf("%s; повтор после %s",msg,j.RetryAt.Format(time.RFC3339))
   return saveCatalog(catalogDir,j)
  }
+ finishPage:=func(sites []string,key,next,provider string)error{
+  if j.Pages[key]{return fail("Повтор страницы каталога; пагинация остановлена")}
+  if e:=importCatalogSites(ctx,s,&j,sites,provider);e!=nil{return fail("Не удалось зарегистрировать пакет источников")}
+  j.Pages[key]=true;j.Page++;j.RetryAt=time.Time{};j.Message="";j.NextURL=next
+  if j.Found>=j.Limit{j.State="done";j.Message="Лимит достигнут. Источники ожидают проверки."}else if provider=="Rambler Top100"&&next==""{j.State="done";j.Message="Резервный каталог закончился. Источники ожидают проверки."}else if j.Page>2000{j.State="done";j.Message="Достигнут предел пагинации."}
+  return saveCatalog(catalogDir,j)
+ }
+ if j.Provider=="rambler"{
+  target:=j.NextURL;if target==""{target=fallbackAutoURL}
+  c:=ramblerClient()
+  // Respect Rambler robots policy; a missing robots file is treated as no rules.
+  if j.FallbackRobotsText==""||j.FallbackRobotsAt.IsZero()||now.Sub(j.FallbackRobotsAt)>=6*time.Hour{
+   raw,status,h,e:=catalogFetch(ctx,c,"https://"+fallbackHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
+   if e!=nil{return retry("Rambler robots.txt: временная сетевая ошибка",5*time.Minute)}
+   switch status{
+   case 200:j.FallbackRobotsText=string(raw);j.FallbackRobotsAt=now
+   case 404:j.FallbackRobotsText="User-agent: *\nAllow: /\n";j.FallbackRobotsAt=now
+   case 429:return retry("Rambler robots.txt: HTTP 429",retryDelay(h,15*time.Minute))
+   default:if status>=500&&status<=599{return retry(fmt.Sprintf("Rambler robots.txt: временный HTTP %d",status),10*time.Minute)};return fail(fmt.Sprintf("Rambler robots.txt: HTTP %d",status))
+   }
+  }
+  robots,e:=crawlpolicy.ParseRobots([]byte(j.FallbackRobotsText),catalogAgent);if e!=nil{return fail("Не удалось проверить Rambler robots.txt")}
+  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("Rambler robots.txt запрещает загрузку рейтинга")}
+  b,status,h,e:=catalogFetch(ctx,c,target,768<<10)
+  if e!=nil{return retry("Rambler Top100: временная сетевая ошибка",5*time.Minute)}
+  if status==429{return retry("Rambler Top100 временно ограничил частоту запросов (HTTP 429)",retryDelay(h,15*time.Minute))}
+  if status>=500&&status<=599{return retry(fmt.Sprintf("Rambler Top100: временный HTTP %d",status),10*time.Minute)}
+  if status!=200{return fail(fmt.Sprintf("Rambler Top100 недоступен: HTTP %d",status))}
+  sites,next,e:=parseRamblerCatalog(b,target,j.Page+1);if e!=nil{return fail("Не удалось разобрать резервный каталог Rambler Top100")}
+  sum:=sha256.Sum256([]byte("rambler\n"+strings.Join(sites,"\n")));return finishPage(sites,hex.EncodeToString(sum[:]),next,"Rambler Top100")
+ }
+
  c:=catalogClient()
- var raw []byte
- robotsAvailable:=false
- if j.RobotsText!=""&&!j.RobotsAt.IsZero()&&now.Sub(j.RobotsAt)<6*time.Hour{
-  raw=[]byte(j.RobotsText);robotsAvailable=true
- }else{
-  var status int;var headers http.Header
-  raw,status,headers,e=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
-  if e!=nil{log.Printf("catalog robots: %v",e);return retry("robots.txt: временная сетевая ошибка",5*time.Minute)}
+ var raw []byte;robotsAvailable:=false
+ if j.RobotsText!=""&&!j.RobotsAt.IsZero()&&now.Sub(j.RobotsAt)<6*time.Hour{raw=[]byte(j.RobotsText);robotsAvailable=true}else{
+  var status int;var h http.Header
+  raw,status,h,e=catalogFetch(ctx,c,"https://"+catalogHost+"/robots.txt",crawlpolicy.MaxRobotsBytes)
+  if e!=nil{return retry("LiveInternet robots.txt: временная сетевая ошибка",5*time.Minute)}
   switch{
-  case status==200:
-   j.RobotsText=string(raw);j.RobotsAt=now;robotsAvailable=true
-  case status==429:
-   // A transient rate limit on robots.txt must not permanently block an
-   // operator-requested import of the public rating itself. We still make at
-   // most one bounded rating request per timer invocation and strictly honor
-   // 403/429/Retry-After from the rating endpoint.
-   log.Print("catalog robots temporarily rate-limited; trying public rating conservatively")
-   j.Message="robots.txt временно отвечает HTTP 429; проверяется сама публичная страница рейтинга"
-  case status==502||status==503||status==504:
-   return retry(fmt.Sprintf("robots.txt: временный HTTP %d",status),retryDelay(headers,10*time.Minute))
-  default:
-   return fail(fmt.Sprintf("robots.txt: HTTP %d; импорт остановлен",status))
+  case status==200:j.RobotsText=string(raw);j.RobotsAt=now;robotsAvailable=true
+  case status==429:log.Print("LiveInternet robots.txt rate-limited; trying rating once")
+  case status>=500&&status<=599:return retry(fmt.Sprintf("LiveInternet robots.txt: временный HTTP %d",status),retryDelay(h,10*time.Minute))
+  default:return fail(fmt.Sprintf("LiveInternet robots.txt: HTTP %d",status))
   }
  }
  target:=catalogTarget(j)
  if robotsAvailable{
-  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить robots.txt")}
-  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("robots.txt запрещает загрузку рейтинга")}
+  robots,e:=crawlpolicy.ParseRobots(raw,catalogAgent);if e!=nil{return fail("Не удалось проверить LiveInternet robots.txt")}
+  u,_:=url.Parse(target);allowed,e:=robots.Allowed(u);if e!=nil||!allowed{return fail("LiveInternet robots.txt запрещает загрузку рейтинга")}
   if robots.CrawlDelay>30*time.Second{return retry("LiveInternet требует увеличенный Crawl-delay",robots.CrawlDelay)}
   if robots.CrawlDelay>0{timer:=time.NewTimer(robots.CrawlDelay);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}}
- }else{
-  // Conservative spacing when robots.txt itself is throttled.
-  timer:=time.NewTimer(2*time.Second);defer timer.Stop();select{case <-ctx.Done():return ctx.Err();case <-timer.C:}
  }
- b,status,headers,e:=catalogFetch(ctx,c,target,512<<10)
- if e!=nil{log.Printf("catalog rating: %v",e);return retry("Рейтинг: временная сетевая ошибка",5*time.Minute)}
- if status==429{return retry("Рейтинг: LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(headers,15*time.Minute))}
- if status==502||status==503||status==504{return retry(fmt.Sprintf("Рейтинг: временный HTTP %d",status),retryDelay(headers,10*time.Minute))}
- if status!=200{return fail(fmt.Sprintf("Рейтинг недоступен: HTTP %d",status))}
- sites,e:=parseCatalog(b);if e!=nil{return fail("Неизвестный формат рейтинга или конец списка; проверьте источник")}
- sum:=sha256.Sum256([]byte(strings.Join(sites,"\n")));key:=hex.EncodeToString(sum[:])
- if j.Pages[key]{return fail("Повтор страницы рейтинга; пагинация остановлена")}
- batch:=[]string{}
- for _,site:=range sites{
-  if j.Found+len(batch)>=j.Limit{break}
-  if j.Seen[site]{j.Skipped++;continue}
-  batch=append(batch,site)
+ b,status,h,e:=catalogFetch(ctx,c,target,512<<10)
+ if e!=nil{return retry("LiveInternet: временная сетевая ошибка",5*time.Minute)}
+ if status==429&&j.Group=="auto"{
+  j.Provider="rambler";j.NextURL=fallbackAutoURL;j.RetryAt=time.Time{};j.Message="LiveInternet ограничил запросы; автоматически переключено на Rambler Top100 (Авто и мото)"
+  log.Print(j.Message)
+  if e=saveCatalog(catalogDir,j);e!=nil{return e}
+  // The next timer tick will use the fallback without another LiveInternet request.
+  return nil
  }
- if len(batch)>0{
-  rows,e:=s.Import(ctx,strings.Join(batch,"\n"),"LiveInternet: "+j.Geo+"/"+j.Group+"/"+j.Period+"; кандидаты без допуска")
-  if e!=nil{return fail("Не удалось зарегистрировать пакет источников")}
-  for _,row:=range rows{j.Seen[row.Origin]=true;j.Found++;if row.Created{j.Added++}else{j.Existing++}}
- }
- j.Pages[key]=true;j.Page++;j.RetryAt=time.Time{};j.Message=""
- if j.Found>=j.Limit{j.State="done";j.Message="Лимит достигнут. Источники ожидают проверки."}else if j.Page>2000{j.State="done";j.Message="Достигнут предел пагинации."}
- return saveCatalog(catalogDir,j)
+ if status==429{return retry("LiveInternet временно ограничил частоту запросов (HTTP 429)",retryDelay(h,15*time.Minute))}
+ if status>=500&&status<=599{return retry(fmt.Sprintf("LiveInternet: временный HTTP %d",status),10*time.Minute)}
+ if status!=200{return fail(fmt.Sprintf("LiveInternet недоступен: HTTP %d",status))}
+ sites,e:=parseCatalog(b);if e!=nil{return fail("Неизвестный формат LiveInternet или конец списка")}
+ sum:=sha256.Sum256([]byte("liveinternet\n"+strings.Join(sites,"\n")));return finishPage(sites,hex.EncodeToString(sum[:]),"","LiveInternet")
 }
