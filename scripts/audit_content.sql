@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL statement_timeout='15s';
+SELECT current_setting('server_encoding') AS server_encoding,current_setting('client_encoding') AS client_encoding;
 \echo === SOURCE ADMISSION ===
 SELECT count(*) AS total,count(*) FILTER(WHERE allowed AND index_approved) AS approved,
  count(*) FILTER(WHERE NOT(allowed AND index_approved)) AS pending_or_blocked FROM crawl.origins;
@@ -20,7 +21,7 @@ tagged AS (
  FROM sample)
 SELECT class,count(*) FROM tagged GROUP BY class ORDER BY count(*) DESC;
 \echo === EXAMPLES OF SUSPECT URLS (UP TO 30; QUERY STRINGS REMOVED) ===
-SELECT id,state,kind,left(split_part(url,'?',1),200) AS url
+SELECT id,state,kind,split_part(url,'?',1) AS url
  FROM (SELECT id,state,CASE WHEN sitemap_depth>0 THEN 'sitemap' ELSE 'page' END AS kind,url FROM crawl.jobs ORDER BY id DESC LIMIT 5000) j
  WHERE kind='page' AND (split_part(url,'?',1) ~* '/(wp-admin|wp-json|wp-content|wp-includes|login|logout|register|account|cart|checkout|search|ajax|api|feed|rss|print|wishlist|compare|captcha)(/|[.]|$)' OR split_part(url,'?',1) ~* '[.](css|js|json|xml|rss|png|jpg|jpeg|webp|avif|gif|svg|pdf|zip|gz|woff2?|ttf|mp4|mp3|csv|txt|sql|bak|log)$' OR position('?' in url)>0)
  ORDER BY id DESC LIMIT 30;
@@ -52,7 +53,7 @@ routes AS (
  ELSE 'content_or_unknown' END AS route,j.state FROM sample j JOIN crawl.origins o ON o.id=j.origin_id)
 SELECT origin,route,state,count(*) FROM routes GROUP BY origin,route,state ORDER BY count(*) DESC LIMIT 60;
 \echo === ACTUAL RECENT INDEXED TITLES AND URLS: UP TO 40 ===
-SELECT left(split_part(d.url,'?',1),170) AS url,left(r.title,130) AS title,
+SELECT split_part(d.url,'?',1) AS url,r.title AS title,
  corpus.context_category(r.title,r.description,r.headings) AS category,
  corpus.context_region(r.title,r.description) AS geo,
  r.token_count,(r.snippet LIKE '%{{%') AS template_noise
