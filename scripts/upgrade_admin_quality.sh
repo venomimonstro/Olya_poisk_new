@@ -110,11 +110,6 @@ CORE_OK=1
 echo "Core binaries installed and running; checking public routes separately."
 ROUTES_OK=1
 python3 scripts/check_crawl_preview.py "$IP" || ROUTES_OK=0
-if curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:127.0.0.1" "https://$IP/search?q=BMW" -o "$BUILD/serp.html"; then
- grep -q '<title>' "$BUILD/serp.html" || ROUTES_OK=0
-else
- ROUTES_OK=0
-fi
 echo "Public route checks: $ROUTES_OK"
 echo "=== SCHEDULE BOUNDED RE-EXTRACTION ==="
 REFRESH_OK=1
@@ -142,6 +137,22 @@ runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 < scripts/a
 echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
+echo "=== VERIFY SEARCH HTTPS AFTER NGINX RELOAD ==="
+SEARCH_OK=0
+for addr in 127.0.0.1 "$IP"; do
+ if curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:$addr" "https://$IP/search?q=BMW" -o "$BUILD/serp.html" && grep -q '<title>' "$BUILD/serp.html"; then
+   SEARCH_OK=1
+   echo "Search HTTPS verified via $addr"
+   break
+ fi
+done
+if [[ $SEARCH_OK != 1 ]]; then
+ ROUTES_OK=0
+ echo "Search HTTPS unavailable from VPS; inspecting listener (not proof of external reachability)." >&2
+ ss -ltnp '( sport = :443 or sport = :8443 )' || true
+ nginx -t || true
+ systemctl status nginx --no-pager -l || true
+fi
 if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 ]]; then
  echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK routes=$ROUTES_OK. Inspect the failed stage above." >&2
  exit 1
