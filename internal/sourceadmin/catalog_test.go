@@ -3,15 +3,21 @@ import("testing";"strings";"errors";"net/http")
 func TestCatalogParser(t *testing.T){
  b:=[]byte(`<!doctype html><html><body>
  <a href="/rating/ru/auto/index.html?page=2">2</a>
- <a href="https://example.com/">Site A</a>
- <a href="//example.org/">Site B</a>
- <a href="https://example.com/">Duplicate</a>
- <a href="/click?url=https%3A%2F%2Fmotor.example.net%2F">Redirected</a>
- <a href="https://yandex.ru/">Excluded</a>
- <a href="http://127.0.0.1/">Local</a>
+ <a href="/stat/example.com/">Статистика сайта</a>
+ <a href="https://www.liveinternet.ru/stat/example.org/index.html">Статистика сайта</a>
+ <a href="/stat/example.com/">Duplicate</a>
+ <a href="/stat/ru/auto/">Category</a>
+ <a href="/stat/yandex.ru/">Excluded</a>
+ <a href="/stat/127.0.0.1/">Local</a>
+ <a href="https://footer.example.net/">Footer</a>
  </body></html>`)
- got,e:=parseCatalog(b);if e!=nil||strings.Join(got,",")!="https://example.com,https://example.org,https://motor.example.net"{t.Fatal(got,e)}
- if _,e=parseCatalog([]byte("<html><body>no ranked links</body></html>"));e==nil{t.Fatal("empty HTML accepted")}
+ got,e:=parseCatalog(b);if e!=nil||strings.Join(got,",")!="https://example.com,https://example.org"{t.Fatal(got,e)}
+ if _,e=parseCatalog([]byte("<html><body><a href='https://example.com/'>Footer</a></body></html>"));e==nil{t.Fatal("empty shell accepted")}
+}
+func TestCatalogSnapshot(t *testing.T){
+ got,e:=parseCatalogSnapshot("/stat/example.com/\nhttps://www.liveinternet.ru/stat/example.org/\nhttps://example.com/\nhttps://yandex.ru/")
+ if e!=nil||strings.Join(got,",")!="https://example.com,https://example.org"{t.Fatal(got,e)}
+ if _,e=parseCatalogSnapshot("https://www.liveinternet.ru/rating/ru/");e==nil{t.Fatal("empty snapshot accepted")}
 }
 func TestCatalogJob(t *testing.T){
  dir:=t.TempDir()
@@ -23,7 +29,7 @@ func TestCatalogJob(t *testing.T){
 
 func TestCatalogCategoryURL(t *testing.T){
  raw:="https://www.liveinternet.ru/rating/ru/#period=month;geo=ru;group=auto;"
- j,e:=parseCatalogURL(raw);if e!=nil||catalogTarget(j)!="https://www.liveinternet.ru/rating/ru/auto/month.html?page=1"{t.Fatal(j,e)}
+ j,e:=parseCatalogURL(raw);if e!=nil||catalogTarget(j)!="https://www.liveinternet.ru/rating/ru/auto/month.html"{t.Fatal(j,e)}
  dir:=t.TempDir();if e=startCatalog(dir,raw,100);e!=nil{t.Fatal(e)}
  j,e=loadCatalog(dir);if e!=nil||j.Group!="auto"||j.Period!="month"||j.RatingURL!=raw{t.Fatal(j,e)}
  j.Page=2;if e=saveCatalog(dir,j);e!=nil{t.Fatal(e)}
@@ -40,9 +46,9 @@ func TestCatalogRedirect(t *testing.T){
 
 func TestCatalogCurrentAutoTargets(t *testing.T){
  for _,tc:=range []struct{raw,want string}{
-  {"https://www.liveinternet.ru/rating/ru/#geo=ru;group=auto;","https://www.liveinternet.ru/rating/ru/auto/index.html?page=1"},
+  {"https://www.liveinternet.ru/rating/ru/#geo=ru;group=auto;","https://www.liveinternet.ru/rating/ru/auto/"},
   {"https://www.liveinternet.ru/rating/ru/#geo=ru;group=auto;period=week;page=3","https://www.liveinternet.ru/rating/ru/auto/week.html?page=3"},
-  {"https://www.liveinternet.ru/rating/ru/#geo=ru;","https://www.liveinternet.ru/rating/ru/index.html?page=1"},
+  {"https://www.liveinternet.ru/rating/ru/#geo=ru;","https://www.liveinternet.ru/rating/ru/"},
  }{
   j,e:=parseCatalogURL(tc.raw);if e!=nil{t.Fatal(tc.raw,e)}
   if got:=catalogTarget(j);got!=tc.want{t.Fatalf("%s: %s",tc.raw,got)}
