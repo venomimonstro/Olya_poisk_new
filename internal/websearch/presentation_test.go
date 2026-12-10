@@ -23,3 +23,11 @@ func TestDraftQuery(t *testing.T) {
   if q, ok := draftQuery(raw); ok { t.Fatal(raw, q) }
  }
 }
+
+
+func TestDisplaySnippetCleansTemplateNoiseAndFocusesQuery(t *testing.T) {
+ raw:=strings.Repeat("Навигация Новости Статьи Каталог ",8)+"{{ $notifications.commentsCount }} "+strings.Repeat("меню ",15)+"BMW X5 — обзор модели, двигатель и комплектации "+strings.Repeat("хвост ",80)
+ got:=displaySnippet(raw,map[string]bool{"bmw":true})
+ if strings.Contains(got,"{{")||strings.Contains(got,"commentsCount")||!strings.Contains(strings.ToLower(got),"bmw x5"){t.Fatal(got)}
+ if len([]rune(got))>270{t.Fatal(len([]rune(got)),got)}
+}
