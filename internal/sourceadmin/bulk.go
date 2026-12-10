@@ -12,19 +12,19 @@ type sourceVersion struct{ID,Version int64}
 type BulkResult struct{ID int64;Origin,Status string}
 
 // All submitted IDs are versioned and must belong to the rendered set.
-// This limits each mutation to 50 explicit sites and prevents silently
+// This limits each mutation to 200 explicit sites and prevents silently
 // approving a newly added site that was never shown to the operator.
 func parseBulk(v url.Values)([]sourceVersion,string,int,string,error){
  for k,values:=range v{
   switch k{
-  case "visible","selected":if len(values)>50{return nil,"",0,"",ErrInvalid}
+  case "visible","selected":if len(values)>200{return nil,"",0,"",ErrInvalid}
   case "csrf","action","limit","reason","reviewed":if len(values)!=1{return nil,"",0,"",ErrInvalid}
   default:return nil,"",0,"",ErrInvalid
   }
  }
  action:=v.Get("action")
- if action!="start_selected"&&action!="start_all"&&action!="block_selected"{return nil,"",0,"",ErrInvalid}
- if action!="block_selected"&&v.Get("reviewed")!="yes"{return nil,"",0,"",ErrInvalid}
+ if action!="start_selected"&&action!="start_all"&&action!="block_selected"&&action!="block_all"{return nil,"",0,"",ErrInvalid}
+ if v.Get("reviewed")!="yes"{return nil,"",0,"",ErrInvalid}
  limit,e:=intParam(v.Get("limit"));reason:=strings.TrimSpace(v.Get("reason"))
  if e!=nil||limit<1||limit>2000||!validReason(reason){return nil,"",0,"",ErrInvalid}
  parse:=func(raw string)(sourceVersion,error){
@@ -33,8 +33,8 @@ func parseBulk(v url.Values)([]sourceVersion,string,int,string,error){
  }
  visible:=map[int64]int64{}
  for _,raw:=range v["visible"]{x,e:=parse(raw);if e!=nil||visible[x.ID]!=0{return nil,"",0,"",ErrInvalid};visible[x.ID]=x.Version}
- chosen:=v["selected"];if action=="start_all"{chosen=v["visible"]}
- if len(chosen)<1||len(chosen)>50{return nil,"",0,"",ErrInvalid}
+ chosen:=v["selected"];if action=="start_all"||action=="block_all"{chosen=v["visible"]}
+ if len(chosen)<1||len(chosen)>200{return nil,"",0,"",ErrInvalid}
  out:=make([]sourceVersion,0,len(chosen));seen:=map[int64]bool{}
  for _,raw:=range chosen{x,e:=parse(raw);if e!=nil||seen[x.ID]||visible[x.ID]!=x.Version{return nil,"",0,"",ErrInvalid};seen[x.ID]=true;out=append(out,x)}
  return out,action,int(limit),reason,nil
@@ -67,7 +67,7 @@ func runBulk(ctx context.Context,s AdminBackend,items []sourceVersion,action str
  out:=make([]BulkResult,0,len(items))
  for _,x:=range items{
   if ctx.Err()!=nil{out=append(out,BulkResult{ID:x.ID,Status:"Не обработан: время операции истекло"});continue}
-  if action=="block_selected"{
+  if action=="block_selected"||action=="block_all"{
    r:=BulkResult{ID:x.ID}
    rows,e:=s.List(ctx,x.ID-1,1)
    if e!=nil||len(rows)!=1||rows[0].ID!=x.ID||rows[0].PolicyVersion!=x.Version{r.Status="Источник изменился или недоступен: обновите список"}else{
@@ -76,6 +76,20 @@ func runBulk(ctx context.Context,s AdminBackend,items []sourceVersion,action str
    }
    out=append(out,r)
   }else{out=append(out,activateSource(ctx,s,x,limit,reason))}
+ }
+ return out
+}
+
+ // A manual import is an explicit operator action. Existing registrations
+ // retain their previous policy (including deliberate blocks).
+func activateImported(ctx context.Context,s AdminBackend,rows []Imported,limit int,reason string)[]BulkResult{
+ out:=make([]BulkResult,0,len(rows))
+ for _,row:=range rows{
+  if !row.Created{continue}
+  if ctx.Err()!=nil{out=append(out,BulkResult{ID:row.ID,Origin:row.Origin,Status:"Добавлен; запуск не выполнен: истекло время операции"});continue}
+  sites,e:=s.List(ctx,row.ID-1,1)
+  if e!=nil||len(sites)!=1||sites[0].ID!=row.ID||sites[0].Origin!=row.Origin{out=append(out,BulkResult{ID:row.ID,Origin:row.Origin,Status:"Добавлен; не удалось прочитать политику"});continue}
+  out=append(out,activateSource(ctx,s,sourceVersion{row.ID,sites[0].PolicyVersion},limit,reason))
  }
  return out
 }

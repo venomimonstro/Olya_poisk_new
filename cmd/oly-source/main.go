@@ -60,7 +60,7 @@ func run(ctx context.Context,args []string)error{
   if *opsSnapshot{h.SetOpsSnapshot("/etc/oly/ops/snapshot.json")}
   l,e:=net.Listen("tcp",*listen);if e!=nil{return errors.New("private listener unavailable")};defer l.Close()
   db.SetMaxOpenConns(2);db.SetMaxIdleConns(1)
-  srv:=&http.Server{Handler:h,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:10*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
+  srv:=&http.Server{Handler:h,ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:60*time.Second,IdleTimeout:15*time.Second,MaxHeaderBytes:8192}
   done:=make(chan error,1);go func(){done<-srv.Serve(l)}()
   select{case <-ctx.Done():stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();e=srv.Shutdown(stop);if e!=nil{srv.Close()};<-done;return e;case <-done:return errors.New("private listener stopped")}
  }

@@ -80,7 +80,8 @@ chmod 0600 /etc/oly/chat-preview.env
 install -m 0644 deploy/systemd/oly-chat.service /etc/systemd/system/oly-chat.service
 systemctl daemon-reload
 systemctl reset-failed oly-chat.service oly-source-admin.service
-systemctl enable --now oly-chat.service
+systemctl enable oly-chat.service
+systemctl restart oly-chat.service
 systemctl restart oly-source-admin.service
 echo "=== VERIFY LOCAL AI ADMIN ==="
 AUTH=$(printf 'operator:%s' "$(cat /etc/oly/secrets/source-admin/ui_password)" | base64 -w0)
