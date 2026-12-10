@@ -22,6 +22,10 @@ restore(){
    set +e
    echo "AI admin repair failed." >&2
    journalctl -u oly-chat.service -u oly-source-admin.service -n 80 --no-pager >&2
+   if [[ -f "$BACKUP/aionet-ip.conf" ]]; then
+     cp -a "$BACKUP/aionet-ip.conf" /etc/nginx/conf.d/aionet-ip.conf
+     nginx -t && systemctl reload nginx
+   fi
    if [[ -f "$BACKUP/oly-chat" ]]; then
      install -o root -g root -m 0555 "$BACKUP/oly-chat" /usr/local/lib/aionet/oly-chat
      systemctl restart oly-chat.service
@@ -83,7 +87,16 @@ systemctl reset-failed oly-chat.service oly-source-admin.service
 systemctl enable oly-chat.service
 systemctl restart oly-chat.service
 systemctl restart oly-source-admin.service
-echo "=== VERIFY LOCAL AI ADMIN ==="
+echo "=== REPAIR EXACT PRIVATE NGINX ROUTES ==="
+CONF=/etc/nginx/conf.d/aionet-ip.conf
+if [[ -f "$CONF" ]]; then
+ cp -a "$CONF" "$BACKUP/aionet-ip.conf"
+ python3 scripts/repair_ai_proxy.py "$IP" "$CONF" "$BUILD/aionet-ip.conf"
+ install -m 0644 "$BUILD/aionet-ip.conf" "$CONF"
+ nginx -t
+ systemctl reload nginx
+fi
+echo "=== VERIFY LOCAL AND HTTPS AI ADMIN ==="
 python3 - "$IP" "$CERT" <<'PY'
 import base64,http.client,pathlib,ssl,sys,time
 ip,cert=sys.argv[1:]
