@@ -76,16 +76,7 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
  "SELECT 1 WHERE to_regprocedure('corpus.search_context(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_context(bigint[])','EXECUTE') AND has_function_privilege('oly_source_admin','crawl.source_contexts(bigint[])','EXECUTE')" | grep -qx 1
-runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off <<'SQL'
-SELECT corpus.context_category('BMW X5 — автомобиль','Обзор модели','') AS category,
- corpus.context_region('Автосервис в Москве','') AS region,
- corpus.context_region('Автосервис','') AS unknown_region;
-DO $ BEGIN
- IF corpus.context_category('BMW X5 — автомобиль','Обзор модели','') IS DISTINCT FROM 'Авто и мото' THEN RAISE EXCEPTION 'category classifier smoke check failed'; END IF;
- IF corpus.context_region('Автосервис в Москве','') IS DISTINCT FROM 'Москва' THEN RAISE EXCEPTION 'Moscow classifier smoke check failed'; END IF;
- IF corpus.context_region('Автосервис','') IS DISTINCT FROM 'Не определена' THEN RAISE EXCEPTION 'unknown region classifier smoke check failed'; END IF;
-END $;
-SQL
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_classifiers.sql
 STOPPED=1
 if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
 systemctl stop oly-catalog.service || true
