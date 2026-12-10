@@ -1,6 +1,7 @@
 package sourceadmin
 
 import (
+ "fmt"
  "bytes"
  "context"
  "crypto/hmac"
@@ -142,7 +143,11 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
    if get("reviewed")=="yes"{
     if batch,ok:=h.store.(MassImporter);ok{page.Imported,page.Bulk,e=batch.ImportReviewed(ctx,get("origins"),get("reason"),int(limit))}else{page.Imported,e=h.store.Import(ctx,get("origins"),get("reason"));if e==nil{page.Bulk=activateImported(ctx,h.store,page.Imported,int(limit),get("reason"))}}
    }else{page.Imported,e=h.store.Import(ctx,get("origins"),get("reason"))}
-   page.Message="Импорт обработан. Результаты допуска и запуска показаны ниже."
+   created:=0;for _,v:=range page.Imported{if v.Created{created++}}
+   queued,capacity:=0,0;for _,v:=range page.Bulk{if v.Status=="Добавлен, главная страница в очереди"{queued++};if v.Status=="Допущен; очередь заполнена, запуск требуется позже"{capacity++}}
+   page.Message=fmt.Sprintf("Обработано: %d; новых: %d; ранее существовали: %d; главных страниц в очереди: %d; отложено из-за лимита: %d. Показаны первые 200 записей.",len(page.Imported),created,len(page.Imported)-created,queued,capacity)
+   if len(page.Imported)>200{page.Imported=page.Imported[:200]}
+   if len(page.Bulk)>200{page.Bulk=page.Bulk[:200]}
   case "/bulk":
    items,action,limit,reason,err:=parseBulk(r.PostForm)
    if err!=nil{http.Error(w,"Выберите сайты, допустимый лимит и подтвердите проверку перед запуском.",400);return}
