@@ -60,3 +60,18 @@ func TestBrowserImportBoundary(t *testing.T){
  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=tc.want||w.Header().Get("Referrer-Policy")!="same-origin"{t.Fatal(tc,w.Code)}
  }
 }
+
+func TestAdminCSRFStableAcrossRestart(t *testing.T){
+ secret:=strings.Repeat("x",64);s:=&bulkStub{}
+ a,e:=NewAdmin(s,"127.0.0.1:8090",secret);if e!=nil{t.Fatal(e)}
+ b,e:=NewAdmin(s,"127.0.0.1:8090",secret);if e!=nil{t.Fatal(e)}
+ rotated,e:=NewAdmin(s,"127.0.0.1:8090",strings.Repeat("y",64));if e!=nil{t.Fatal(e)}
+ if a.csrf!=b.csrf||a.csrf==rotated.csrf||len(a.csrf)!=64{t.Fatal("unstable or unbound token")}
+ if e=b.SetProxyOrigin("https://192.0.2.1:8443");e!=nil{t.Fatal(e)}
+ for _,tc:=range []struct{origin,body string;want int}{
+ {b.proxyOrigin,"csrf="+a.csrf,204},{b.proxyOrigin,"csrf=old",403},{b.proxyOrigin,"",403},{b.proxyOrigin,"csrf=%GG",400},{"https://evil.example","csrf="+a.csrf,403},
+ }{
+ r:=httptest.NewRequest("POST","/check-form",strings.NewReader(tc.body));r.Host=b.proxyHost;r.RemoteAddr="127.0.0.1:12345";r.SetBasicAuth("operator",secret);r.Header.Set("Origin",tc.origin);r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ w:=httptest.NewRecorder();b.ServeHTTP(w,r);if w.Code!=tc.want{t.Fatal(tc,w.Code)}
+ }
+}

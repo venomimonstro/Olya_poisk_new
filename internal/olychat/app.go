@@ -41,8 +41,8 @@ type App struct{
 }
 func New(db *sql.DB,origin,adminOrigin,password string)(*App,error){
  if db==nil||!validOrigin(origin)||!validOrigin(adminOrigin)||origin==adminOrigin||len(password)<32||len(password)>128{return nil,errors.New("invalid chat configuration")}
- n,e:=identity.RandomID();if e!=nil{return nil,e}
  secret:=sha256.Sum256([]byte("aionet-chat-key-v1\x00"+password))
+ mac:=hmac.New(sha256.New,secret[:]);mac.Write([]byte("aionet/chat-admin/csrf/v2"));n:=hex.EncodeToString(mac.Sum(nil))
  return &App{DB:db,Origin:origin,AdminOrigin:adminOrigin,secret:secret,password:sha256.Sum256([]byte(password)),adminCSRF:n,slots:make(chan struct{},2),active:map[string]bool{}},nil
 }
 func(a *App) hash(tag,value string)string{

@@ -3,7 +3,7 @@ package sourceadmin
 import (
  "bytes"
  "context"
- "crypto/rand"
+ "crypto/hmac"
  "crypto/sha256"
  "crypto/subtle"
  "encoding/hex"
@@ -35,8 +35,10 @@ type Admin struct{store AdminBackend;host,origin,csrf string;password [32]byte;s
 func NewAdmin(s AdminBackend,host,secret string)(*Admin,error){
  h,p,e:=net.SplitHostPort(host);port,pe:=strconv.Atoi(p)
  if s==nil||e!=nil||pe!=nil||port<1||port>65535||h!="127.0.0.1"||len(secret)<32||len(secret)>128||strings.TrimSpace(secret)!=secret{return nil,ErrInvalid}
- var nonce [32]byte;if _,e=rand.Read(nonce[:]);e!=nil{return nil,e}
- return &Admin{s,host,"http://"+host,hex.EncodeToString(nonce[:]),sha256.Sum256([]byte(secret)),make(chan struct{},2),"","",""},nil
+ // Stable, domain-separated token derived from the high-entropy operator secret.
+ // Exact Origin, Basic auth and constant-time comparison remain mandatory.
+ mac:=hmac.New(sha256.New,[]byte(secret));mac.Write([]byte("aionet/sourceadmin/csrf/v2"))
+ return &Admin{s,host,"http://"+host,hex.EncodeToString(mac.Sum(nil)),sha256.Sum256([]byte(secret)),make(chan struct{},2),"","",""},nil
 }
 // SetProxyOrigin enables exactly one explicitly configured HTTPS origin.
 func(h *Admin) SetProxyOrigin(raw string) error {
@@ -85,9 +87,14 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   origin:=h.origin;if h.proxyHost!=""&&r.Host==h.proxyHost{origin=h.proxyOrigin}
   if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=origin{http.Error(w,"Недопустимый источник формы. Откройте админку по настроенному HTTPS-адресу.",403);return}
   media,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
-  r.Body=http.MaxBytesReader(w,r.Body,128<<10);if r.ParseForm()!=nil||len(r.PostForm["csrf"])!=1||subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{http.Error(w,"Форма устарела. Обновите страницу и повторите действие.",403);return}
+  r.Body=http.MaxBytesReader(w,r.Body,128<<10)
+  if err:=r.ParseForm();err!=nil{log.Printf("admin form parse failure: path=%q",r.URL.Path);http.Error(w,"Не удалось прочитать форму. Проверьте размер и формат запроса.",400);return}
+  if len(r.PostForm["csrf"])!=1{log.Printf("admin csrf missing or duplicated: path=%q",r.URL.Path);http.Error(w,"В форме отсутствует защитный токен. Откройте раздел Источники заново.",403);return}
+  if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{log.Printf("admin csrf mismatch: path=%q",r.URL.Path);http.Error(w,"Токен прежней версии или другого пароля. Откройте админку заново (Ctrl+F5) один раз.",403);return}
   get:=r.PostForm.Get
   switch r.URL.Path{
+  case "/check-form":
+   if !formFields(r,"csrf"){w.WriteHeader(400);return};w.WriteHeader(204);return
   case "/catalog":
    if !formFields(r,"csrf","rating","count"){w.WriteHeader(400);return}
    count,err:=intParam(get("count"));if err!=nil||count<1||count>30000{w.WriteHeader(400);return}
@@ -110,7 +117,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
    page.Message="Массовая операция обработана. Результат по каждому сайту ниже."
   case "/policy":
    action:=get("action");reviewed:=get("reviewed")=="yes"
-   if !(formFields(r,"csrf","id","version","limit","reason","action")||formFields(r,"csrf","id","version","limit","reason","action","reviewed"))||action!="approve"&&action!="revoke"||action=="approve"&&!reviewed{w.WriteHeader(403);return}
+   if !(formFields(r,"csrf","id","version","limit","reason","action")||formFields(r,"csrf","id","version","limit","reason","action","reviewed"))||action!="approve"&&action!="revoke"{http.Error(w,"Некорректные поля операции.",400);return}
+   if action=="approve"&&!reviewed{http.Error(w,"Подтвердите проверку сайта перед запуском.",400);return}
    id,e1:=intParam(get("id"));v,e2:=intParam(get("version"));l,e3:=intParam(get("limit"));if e1!=nil||e2!=nil||e3!=nil||id<1||v<1||l<1||l>2000{w.WriteHeader(400);return}
    if action=="approve"{
     result:=activateSource(ctx,h.store,sourceVersion{id,v},int(l),get("reason"))
@@ -126,7 +134,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
    var state string;state,e=h.store.DecideReview(ctx,id,get("action"),get("reason"));page.Message="Результат модерации: "+state
   default:w.WriteHeader(404);return
   }
-  if e!=nil{http.Error(w,"Операция не выполнена: проверьте адреса, лимиты и актуальность версии источника.",409);return}
+  if e!=nil{log.Printf("admin operation %s: %v",r.URL.Path,e);http.Error(w,"Операция не выполнена: проверьте адреса, лимиты и актуальность версии источника. Подробности в журнале oly-source-admin.",409);return}
   if r.URL.Path=="/seed"{http.Redirect(w,r,"/source?id="+get("id"),303);return}
   if r.URL.Path=="/review"{http.Redirect(w,r,"/reviews",303);return}
   page.Sources,e=h.store.List(ctx,0,50)
