@@ -48,7 +48,7 @@
    {{if .Message}}<p role="status" class="notice">{{.Message}}</p>{{end}}
    {{if .Suggestion}}<p class="notice">Возможно, вы имели в виду: <a href="/search?q={{.Suggestion | urlquery}}">{{.Suggestion}}</a></p>{{end}}
    {{if .Results}}<section aria-label="Результаты поиска"><p class="count">Показано документов: {{len .Results}} · Страница {{.Number}}{{if .SearchTime}} · {{.SearchTime}} с{{end}}</p>
-   {{range .Results}}<article><div class="site-line"><span class="site-icon" aria-hidden="true">{{.SiteIcon}}</span><div class="site-detail"><span class="site-domain">{{.Host}}</span><span class="site-path">{{.SitePath}}</span></div></div><h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>{{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}</article>{{end}}</section>{{end}}
+   {{range .Results}}<article class="result-card"><div class="site-line"><span class="site-icon" aria-hidden="true">{{.SiteIcon}}</span><div class="site-detail"><span class="site-domain">{{.Host}}</span><span class="site-path">{{.Host}}{{.SitePath}}</span></div></div><h2><a href="{{.URL}}" rel="noreferrer noopener">{{template "parts" .TitleParts}}</a></h2>{{if .SnippetParts}}<p class="snippet">{{template "parts" .SnippetParts}}</p>{{end}}</article>{{end}}</section>{{end}}
    {{if or .Previous .Next}}<nav class="pagination" aria-label="Страницы результатов">{{if .Previous}}<a href="{{.Previous}}" rel="prev">Назад</a>{{end}}<span aria-current="page">Страница {{.Number}}</span>{{if .Next}}<a href="{{.Next}}" rel="next">Далее</a>{{end}}</nav>{{end}}
   {{else}}<p class="home-note">Собственный индекс AIONET развивается. Поиск доступен без регистрации.</p>{{end}}
  {{end}}
