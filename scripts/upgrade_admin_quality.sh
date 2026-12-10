@@ -83,17 +83,37 @@ grep -q '<title>' "$BUILD/serp.html"
 for unit in "${UNITS[@]}"; do systemctl is-active --quiet "$unit"; done
 CORE_OK=1
 echo "Core admin, crawl and search deployment verified."
+echo "=== SCHEDULE BOUNDED RE-EXTRACTION ==="
+REFRESH_OK=1
+runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 <<'SQL' || REFRESH_OK=0
+BEGIN;
+SET LOCAL lock_timeout='2s';
+SET LOCAL statement_timeout='15s';
+WITH candidates AS (
+ SELECT j.id FROM crawl.jobs j
+ JOIN crawl.origins o ON o.id=j.origin_id
+ JOIN corpus.documents d ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash AND d.url=j.url
+ WHERE j.state='done' AND j.sitemap_depth=0 AND o.allowed AND o.index_approved
+ AND d.allowed AND NOT d.crawl_hidden AND d.published_revision_id IS NOT NULL
+ ORDER BY j.due_at,j.id LIMIT 200 FOR UPDATE OF j SKIP LOCKED
+), changed AS (
+ UPDATE crawl.jobs j SET due_at=LEAST(j.due_at,clock_timestamp()),etag_v1='',etag_revision_id=NULL,etag_full_at=NULL
+ FROM candidates c WHERE j.id=c.id AND j.state='done' RETURNING j.id
+)
+SELECT count(*) AS scheduled_for_fresh_extraction FROM changed;
+COMMIT;
+SQL
 echo "=== CRAWL QUALITY AUDIT ==="
 AUDIT_OK=1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 < scripts/audit_content.sql || AUDIT_OK=0
 echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
-if [[ $AI_OK != 1 || $AUDIT_OK != 1 ]]; then
- echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK. Inspect the failed stage above." >&2
+if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 ]]; then
+ echo "Core remains installed; audit=$AUDIT_OK AI=$AI_OK refresh=$REFRESH_OK. Inspect the failed stage above." >&2
  exit 1
 fi
 echo "Admin: https://$IP:8443/"
 echo "Polza AI: https://$IP:8443/ai-admin"
 echo "Search: https://$IP/"
-echo "Deployment and route checks completed; document refresh follows normal crawler schedule."
+echo "Deployment and route checks completed; up to 200 published pages scheduled for fresh extraction through the ordinary frontier."
