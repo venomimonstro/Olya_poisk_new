@@ -205,6 +205,10 @@ func RunCatalog(ctx context.Context,s Store)error{
  // that known transient state; genuine policy/format errors remain stopped.
  if j.State=="error"&&strings.Contains(j.Message,"HTTP 429"){j.State="queued";j.RetryAt=time.Time{};j.Message="Повтор после временного HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
  if j.State!="queued"{return nil}
+ // Upgrade compatibility: the previous build stored a 15 minute RetryAt for
+ // robots.txt 429. Clear only that known transient wait so the new fallback
+ // can be exercised immediately after deployment.
+ if !j.RetryAt.IsZero()&&strings.Contains(j.Message,"robots.txt")&&strings.Contains(j.Message,"429"){j.RetryAt=time.Time{};j.Message="Повторная проверка публичного рейтинга после HTTP 429";if e=saveCatalog(catalogDir,j);e!=nil{return e}}
  if !j.RetryAt.IsZero()&&now.Before(j.RetryAt){return nil}
  fail:=func(msg string)error{j.State="error";j.Message=msg;j.RetryAt=time.Time{};log.Print(msg);return saveCatalog(catalogDir,j)}
  retry:=func(msg string,delay time.Duration)error{
