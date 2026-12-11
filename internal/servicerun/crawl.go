@@ -13,6 +13,7 @@ import (
 
 type Claimant interface{Claim(context.Context)(*crawlrun.Lease,error)}
 type Discoverer interface{Discover(context.Context,crawlrun.Lease,int64,int64,[]string,[]string)(int,error)}
+type RootSitemapDiscoverer interface{DiscoverRootSitemaps(context.Context,crawlrun.Lease,crawlrun.Observation,crawlrun.Outcome)(int,error)}
 type SitemapCompleter interface{CompleteSitemap(context.Context,crawlrun.Lease,crawlrun.Observation)error}
 type ValidatorLoader interface{LoadETag(context.Context,crawlrun.Lease)(string,error)}
 type Crawler interface{Run(context.Context,crawlrun.Lease,string,string)(crawlrun.Observation,error)}
@@ -53,6 +54,12 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
    if d,ok:=q.(Discoverer);ok{
     n,err:=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links,o.Sitemaps);e=err
     if e!=nil{logCrawlFailure("discovery",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d discovered=%d",l.ID,l.OriginID,n)}
+   }
+  }
+  if e==nil&&runErr==nil&&result.Receipt==nil&&len(o.Sitemaps)>0&&crawlrun.RootSitemapEligible(*l,o,result.Outcome){
+   if d,ok:=q.(RootSitemapDiscoverer);ok{
+    n,err:=d.DiscoverRootSitemaps(ctx,*l,o,result.Outcome);e=err
+    if e!=nil{logCrawlFailure("root_sitemap_discovery",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d root_sitemaps=%d",l.ID,l.OriginID,n)}
    }
   }
   if e==nil&&errors.Is(runErr,fetchrpc.ErrOriginFetch){return true,nil}

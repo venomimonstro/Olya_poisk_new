@@ -78,6 +78,12 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
  extracted.Input.CanonicalHash=canonicalHint(j.URL,extracted.Canonical)
  prepared,e:=document.Prepare(extracted.Input);if e!=nil{return ProcessResult{},e}
  if e=p.Policy.Approve(ctx,j,extracted.Input);e!=nil{return ProcessResult{},e}
+ if document.IsAccessChallenge(prepared){
+  // A temporary challenge is not content and not evidence of removal.
+  // Keep any previous publication and use the ordinary retry backoff.
+  if e=p.Store.CompleteObservation(ctx,j,string(crawlrun.Retry));e!=nil{return ProcessResult{},e}
+  return ProcessResult{Outcome:crawlrun.Retry},nil
+ }
  if reason:=document.EvaluateQuality(prepared);reason.Rejected(){
   c,ok:=p.Store.(QualityCommitter);if !ok{return ProcessResult{},errors.New("quality completion unavailable")}
   if e=c.CompleteQuality(ctx,j,reason);e!=nil{return ProcessResult{},e}

@@ -16,7 +16,7 @@ import (
 // All map admissions hold the same capacity lock as ordinary admissions.
 const admitMapSQL=`
 INSERT INTO crawl.jobs(origin_id,url,url_hash,priority,due_at,sitemap_depth)
-SELECT o.id,$2,$3,80,clock_timestamp(),$4
+SELECT o.id,$2,$3,260,clock_timestamp(),$4
 FROM crawl.origins o CROSS JOIN crawl.capacity c
 WHERE o.id=$1 AND o.allowed AND o.index_approved
 AND (SELECT count(*) FROM crawl.jobs) < c.max_retained
