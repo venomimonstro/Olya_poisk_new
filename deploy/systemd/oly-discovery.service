@@ -1,0 +1,24 @@
+[Unit]
+Description=AIONET bounded Russian-domain discovery collector (no network)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+Environment=PGOPTIONS=-cstatement_timeout=15000
+ExecStart=/usr/bin/psql -X -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "SELECT * FROM crawl.collect_ru_discovery(250)"
+TimeoutStartSec=25
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=64M
+CPUQuota=20%
+Nice=15

@@ -1,0 +1,11 @@
+[Unit]
+Description=Discover Russian-domain candidates from current link observations
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=oly-discovery.service
+
+[Install]
+WantedBy=timers.target
