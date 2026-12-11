@@ -62,7 +62,11 @@ func topicalEvidence(p Plan,h Hit,m Presentation)bool{
   // Require all substantive terms, including numbers. Never fill a SERP
   // with candidates matching only a city or a transaction verb.
   if total!=len(terms){continue}
-  if n>0{return true}
+  if n>0{
+   // A city or region in the title is not a substitute for the requested
+   // subject. Apply only when there is a non-geographic substantive term.
+   if !hasNonGeoTerms(terms)||nonGeoPrimaryMatch(terms,primary){return true}
+  }
   if neutral||len(terms)>=2{
    for _,words:=range headings{
     all:=true

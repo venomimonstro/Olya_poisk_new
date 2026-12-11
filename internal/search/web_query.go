@@ -79,6 +79,10 @@ func webVariants(raw string,l *Lexicon)[]string{
  literal,fixed:=core(tokens),core(corrected)
  add(strings.Join(literal," "))
  add(strings.Join(fixed," "))
+ // An exact curated synonym can use the remaining probe instead of
+ // spending it on an otherwise redundant conversational formulation.
+ if l==nil{l=baselineLexicon}
+ if synonym:=l.synonym(literal);synonym!=""{add(synonym)}
  if classifyIntent(raw)==intentPurchase&&knownObject(fixed){
   var required []string;for _,w:=range fixed{if !intentWord(w){required=append(required,w)}}
   add(strings.Join(required," "))
@@ -100,7 +104,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  variants:=webVariants(raw,l)
  // Only curated equivalent brand spellings may broaden a plain query.
  // Try both spellings in one bounded plan, then keep the literal fallback.
- alias:=bmwAliasPlan(raw,l);if alias!=""{variants=append([]string{alias},variants...)}
+ alias:=bmwAliasPlan(raw,l);if alias==""{alias=equivalentBrandPlan(raw,l)};if alias!=""{variants=append([]string{alias},variants...)}
  var firstErr error
  for i,q:=range variants{
   if i>=3{break}

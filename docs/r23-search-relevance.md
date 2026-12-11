@@ -1,0 +1,4 @@
+# R23 relevance
+Plain web search now tries a bounded two-branch curated brand alias plan for one recognized brand (up to eight words); it preserves other terms and model numbers. Strict operators remain untouched. Curated synonyms can occupy a recovery probe earlier. The presentation score now credits verified lexical family/morphological identity at 80% of literal evidence. For explicit city queries, a city-only title match no longer rescues an unrelated subject unless a complete substantive heading supports it. Existing relevance and publication filters remain. No external AI requests, new index or database migrations.
+
+Acceptance: run the Go search suite and scripts/relevance_audit.py against the same fixture set before and after upgrade. Compare top-three signal, empty, regressions and p95. Live corpus changes confound causal attribution; the automatic signal is not human relevance or NDCG.

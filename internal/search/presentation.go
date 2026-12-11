@@ -33,7 +33,7 @@ func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revisi
 func(e *Engine)SetPresentationSource(s PresentationSource){e.presentation=s}
 func presentationScore(s string,p Plan)float64{
  best:=0.0;tokens:=rankTokens(s)
- for _,b:=range p.Branches{wanted:=map[string]bool{};var phrase []string;for _,t:=range b{w:=strings.Fields(t.Text);phrase=append(phrase,w...);for _,v:=range w{wanted[v]=true}};v:=coverage(wanted,tokens);if containsSequence(tokens,phrase){v+=.2};if v>best{best=v}}
+ for _,b:=range p.Branches{wanted:=map[string]bool{};var phrase []string;for _,t:=range b{w:=strings.Fields(t.Text);phrase=append(phrase,w...);for _,v:=range w{wanted[v]=true}};v:=presentationCoverage(wanted,tokens);if containsSequence(tokens,phrase){v+=.2};if v>best{best=v}}
  return best
 }
 func usefulText(s string,min,max int)bool{
