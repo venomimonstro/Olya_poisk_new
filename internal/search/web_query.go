@@ -78,11 +78,11 @@ func webVariants(raw string,l *Lexicon)[]string{
  literal,fixed:=core(tokens),core(corrected)
  add(strings.Join(literal," "))
  add(strings.Join(fixed," "))
- add(strings.Join(corrected," "))
  if classifyIntent(raw)==intentPurchase&&knownObject(fixed){
   var required []string;for _,w:=range fixed{if !intentWord(w){required=append(required,w)}}
   add(strings.Join(required," "))
  }
+ add(strings.Join(corrected," "))
  // An explicitly curated synonym or layout repair is a last optional probe.
  // Never remove a substantive word merely because it prevented a match.
  for _,v:=range l.corrections(raw){add(v)}
@@ -97,13 +97,13 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   ctx=context.WithValue(ctx,originalTermsKey{},originalTerms(raw,l))
  }
  variants:=webVariants(raw,l)
- var firstErr error;successful:=false
+ var firstErr error
  for i,q:=range variants{
   if i>=3{break}
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
   probe:=ctx
   if plainWeb(raw){req:=objectRequirements(raw,l);if q!=raw{req=mergeObjectRequirements(req,objectRequirements(q,l))};probe=context.WithValue(ctx,objectKey{},req)}
-  hits,e:=run(probe,q);if e!=nil{if i==0&&q==raw{return SearchResult{},e};if firstErr==nil{firstErr=e};continue};successful=true
+  hits,e:=run(probe,q);if e!=nil{if !plainWeb(raw)||containsConstraint(raw){return SearchResult{},e};if firstErr==nil{firstErr=e};continue}
   if len(hits)>0{
    if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
@@ -111,7 +111,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
    return out,nil
   }
  }
- if firstErr!=nil&&!successful{return SearchResult{},firstErr}
+ if firstErr!=nil{return SearchResult{},firstErr}
  return SearchResult{},nil
 }
 

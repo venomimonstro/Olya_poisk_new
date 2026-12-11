@@ -31,6 +31,7 @@ func(p PostgresProducts) Find(ctx context.Context,raw,region string,limit int)([
   wanted:=rankTokens(q);title:=rankTokens(v.Title+" "+v.URL);ok:=true
   for _,w:=range wanted{hasDigit:=false;for _,r:=range w{if r>='0'&&r<='9'{hasDigit=true;break}};if !hasDigit{continue};found:=false;for _,t:=range title{if t==w{found=true;break}};if !found{ok=false;break}}
   if !ok{continue}
+  plan,err:=Parse(q);if err!=nil||!topicalEvidence(plan,v.Hit,Presentation{}){continue}
   v.Price=strings.TrimSuffix(v.Price,".00")
   cards=append(cards,v);seen[v.DocumentID]=true;refs=append(refs,Revision{DocumentID:v.DocumentID,RevisionID:v.RevisionID})
  }

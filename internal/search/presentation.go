@@ -23,7 +23,8 @@ func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revisi
  ids:=make([]int64,0,len(refs));wanted:=map[Revision]bool{}
  for _,r:=range refs{if r.DocumentID<=0||r.RevisionID<=0||wanted[r]{return nil,ErrUnavailable};wanted[r]=true;ids=append(ids,r.RevisionID)}
  query:="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context($1::bigint[])"
- if region:=selectedRegion(ctx);region!=""&&region!="Россия"{query="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context_regional($1::bigint[])"}
+ // Avoid per-origin corpus scans on the request path. Page-level geography
+ // remains available; site-level enrichment belongs outside live search.
  rows,e:=p.DB.QueryContext(ctx,query,ids);if e!=nil{return nil,e};defer rows.Close()
  out:=map[Revision]Presentation{}
  for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet,&v.Category,&v.Region);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048||len(v.Category)>64||len(v.Region)>64{return nil,ErrUnavailable};out[r]=v}
@@ -86,13 +87,13 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
  if err!=nil||child.Err()!=nil{
   log.Printf("search presentation unavailable: %v",err)
   out:=candidates[:0]
-  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if !objectEvidence(ctx,p,v.hit,Presentation{}){continue};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,Presentation{})*originalCoverageWeight(ctx,v.hit,Presentation{});out=append(out,v)}
+  for _,v:=range candidates{if navigationNoise(v.hit.Snippet)||strings.Contains(v.hit.Snippet,"{{"){v.hit.Snippet=""};title:=presentationScore(v.hit.Title,p);snippet:=presentationScore(v.hit.Snippet,p);path:=0.0;if u,e:=url.Parse(v.hit.URL);e==nil{path=presentationScore(u.Path,p)};if !objectEvidence(ctx,p,v.hit,Presentation{})||!topicalEvidence(p,v.hit,Presentation{}){continue};if strictBrandQuery(p)&&title==0&&snippet==0&&path==0{continue};v.score*=1+weights.Title*title+weights.URL*path+weights.Snippet*snippet+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx);v.score*=informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,Presentation{})*originalCoverageWeight(ctx,v.hit,Presentation{});out=append(out,v)}
   sortScores(out);return out
  }
  out:=candidates[:0]
  for i,v:=range candidates{
   meta,ok:=data[refs[i]];if !ok{continue}
-  if !objectEvidence(ctx,p,v.hit,meta){continue}
+  if !objectEvidence(ctx,p,v.hit,meta)||!topicalEvidence(p,v.hit,meta){continue}
   v.hit=choosePresentation(v.hit,meta,p)
   // Prefer evidence in actual title, heading, or meaningful description.
   // Body-only matches are retained, but do not outrank topical results.

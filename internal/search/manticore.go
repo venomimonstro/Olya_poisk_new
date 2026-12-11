@@ -6,6 +6,7 @@ import(
  "encoding/json"
  "errors"
  "io"
+ "log"
  "net"
  "net/http"
  "net/url"
@@ -46,11 +47,11 @@ func(m *Manticore)Retrieve(ctx context.Context,terms,excluded []Term,site string
  payload:=map[string]any{"table":"oly_web","query":map[string]any{"bool":b},"limit":limit,"_source":[]string{"document_id","site_id","host","url","title","snippet"},"options":map[string]any{"max_query_time":100,"max_matches":1000,"field_weights":map[string]int{"title":16,"headings":10,"body":2}}}
  raw,e:=json.Marshal(payload);if e!=nil{return nil,e}
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,m.endpoint,bytes.NewReader(raw));if e!=nil{return nil,e};req.SetBasicAuth(m.user,m.password);req.Header.Set("Content-Type","application/json")
- res,e:=m.client.Do(req);if e!=nil{return nil,e};defer res.Body.Close();if res.StatusCode!=200{return nil,ErrUnavailable}
+ res,e:=m.client.Do(req);if e!=nil{return nil,e};defer res.Body.Close();if res.StatusCode!=200{log.Printf("index HTTP status=%d",res.StatusCode);return nil,ErrUnavailable}
  const max=4<<20
  raw,e=io.ReadAll(io.LimitReader(res.Body,max+1));if e!=nil||len(raw)>max{return nil,ErrUnavailable}
  var r struct{Error json.RawMessage `json:"error"`;Warning json.RawMessage `json:"warning"`;TimedOut bool `json:"timed_out"`;Hits *struct{Rows []struct{ID json.Number `json:"_id"`;Source Hit `json:"_source"`} `json:"hits"`} `json:"hits"`}
- if e=json.Unmarshal(raw,&r);e!=nil||r.TimedOut||r.Hits==nil||r.Hits.Rows==nil||hasError(r.Error)||hasError(r.Warning)||len(r.Hits.Rows)>limit{return nil,errors.New("invalid or incomplete index response")}
+ if e=json.Unmarshal(raw,&r);e!=nil||r.TimedOut||r.Hits==nil||r.Hits.Rows==nil||hasError(r.Error)||hasError(r.Warning)||len(r.Hits.Rows)>limit{log.Printf("index response rejected: timed_out=%t error_present=%t warning_present=%t decode_failed=%t",r.TimedOut,hasError(r.Error),hasError(r.Warning),e!=nil);return nil,errors.New("invalid or incomplete index response")}
  out:=make([]Hit,0,len(r.Hits.Rows));for _,row:=range r.Hits.Rows{id,e:=row.ID.Int64();if e!=nil||id<=0{return nil,ErrUnavailable};h:=row.Source;h.RevisionID=id;out=append(out,h)};return out,nil
 }
 func hasError(v json.RawMessage)bool{s:=strings.TrimSpace(string(v));return s!=""&&s!="null"&&s!="\"\""&&s!="false"}

@@ -3,6 +3,7 @@ package search
 import (
  "context"
  "errors"
+ "log"
  "net/url"
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/publication"
@@ -90,7 +91,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   for _,branch:=range distinct{
    bctx,stop:=context.WithTimeout(ctx,130*time.Millisecond)
    hits,err:=e.backend.Retrieve(bctx,branch,p.Excluded,p.Site,100);expired:=bctx.Err()!=nil;stop()
-   if expired||err!=nil||len(hits)>100||ctx.Err()!=nil{return nil,ErrUnavailable}
+   if expired||err!=nil||len(hits)>100||ctx.Err()!=nil{log.Printf("search retrieval failed: timeout=%t error=%v",expired,err);return nil,ErrUnavailable}
    batches=append(batches,hits)
   }
  }
@@ -139,7 +140,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   rerankContent(candidates,loadContentSignals(ctx,e.quality,qrefs))
  }else{sortScores(candidates)}
  if useCache&&e.linear!=nil{rerankLinear(candidates,p,e.linear)}
- if useCache&&e.presentation!=nil{candidates=e.rerankPresentation(ctx,p,candidates)}else if useCache{candidates=filterObjectCandidates(ctx,p,candidates)}
+ if useCache&&e.presentation!=nil{candidates=e.rerankPresentation(ctx,p,candidates)}else if useCache{candidates=filterTopical(p,filterObjectCandidates(ctx,p,candidates))}
  if useCache&&e.duplicates!=nil&&p.Site==""{candidates=deduplicateWindow(ctx,e.duplicates,candidates)}
  var out []Hit
  if useCache&&e.presentation!=nil&&strictBrandQuery(p){out=selectTopicalBrand(candidates,p,limit)}else{out=selectCandidates(candidates,p.Site,limit)}
