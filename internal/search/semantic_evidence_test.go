@@ -27,3 +27,20 @@ func TestCuratedSynonymReachable(t *testing.T){
  },nil)
  if e!=nil||len(got.Hits)!=1{t.Fatal(got,e)}
 }
+
+func TestAliasPurchaseEvidence(t *testing.T){
+ p,_:=Parse("купить bmw x5 OR купить бмв x5")
+ if purchaseEvidence(p,Hit{Title:"Продажа БМВ Х5"})!=1{t.Fatal("alias intent lost")}
+ if purchaseEvidence(p,Hit{Title:"Продажа БМВ Х6"})!=0{t.Fatal("wrong model intent")}
+}
+func TestPresentationCoverageMatchesReference(t *testing.T){
+ for _,q:=range []string{"bmw x5","ремонт квартиры","ноутбук","стоматолог","iphone 15 pro","шоколад"}{
+  wanted:=map[string]bool{};for _,w:=range rankTokens(q){wanted[w]=true}
+  for _,title:=range []string{"БМВ Х5","Ремонт квартир","Ноутбуки","услуги стоматолога","Айфон 15 Pro","Шоколада","BMW X6"}{
+   words:=rankTokens(title);expected:=0.0
+   for term:=range wanted{found,exact:=false,false;for _,w:=range words{if term==w{exact=true};if topicMatch(term,w){found=true}};if exact{expected++}else if found{expected+=.8}}
+   expected/=float64(len(wanted));got:=presentationCoverage(wanted,words)
+   if got-expected>1e-9||expected-got>1e-9{t.Fatal(q,title,got,expected)}
+  }
+ }
+}

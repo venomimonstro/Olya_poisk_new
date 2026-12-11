@@ -7,11 +7,13 @@ import "strings"
 // remains stronger than morphology; no inferred entity or model is added.
 func presentationCoverage(wanted map[string]bool,words []string)float64{
  if len(wanted)==0{return 0}
- exact:=map[string]bool{};for _,w:=range words{exact[w]=true}
+ exact,identities,stems:=map[string]bool{},map[string]bool{},map[string]bool{}
+ for _,w:=range words{exact[w]=true;identities[identityToken(w)]=true;stems[topicStem(w)]=true}
  score:=0.0
  for q:=range wanted{
   if exact[q]{score++;continue}
-  for _,w:=range words{if topicMatch(q,w){score+=.8;break}}
+  if identities[identityToken(q)]||stems[topicStem(q)]{score+=.8;continue}
+  if family:=objectFamily(q);family!=nil&&hasFamily(words,family){score+=.8}
  }
  return score/float64(len(wanted))
 }
