@@ -35,3 +35,11 @@ func TestOfferValidity(t *testing.T){
   got:=d.Facts("https://example.org/item");if got.Price!=tc.price||got.ValidUntil!=tc.until{t.Fatal(got,tc)}
  }
 }
+
+func TestProductPictureFacts(t *testing.T){
+ d:=StructuredDetector{}
+ d.Add([]byte(`{"@context":"https://schema.org","@type":"Product","name":"Товар","image":["https://shop.example.org/photo.jpg"]}`))
+ got:=d.Facts("https://shop.example.org/item")
+ if got.Picture!="https://shop.example.org/photo.jpg"{t.Fatal(got)}
+ if ImageURL("http://shop.example.org/photo.jpg","https://shop.example.org/item")!=""||ImageURL("https://tracker.example.org/photo.jpg","https://shop.example.org/item")!=""||ImageURL("https://127.0.0.1/photo.jpg","https://127.0.0.1/item")!=""{t.Fatal("unsafe image")}
+}

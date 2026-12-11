@@ -182,3 +182,17 @@ footer a:hover{text-decoration:underline}
 .page-numbers a,.page-numbers .page-current{display:inline-grid;place-items:center;min-width:40px;height:44px;padding:0 10px;border-radius:10px;font-size:14px;font-weight:650}
 .page-numbers .page-current{background:var(--button);color:white}
 @media(max-width:640px){.pagination{justify-content:center}.page-numbers{justify-content:center;flex-basis:100%}.page-numbers a,.page-numbers .page-current{min-width:36px}}
+
+/* Marketplace-inspired, responsive cards; no local image copies. */
+.products-page .serp-layout{grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:28px}
+.products-page .product-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:16px}
+.product-card{padding:11px;border-radius:14px;gap:8px}
+.product-media{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;overflow:hidden;border-radius:10px;background:#fff;min-width:0}
+.product-media img{display:block;width:100%;height:100%;object-fit:contain}
+.product-no-image{background:var(--panel);color:var(--muted);font-size:12px;text-align:center;padding:12px}
+.product-card h3{font-size:15px;min-height:42px;-webkit-line-clamp:2}
+.product-price{font-size:25px;font-weight:750}
+.product-link{background:var(--panel);min-height:43px}
+.product-image-note{display:block;margin-top:8px}
+@media(max-width:640px){.products-page .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.product-card{padding:8px}.product-price{font-size:20px}.product-card h3{font-size:14px}.product-description{display:none}}
+@media(max-width:340px){.products-page .product-grid{grid-template-columns:1fr}}

@@ -80,7 +80,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	csp := "default-src 'none'; style-src 'self'; form-action 'self'"
+	csp := "default-src 'none'; style-src 'self'; img-src https:; form-action 'self'"
 	if h.options.AIOrigin != "" { csp += " " + h.options.AIOrigin }
 	w.Header().Set("Content-Security-Policy", csp + "; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")

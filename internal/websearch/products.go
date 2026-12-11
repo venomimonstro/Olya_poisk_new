@@ -2,13 +2,14 @@ package websearch
 
 import(
  "net/http"
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
  "net/url"
  "strconv"
  "time"
  "unicode/utf8"
  "github.com/venomimonstro/Olya_poisk_new/internal/search"
 )
-type productView struct{URL,Host,Title,Snippet,Price,Currency,Availability,Updated string}
+type productView struct{URL,Host,Title,Snippet,Price,Currency,Availability,Updated,Picture string}
 func(h *Handler)SetProducts(s search.ProductSource){h.products=s}
 func productPageURL(q string,n int,region string)string{
  v:=url.Values{"type":{"products"}};if q!=""{v.Set("q",q)};if n>1{v.Set("page",strconv.Itoa(n))};if region!=""{v.Set("region",region)};return "/search?"+v.Encode()
@@ -17,7 +18,7 @@ func shortProductText(s string,max int)string{if utf8.RuneCountInString(s)<=max{
 func productViews(cards []search.ProductCard)[]productView{
  out:=make([]productView,0,len(cards));for _,c:=range cards{
   currency:=c.Currency;if currency=="RUB"{currency="₽"}
-  out=append(out,productView{c.URL,c.Host,shortProductText(c.Title,180),shortProductText(c.Snippet,200),c.Price,currency,c.Availability,c.Updated})
+  out=append(out,productView{c.URL,c.Host,shortProductText(c.Title,180),shortProductText(c.Snippet,200),c.Price,currency,c.Availability,c.Updated,document.ImageURL(c.Picture,c.URL)})
  };return out
 }
 func(h *Handler)serveProducts(w http.ResponseWriter,r *http.Request,p page,started time.Time){

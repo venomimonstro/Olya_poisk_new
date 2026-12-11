@@ -12,3 +12,11 @@ func TestProductVertical(t *testing.T){
  w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=как+выбрать+авто",nil))
  if strings.Contains(w.Body.String(),"class=\"product-strip\""){t.Fatal("information query has merchant strip")}
 }
+
+func TestExternalProductPicture(t *testing.T){
+ cards:=productViews([]search.ProductCard{
+  {Hit:search.Hit{URL:"https://shop.example.org/item",Title:"Product"},Picture:"https://shop.example.org/photo.jpg"},
+  {Hit:search.Hit{URL:"https://shop.example.org/item",Title:"Product"},Picture:"https://tracker.example.org/pixel"},
+ })
+ if len(cards)!=2||cards[0].Picture==""||cards[1].Picture!=""{t.Fatal(cards)}
+}

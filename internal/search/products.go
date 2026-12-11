@@ -14,6 +14,7 @@ type ProductCard struct {
  Hit
  Price, Currency, Availability string
  Updated string
+ Picture string
 }
 type ProductSource interface{Find(context.Context,string,string,int)([]ProductCard,error)}
 type PostgresProducts struct{DB *sql.DB; Policy Policy; Vocabulary *WebVocabulary}
@@ -22,11 +23,11 @@ func(p PostgresProducts) Find(ctx context.Context,raw,region string,limit int)([
  var lex *Lexicon;if p.Vocabulary!=nil{lex=p.Vocabulary.Get(nil)};q:=productQueryWithLexicon(raw,lex);if q==""||len(q)>1024{return nil,nil}
  if plan,e:=ParseWeb(raw);e==nil{if explicit:=queryRegion(plan);explicit!=""{region=explicit}}
  child,cancel:=context.WithTimeout(ctx,180*time.Millisecond);defer cancel()
- rows,e:=p.DB.QueryContext(child,"SELECT document_id,revision_id,origin_id,host,url,title,snippet,price,currency,availability,updated FROM corpus.find_products($1,$2,$3)",q,region,limit)
+ rows,e:=p.DB.QueryContext(child,"SELECT document_id,revision_id,origin_id,host,url,title,snippet,price,currency,availability,updated,picture FROM corpus.find_products_with_images($1,$2,$3)",q,region,limit)
  if e!=nil{return nil,e};defer rows.Close()
  var cards []ProductCard;var refs []Revision;seen:=map[int64]bool{}
  for rows.Next(){var v ProductCard
-  if e=rows.Scan(&v.DocumentID,&v.RevisionID,&v.SiteID,&v.Host,&v.URL,&v.Title,&v.Snippet,&v.Price,&v.Currency,&v.Availability,&v.Updated);e!=nil{return nil,e}
+  if e=rows.Scan(&v.DocumentID,&v.RevisionID,&v.SiteID,&v.Host,&v.URL,&v.Title,&v.Snippet,&v.Price,&v.Currency,&v.Availability,&v.Updated,&v.Picture);e!=nil{return nil,e}
   if !safeHit(v.Hit)||v.DocumentID<=0||v.RevisionID<=0||v.SiteID<=0||seen[v.DocumentID]||len(v.Price)>32||len(v.Currency)>8||len(v.Updated)>32||len(cards)>=limit{return nil,ErrUnavailable}
   // Keep exact model and SKU tokens even when the language stemmer relaxes text.
   wanted:=rankTokens(q);title:=rankTokens(v.Title+" "+v.URL);ok:=true
@@ -34,6 +35,7 @@ func(p PostgresProducts) Find(ctx context.Context,raw,region string,limit int)([
   if !ok{continue}
   plan,err:=Parse(q);if err!=nil||!topicalEvidence(plan,v.Hit,Presentation{}){continue}
   if document.RestrictedOffer(v.Title,"",v.Snippet){continue}
+  v.Picture=document.ImageURL(v.Picture,v.URL)
   v.Price=strings.TrimSuffix(v.Price,".00")
   cards=append(cards,v);seen[v.DocumentID]=true;refs=append(refs,Revision{DocumentID:v.DocumentID,RevisionID:v.RevisionID})
  }
