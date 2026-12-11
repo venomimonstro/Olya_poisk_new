@@ -46,3 +46,14 @@ BEGIN
  END LOOP;
 END
 $topic_check$;
+
+-- Encoding regression: exact UTF-8 bytes must survive under SQL_ASCII too.
+DO $encoding_check$
+BEGIN
+ IF corpus.topic_normalize('ШОКОЛАДА — Ёлка, BMW_X5') IS DISTINCT FROM ' шоколада елка bmw x5 ' THEN RAISE EXCEPTION 'topic normalization encoding regression'; END IF;
+ IF corpus.context_category('КУПИТЬ ШОКОЛАДА','', '') IS DISTINCT FROM 'Еда и рестораны' THEN RAISE EXCEPTION 'uppercase Cyrillic classification regression'; END IF;
+ IF corpus.context_category('Платья','', '') IS DISTINCT FROM 'Одежда и обувь' THEN RAISE EXCEPTION 'Cyrillic alternation regression'; END IF;
+ IF corpus.context_category('Лада','', '') IS DISTINCT FROM 'Авто и мото' THEN RAISE EXCEPTION 'standalone brand regression'; END IF;
+ IF corpus.context_category('Наслада','', '') IS DISTINCT FROM 'Не определена' THEN RAISE EXCEPTION 'substring boundary regression'; END IF;
+END
+$encoding_check$;
