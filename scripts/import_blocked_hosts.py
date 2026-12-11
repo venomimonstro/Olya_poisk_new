@@ -40,7 +40,10 @@ def main():
     a=p.parse_args()
     if not a.reason.strip() or len(a.reason.encode())>1024 or any(ord(c)<32 for c in a.reason):
         p.error("invalid reason")
-    hosts=read_hosts(a.input)
+    try:
+        hosts=read_hosts(a.input)
+    except (OSError, ValueError) as exc:
+        p.error(str(exc))
     print("Validated host decisions:",len(hosts),flush=True)
     if not a.apply_reviewed:
         print("Dry run. Use --apply-reviewed only after reviewing scope and basis.")

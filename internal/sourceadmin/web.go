@@ -112,6 +112,11 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   switch r.URL.Path{
   case "/ranking":
    h.saveRanking(w,r,ctx);return
+  case "/safety":
+   if !formFields(r,"csrf","hosts","reason","reviewed")||get("reviewed")!="yes"{w.WriteHeader(400);return}
+   writer,ok:=h.store.(SafetyWriter);if !ok{w.WriteHeader(503);return}
+   if _,err:=writer.BlockHosts(ctx,get("hosts"),get("reason"));err!=nil{if errors.Is(err,ErrInvalid){http.Error(w,"Некорректные домены или основание.",400)}else{http.Error(w,"Стоп-лист не обновлён. Проверьте журнал БД.",503)};return}
+   http.Redirect(w,r,"/safety",303);return
   case "/check-form":
    if !formFields(r,"csrf"){w.WriteHeader(400);return};w.WriteHeader(204);return
   case "/catalog":
