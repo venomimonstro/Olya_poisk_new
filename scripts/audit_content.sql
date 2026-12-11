@@ -80,6 +80,6 @@ SELECT split_part(d.url,'?',1) AS url,r.title AS title,
  corpus.context_category(r.title,r.description,r.headings) AS category,
  corpus.context_region(r.title,r.description) AS geo,
  r.token_count,(r.snippet LIKE '%{{%') AS template_noise
-FROM corpus.documents d JOIN corpus.revisions r ON r.id=d.published_revision_id
-WHERE d.allowed AND NOT d.crawl_hidden ORDER BY d.id DESC LIMIT 40;
+FROM corpus.documents d JOIN corpus.revisions r ON r.id=d.published_revision_id JOIN crawl.origins o ON o.id=d.origin_id
+WHERE d.allowed AND NOT d.crawl_hidden AND o.allowed AND o.index_approved AND r.policy_version=d.policy_version AND r.origin_policy_version=o.policy_version ORDER BY d.id DESC LIMIT 40;
 COMMIT;

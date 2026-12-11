@@ -15,9 +15,10 @@ const (
  QualitySoft404 QualityReason = "soft_404"
  QualityPlaceholder QualityReason = "placeholder"
  QualityRestrictedOffer QualityReason = "restricted_offer"
+ QualityAdultMedia QualityReason = "adult_media"
 )
 func(r QualityReason)Rejected()bool{
- switch r{case QualityParked,QualitySoft404,QualityPlaceholder,QualityRestrictedOffer:return true}
+ switch r{case QualityParked,QualitySoft404,QualityPlaceholder,QualityRestrictedOffer,QualityAdultMedia:return true}
  return false
 }
 
@@ -44,7 +45,7 @@ func qualityHeading(title,headings string,phrases []string)bool{
 // URL or one quality flag alone as grounds to hide a page. Ambiguous pages,
 // legitimate short cards and JS shells remain outside this hard gate.
 func EvaluateQuality(p Prepared)QualityReason{
- if RestrictedOffer(p.Title,p.Headings,p.Body){return QualityRestrictedOffer}
+ if reason:=SafetyReason(p.Title,p.Headings,p.Body);reason.Rejected(){return reason}
  if p.TokenCount<1||p.TokenCount>120{return QualityOK}
  if p.SchemaTypes&(SchemaProduct|SchemaArticle|SchemaService|SchemaLocalBusiness)!=0{return QualityOK}
  body:=qualityWords(p.Body)
