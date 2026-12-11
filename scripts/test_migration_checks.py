@@ -10,6 +10,11 @@ class TestMigrationChecks(unittest.TestCase):
             with self.subTest(body=body):
                 check_dollar_quotes(body)
 
+    def test_single_dollar_body(self):
+        with self.assertRaisesRegex(ValueError, 'invalid single-dollar'):
+            check_dollar_quotes('CREATE FUNCTION f() RETURNS boolean LANGUAGE sql AS $ SELECT true $;')
+        check_dollar_quotes('CREATE FUNCTION f() RETURNS boolean LANGUAGE sql AS $payment_ready$ SELECT true $payment_ready$;')
+
     def test_truncated_or_duplicated_body(self):
         for body in ('DO $$ BEGIN NULL;', 'DO $$ BEGIN NULL; END $$; END $$;'):
             with self.subTest(body=body), self.assertRaisesRegex(ValueError, 'unpaired SQL dollar quote'):

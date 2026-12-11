@@ -23,7 +23,7 @@ CREATE INDEX orders_ai_account ON commercial.orders(account_id,created_at DESC) 
 CREATE TABLE ai.pro_payment_gate(singleton boolean PRIMARY KEY CHECK(singleton),ready boolean NOT NULL DEFAULT false);
 INSERT INTO ai.pro_payment_gate VALUES(true,false);
 REVOKE ALL ON ai.pro_payment_gate FROM PUBLIC;
-CREATE FUNCTION ai.chat_payment_ready() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $ SELECT ready FROM ai.pro_payment_gate WHERE singleton $;
+CREATE FUNCTION ai.chat_payment_ready() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $payment_ready$ SELECT ready FROM ai.pro_payment_gate WHERE singleton $payment_ready$;
 REVOKE ALL ON FUNCTION ai.chat_payment_ready() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ai.chat_payment_ready() TO oly_chat;
 CREATE FUNCTION ai.chat_pro_active(p_session bytea) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
