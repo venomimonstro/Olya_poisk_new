@@ -23,7 +23,9 @@ type Hit struct {
 type Revision = publication.RevisionRef
 type Backend interface { Retrieve(context.Context,[]Term,[]Term,string,int)([]Hit,error) }
 type Policy interface { Check([]Revision)([]bool,error) }
-type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache; webVocabulary *WebVocabulary; duplicates DuplicateSource }
+type Engine struct{ backend Backend; policy Policy; slots chan struct{}; cache *candidateCache; authority *rankprofile.Store; lexicon *Lexicon; quality QualitySource; linear *LinearModel; presentation PresentationSource; tuning *TuningCache; webVocabulary *WebVocabulary; duplicates DuplicateSource; feedback *Feedback }
+// SetFeedback is configured before serving. Observation mode has no ranking effect.
+func(e *Engine) SetFeedback(f *Feedback){e.feedback=f}
 // SetQualitySource configures the optional profile once before startup.
 func(e *Engine) SetQualitySource(s QualitySource){e.quality=s}
 // SetLinearModel is used only during private bootstrap; copy immutable weights.
@@ -133,6 +135,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  candidates:=make([]scored,0,len(merged))
  for _,v:=range merged{
   if authority!=nil{v.score*=authority.Multiplier(v.hit.Host)}
+  if useCache&&e.feedback!=nil{v.score*=e.feedback.Multiplier(v.hit.Host,started)}
   candidates=append(candidates,v)
  }
  // Only public web ranking opts in. Exact API/property semantics remain unchanged.

@@ -26,7 +26,8 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage; products search.ProductSource }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage; products search.ProductSource; feedback *search.Feedback }
+func(h *Handler) SetFeedback(f *search.Feedback){h.feedback=f}
 func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
 func(h *Handler) SetObserver(f func(context.Context,string)){h.observer=f}
@@ -82,10 +83,12 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	csp := "default-src 'none'; style-src 'self'; img-src https:; form-action 'self'"
 	if h.options.AIOrigin != "" { csp += " " + h.options.AIOrigin }
-	w.Header().Set("Content-Security-Policy", csp + "; base-uri 'none'; frame-ancestors 'none'")
+	if h.feedback!=nil{csp+="; connect-src 'self'"}
+ w.Header().Set("Content-Security-Policy", csp + "; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&r.URL.Path=="/assets/search.css") {
+	if r.Method==http.MethodPost&&r.URL.Path=="/search"&&h.feedback!=nil{h.recordFeedback(w,r);return}
+ if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&r.URL.Path=="/assets/search.css") {
 		w.Header().Set("Allow", "GET")
 		http.Error(w, "Method not allowed", 405)
 		return
@@ -186,6 +189,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		p.SearchTime = strconv.FormatFloat(time.Since(started).Seconds(),'f',3,64)
 		if p.Suggestion!=""&&len(hits)>0{if corrected,e:=search.Parse(p.Suggestion);e==nil{plan=corrected}}
 		p.Results = makeResults(hits, plan)
+  if h.feedback!=nil&&number==1{for i:=range p.Results{if token:=h.feedback.Issue(p.Results[i].Host,i+1,time.Now());token!=""{p.Results[i].FeedbackURL="/search?feedback="+token}}}
  p.Pages=pageLinks(q,p.Region,false,number,availablePages)
         if number==1&&h.products!=nil&&search.ProductIntent(q){productQuery:=q;if p.Suggestion!=""{productQuery=p.Suggestion};if cards,e:=h.products.Find(r.Context(),productQuery,p.Region,8);e==nil{p.ProductCards=productViews(cards)}}
         if number==1&&h.observer!=nil{h.observer(r.Context(),q)}

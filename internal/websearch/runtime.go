@@ -89,7 +89,7 @@ func(h *Handler) StatsHandler()http.Handler{
   if len(v)!=1||!strings.HasPrefix(v[0],"Bearer ")||len(v[0])>135{w.WriteHeader(403);return}
   d:=sha256.Sum256([]byte(strings.TrimPrefix(v[0],"Bearer ")))
   if subtle.ConstantTimeCompare(d[:],h.statsHash[:])!=1{w.WriteHeader(403);return}
-  w.Header().Set("Content-Type","application/json");_ = json.NewEncoder(w).Encode(h.stats.snapshot())
+  w.Header().Set("Content-Type","application/json");snapshot:=h.stats.snapshot();if h.feedback!=nil{snapshot["feedback"]=h.feedback.Snapshot(time.Now())};_ = json.NewEncoder(w).Encode(snapshot)
  })
 }
 type trackedWriter struct{http.ResponseWriter;code int;empty bool}

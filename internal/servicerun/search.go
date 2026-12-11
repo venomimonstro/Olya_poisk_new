@@ -8,6 +8,7 @@ import(
  "log"
  "net"
  "net/http"
+ "os"
  "time"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/ai"
@@ -67,6 +68,16 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  handler.SetProducts(search.PostgresProducts{DB:db,Policy:r,Vocabulary:vocabulary})
  aiOrigin:="";if cfg.AIDB!=nil{aiOrigin=cfg.AIOrigin}
  if err=handler.Configure(websearch.Options{Beta:cfg.Beta,Parallel:cfg.Concurrency,PortalOrigin:cfg.PortalOrigin,AIOrigin:aiOrigin,StatsToken:cfg.StatsToken});err!=nil{return err}
+ // Explicit opt-in; rank mode requires independent operator confirmation.
+ switch os.Getenv("AIONET_FEEDBACK_MODE"){
+ case "", "off":
+ case "observe":
+  f:=search.NewFeedback(false);handler.SetFeedback(f);engine.SetFeedback(f)
+ case "rank":
+  if os.Getenv("AIONET_FEEDBACK_CONFIRM")!="REVIEWED_AGGREGATE_CLICK_CANARY"{return errors.New("feedback rank gate not confirmed")}
+  f:=search.NewFeedback(true);handler.SetFeedback(f);engine.SetFeedback(f)
+ default:return errors.New("invalid feedback mode")
+ }
  // Do not open the listener before the first authoritative snapshot.
  if err=syncer.Step(ctx);err!=nil{return err}
  loop,err:=NewPublicationLoop(syncer);if err!=nil{return err}

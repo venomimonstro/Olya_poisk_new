@@ -19,7 +19,7 @@ type textPart struct {
 type resultView struct {
 	search.Hit
 	TitleParts, SnippetParts []textPart
-	SiteIcon, SitePath string
+	SiteIcon, SitePath, FeedbackURL string
 }
 
 func positiveWords(p search.Plan) map[string]bool {
