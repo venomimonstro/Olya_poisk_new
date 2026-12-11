@@ -20,6 +20,15 @@ func TestCrawlStepFailure(t *testing.T){
    if failed&&(o.Outcome!=crawlrun.Retry||len(o.Body)!=0)||!failed&&o.Outcome!=crawlrun.Candidate{t.Fatal(o)}
    return ingest.ProcessResult{},nil
   })
-  worked,e:=CrawlStep(q,r,p)(context.Background());if !worked||!called||(e!=nil)!=failed{t.Fatal(worked,called,e)}
+  worked,e:=CrawlStep(q,r,p)(context.Background());if !worked||!called||e!=nil{t.Fatal(worked,called,e)}
  }
+}
+
+func TestCrawlStepPersistenceFailureStillBacksOff(t *testing.T){
+ l:=crawlrun.Lease{ID:1,OriginID:2,Generation:3,PolicyVersion:4,Token:"token",URL:"https://example.org/",Until:time.Now().Add(30*time.Second)}
+ q:=claimFunc(func(context.Context)(*crawlrun.Lease,error){return &l,nil})
+ r:=runFunc(func(context.Context,crawlrun.Lease,string,string)(crawlrun.Observation,error){return crawlrun.Observation{},errors.New("network failure")})
+ dbErr:=errors.New("database failed")
+ p:=processFunc(func(context.Context,ingest.Job,crawlrun.Observation)(ingest.ProcessResult,error){return ingest.ProcessResult{},dbErr})
+ worked,e:=CrawlStep(q,r,p)(context.Background());if !worked||!errors.Is(e,dbErr){t.Fatal(worked,e)}
 }

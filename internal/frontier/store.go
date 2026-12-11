@@ -17,6 +17,8 @@ import (
 
 var ErrLease=errors.New("crawl lease invalid")
 var ErrBudget=crawlrun.ErrBudget
+// Global spacing is separate from the per-origin robots-aware delay.
+const globalHTTPInterval=250*time.Millisecond
 var leaseToken=regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Store belongs exclusively to the trusted scheduler/data process.
@@ -113,7 +115,7 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
   if wait>5*time.Second||until.Sub(next)<=3*time.Second{return 0,crawlrun.ErrPacing}
   return wait,nil
  }
- if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(500*time.Millisecond));e!=nil{return 0,e}
+ if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(globalHTTPInterval));e!=nil{return 0,e}
  if _,e=tx.ExecContext(ctx,`UPDATE crawl.origins SET last_permitted_at=$1,
  http_next_at=greatest(http_next_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second'),
  next_allowed_at=greatest(next_allowed_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second')

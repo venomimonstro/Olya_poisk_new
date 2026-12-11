@@ -43,6 +43,7 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
   if l.SitemapDepth>0{
    m,ok:=q.(SitemapCompleter);if !ok{return true,errors.New("sitemap completion unavailable")}
    e=m.CompleteSitemap(ctx,*l,o);if e!=nil{logCrawlFailure("sitemap",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d sitemap outcome=%s HTTP=%d",l.ID,l.OriginID,o.Outcome,o.Status)}
+   if e==nil&&runErr!=nil{return true,nil}
    return true,errors.Join(runErr,e)
   }
   result,e:=p.ProcessTrusted(ctx,j,o)
@@ -53,6 +54,7 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
     if e!=nil{logCrawlFailure("discovery",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d discovered=%d",l.ID,l.OriginID,n)}
    }
   }
+  if e==nil&&runErr!=nil{return true,nil}
   return true,errors.Join(runErr,e)
  }
 }

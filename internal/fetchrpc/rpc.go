@@ -26,13 +26,15 @@ import (
 
 const maxRequest=8192
 const maxResponse=3<<20
+// The trusted crawler supports up to eight simultaneous leases.
+const remoteConnections=8
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
 
 type request struct{URL string;Kind fetch.Kind;ETag string `json:"etag,omitempty"`}
 type Remote struct{token string;http *http.Client}
 func NewRemote(socket,token string)(*Remote,error){
  if !filepath.IsAbs(socket)||len(socket)>100||len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n"){return nil,ErrRPC}
- tr:=&http.Transport{Proxy:nil,DisableCompression:true,MaxIdleConns:4,MaxConnsPerHost:4,MaxIdleConnsPerHost:4,IdleConnTimeout:30*time.Second,MaxResponseHeaderBytes:8192,
+ tr:=&http.Transport{Proxy:nil,DisableCompression:true,MaxIdleConns:remoteConnections,MaxConnsPerHost:remoteConnections,MaxIdleConnsPerHost:remoteConnections,IdleConnTimeout:30*time.Second,MaxResponseHeaderBytes:8192,
  DialContext:func(ctx context.Context,_,_ string)(net.Conn,error){return (&net.Dialer{Timeout:time.Second}).DialContext(ctx,"unix",socket)}}
  return &Remote{token,&http.Client{Transport:tr,Timeout:17*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
