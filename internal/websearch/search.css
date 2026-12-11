@@ -79,7 +79,7 @@ body.search-page .results{max-width:1340px;width:100%;margin:0 auto;padding:26px
 .result-card{min-width:0;padding:13px 0 19px;margin:0 0 7px;border-bottom:1px solid var(--line)}
 .result-card:last-child{border-bottom:0}
 .site-line{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 7px}
-.site-icon{display:grid;place-items:center;flex:none;width:31px;height:31px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--link);font-size:13px;font-weight:700}
+
 .site-detail{display:flex;flex-direction:column;min-width:0;overflow:hidden;line-height:1.35}
 .site-domain{font-size:13px;color:var(--ink);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .site-path{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -24,7 +24,7 @@ func(s Store) ImportReviewed(ctx context.Context,raw,reason string,limit int)([]
   out=append(out,x)
   if !x.Created{if status!="existing"{return nil,nil,ErrInvalid};continue}
   v:=BulkResult{ID:x.ID,Origin:x.Origin}
-  switch status{case "queued":v.Status="Добавлен, главная страница в очереди";case "capacity":v.Status="Допущен; очередь заполнена, запуск требуется позже";default:return nil,nil,ErrInvalid}
+  switch status{case "blocked":v.Status="Добавлен без допуска: локальный стоп-лист";case "queued":v.Status="Добавлен, главная страница в очереди";case "capacity":v.Status="Допущен; очередь заполнена, запуск требуется позже";default:return nil,nil,ErrInvalid}
   bulk=append(bulk,v)
  }
  if e=rows.Err();e!=nil{return nil,nil,e};if len(out)!=len(origins){return nil,nil,ErrInvalid};return out,bulk,nil
