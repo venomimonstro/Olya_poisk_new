@@ -1,6 +1,7 @@
 package search
 
 import (
+ "github.com/venomimonstro/Olya_poisk_new/internal/document"
  "context"
  "errors"
  "log"
@@ -152,6 +153,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  return final,nil
 }
 func safeHit(h Hit)bool{
+ if document.RestrictedOffer(h.Title,"",h.Snippet){return false}
  if !validHost(h.Host)||len(h.URL)>4096||len(h.Title)>8192||len(h.Snippet)>2048{return false}
  u,err:=url.Parse(h.URL);return err==nil&&u.User==nil&&u.Opaque==""&&(u.Scheme=="https"||u.Scheme=="http")&&u.Hostname()==h.Host&&(u.Port()==""||u.Scheme=="https"&&u.Port()=="443"||u.Scheme=="http"&&u.Port()=="80")
 }

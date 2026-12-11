@@ -20,3 +20,9 @@ func TestUnifiedSearchDesign(t *testing.T){
  for _,v:=range []string{"class=\"vertical-tabs\"","aria-current=\"page\">Интернет","class=\"coverage-heading\""}{if !strings.Contains(body,v){t.Fatal(v)}}
  if !strings.Contains(css,"prefers-color-scheme:dark")||!strings.Contains(css,"prefers-reduced-motion:reduce"){t.Fatal("accessibility media rules missing")}
 }
+
+func TestNoSiteIconsInWebResults(t *testing.T){
+ h,_:=New(stub(func(context.Context,string)([]search.Hit,error){return []search.Hit{{Host:"example.org",URL:"https://example.org/",Title:"Example"}},nil}))
+ w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=example",nil))
+ if w.Code!=200||strings.Contains(w.Body.String(),"class=\"site-icon\""){t.Fatal(w.Code)}
+}
