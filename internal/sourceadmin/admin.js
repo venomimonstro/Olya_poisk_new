@@ -13,7 +13,7 @@
 })();
 ;(() => {
  const form=document.getElementById("mass-import-form");if(!form)return;
- const input=form.elements.origins,file=document.getElementById("import-file"),start=document.getElementById("import-start"),pause=document.getElementById("import-pause"),resume=document.getElementById("import-resume");
+ const input=form.elements.origins,file=document.getElementById("import-file"),start=document.getElementById("import-start"),pause=document.getElementById("import-pause"),resume=document.getElementById("import-resume"),edit=document.getElementById("import-edit");
  const report=document.getElementById("import-report"),progress=document.getElementById("import-progress"),percent=document.getElementById("import-percent"),state=document.getElementById("import-state"),stats=document.getElementById("import-stats"),note=document.getElementById("import-note");
  file.parentElement.hidden=false;
  const MAX=100000,BATCH=500,MAX_BYTES=52*1024*1024;
@@ -29,8 +29,8 @@
   for(const [key,label] of Object.entries(labels)){const cell=document.createElement("div"),caption=document.createElement("span"),value=document.createElement("strong");caption.textContent=label;value.textContent=fmt(job.totals[key]);cell.append(caption,value);stats.append(cell);}
   note.textContent="Подтверждено строк: "+fmt(job.offset)+" из "+fmt(job.lines.length)+". Повторы внутри пакета нормализуются сервером. Существующие политики не изменяются.";
  }
- function lock(yes){for(const el of [input,file,form.elements.limit,form.elements.reason,form.elements.reviewed])el.disabled=yes;start.disabled=yes;}
- function buttons(){start.disabled=running||reading||!!(job&&job.offset<job.lines.length);pause.hidden=!running;pause.disabled=paused;resume.hidden=running||!job||job.offset>=job.lines.length;}
+ function lock(yes){for(const el of [input,file,form.elements.limit,form.elements.reason,form.elements.reviewed])el.disabled=yes;}
+ function buttons(){start.disabled=running||reading||!!(job&&job.offset<job.lines.length);pause.hidden=!running;pause.disabled=paused;resume.hidden=running||!job||job.offset>=job.lines.length;edit.hidden=resume.hidden;}
  file.addEventListener("change",async()=>{
   if(!file.files.length||running||reading)return;
   const f=file.files[0];if(f.size>MAX_BYTES){show("Файл больше 52 МиБ.");file.value="";return;}
@@ -56,7 +56,7 @@
     // Yield between requests; don't compete aggressively with crawl locks.
     if(!paused&&job.offset<job.lines.length)await new Promise(resolve=>setTimeout(resolve,150));
    }
-   if(job.offset===job.lines.length){show("Импорт завершён. Обновите список источников при необходимости.");lock(false);for(const el of [input,file,form.elements.limit,form.elements.reason,form.elements.reviewed])el.disabled=false;}
+   if(job.offset===job.lines.length){show("Импорт завершён. Обновите список источников при необходимости.");lock(false);}
    else show("Импорт приостановлен после подтверждённого пакета.");
   }catch(err){show("Пакет начиная со строки "+fmt(job.offset+1)+" не подтверждён ("+err.message+"). Можно продолжить; повтор не создаёт дубликаты. При потере ответа ранее добавленные сайты будут посчитаны как существующие.");}
   finally{running=false;buttons();}
@@ -73,6 +73,15 @@
  });
  pause.addEventListener("click",()=>{paused=true;pause.disabled=true;show("Пауза после текущего пакета…");});
  resume.addEventListener("click",run);
+ edit.addEventListener("click",()=>{
+  if(running||!job||job.offset>=job.lines.length)return;
+  const done=job.offset,remaining=job.lines.slice(done);
+  input.value=remaining.join("\n");file.value="";
+  job=null;lock(false);buttons();
+  show("Подтверждённые пакеты сохранены. Исправьте оставшиеся "+fmt(remaining.length)+" адресов и запустите новый импорт.");
+  note.textContent="Предыдущий запуск: подтверждено "+fmt(done)+" строк. При новом запуске счётчики начнутся с нуля.";
+  input.focus();
+ });
  // Do not silently lose the unsent part when leaving the page.
  window.addEventListener("beforeunload",e=>{if(job&&job.offset<job.lines.length){e.preventDefault();e.returnValue="";}});
  buttons();
