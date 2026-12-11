@@ -12,6 +12,7 @@ import (
  "encoding/json"
  "errors"
  "io"
+ "log"
  "net"
  "net/http"
  "net/netip"
@@ -111,7 +112,7 @@ func(h *handler)ServeHTTP(w http.ResponseWriter,r *http.Request){
  var q request
  if strictjson.ReadObject(r.Body,maxRequest,&q)!=nil||!valid(q){w.WriteHeader(400);return}
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
- out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{w.WriteHeader(502);return}
+ out,e:=h.execute(ctx,q);if e!=nil||ctx.Err()!=nil{if e==nil{e=ctx.Err()};log.Printf("fetch kind=%d failure=%s",q.Kind,failureClass(e));w.WriteHeader(502);return}
  headers:=make(http.Header)
  for _,k:=range []string{"Content-Type","X-Robots-Tag","Retry-After","Cache-Control","Age","Expires","Pragma","Etag","Vary","Last-Modified","Date"}{for _,v:=range out.Header.Values(k){headers.Add(k,v)}}
  out.Header=headers
