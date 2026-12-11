@@ -117,7 +117,9 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
 // evidence whatsoever. Russian morphology, phrases and operators retain
 // ordinary lexical fallback.
 func strictBrandQuery(p Plan)bool{
- if len(p.Branches)!=1||len(p.Branches[0])!=1||p.Site!=""||len(p.Excluded)>0{return false}
+ if p.Site!=""||len(p.Excluded)>0{return false}
+ if len(p.Branches)==2&&len(p.Branches[0])==1&&len(p.Branches[1])==1&&p.Branches[0][0].Text=="bmw"&&p.Branches[1][0].Text=="бмв"{return true}
+ if len(p.Branches)!=1||len(p.Branches[0])!=1{return false}
  w:=p.Branches[0][0].Text;if len(w)<2||len(w)>20{return false}
  switch w{case "bmw","mercedes","toyota","volkswagen","hyundai","kia","audi","ford","nissan","honda","mazda","skoda","renault","peugeot","subaru","volvo","porsche","lexus","chery","geely","haval":return true}
  return false

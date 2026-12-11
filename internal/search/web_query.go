@@ -100,7 +100,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  variants:=webVariants(raw,l)
  // Only curated equivalent brand spellings may broaden a plain query.
  // Try both spellings in one bounded plan, then keep the literal fallback.
- if alias:=bmwAliasPlan(raw,l);alias!=""{variants=append([]string{alias},variants...)}
+ alias:=bmwAliasPlan(raw,l);if alias!=""{variants=append([]string{alias},variants...)}
  var firstErr error
  for i,q:=range variants{
   if i>=3{break}
@@ -111,7 +111,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   if len(hits)>0{
    if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
-   if strings.TrimSpace(q)!=strings.TrimSpace(raw)&&q!=bmwAliasPlan(raw,l){out.Suggestion=q}
+   if q==alias{if ws:=rankTokens(raw);len(ws)>0&&bmwTypo(ws[0])=="bmw"{out.Suggestion=strings.Split(alias," OR ")[0]}}else if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil
   }
  }

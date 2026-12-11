@@ -28,7 +28,7 @@ type Feedback struct{
 }
 func NewFeedback(rank bool)*Feedback{return &Feedback{rank:rank}}
 func(f *Feedback) rotate(now time.Time){
- if f.start.IsZero()||now.Before(f.start)||now.Sub(f.start)>=24*time.Hour{
+ if f.start.IsZero()||now.Sub(f.start)>=24*time.Hour{
   f.start=now;f.pending=make(map[string]feedbackTicket);f.hosts=make(map[string]feedbackHost);f.total=feedbackHost{};f.clean=now
  }
  if now.Sub(f.clean)>=time.Minute{
@@ -61,6 +61,7 @@ func(f *Feedback) Click(token string,now time.Time)bool{
 func(f *Feedback) Multiplier(host string,now time.Time)float64{
  if f==nil||!f.rank{return 1}
  f.mu.Lock();defer f.mu.Unlock();f.rotate(now)
+ if now.Before(f.start){return 1}
  h:=f.hosts[host];var shown,clicked uint64;expected:=0.0
  for i,c:=range h{
   other:=f.total[i];n:=other.Shown-c.Shown

@@ -27,7 +27,7 @@ func AdultMedia(title,headings string)bool{
  return qualityHas(t,[]string{"смотреть","онлайн","бесплатно","скачать","видео","фильмы","watch","free","videos"})
 }
 func SafetyReason(title,headings,body string)QualityReason{
- if AdultMedia(title,headings){return QualityAdultMedia}
+ if AdultMedia(title,headings)||AdultLanding(title,headings,body){return QualityAdultMedia}
  if RestrictedOffer(title,headings,body){return QualityRestrictedOffer}
  if UnsafeCommercial(title,headings,body){return QualityUnsafeCommercial}
  return QualityOK
@@ -62,4 +62,14 @@ func DoorwaySpam(p Prepared)bool{
  for _,w:=range words{if len([]rune(w))>=3{counts[w]++}}
  for _,n:=range counts{if n>=4&&n*2>=len(words){return true}}
  return false
+}
+
+ // Broader landing-page evidence requires both title and body signals.
+ // A generic 18+ marker, health information, or a product code alone is neutral.
+func AdultLanding(title,headings,body string)bool{
+ h:=qualityWords(title+" "+headings)
+ if !qualityHas(h,[]string{"порно","порнография","порнографический","porn","pornography","porno"}){return false}
+ if qualityHas(h,[]string{"закон","запрет","запрещено","блокировка","вред","исследование","профилактика","жалоба","ответственность","лечение","новости","news","law","research","prevention","report"}){return false}
+ text:=qualityWords(body)
+ return qualityHas(text,[]string{"порно видео","порно онлайн","порновидео","porn videos","watch porn","adult videos"})&&qualityHas(text,[]string{"смотреть","бесплатно","онлайн","скачать","watch","free","stream"})
 }
