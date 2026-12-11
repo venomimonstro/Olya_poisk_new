@@ -1,5 +1,7 @@
+\pset pager off
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
+SET LOCAL idle_in_transaction_session_timeout='15s';
 SET LOCAL statement_timeout='15s';
 SELECT state,reason,count(*) AS domains FROM crawl.discovery_pool GROUP BY state,reason ORDER BY state,domains DESC;
 SELECT * FROM crawl.discovery_budget;

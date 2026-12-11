@@ -17,7 +17,9 @@ STOPPED=0
 CHANGED=0
 CORE_OK=0
 CATALOG=0
+DISCOVERY=0
 if systemctl is-active --quiet oly-catalog.timer; then CATALOG=1; fi
+if systemctl is-active --quiet oly-discovery.timer; then DISCOVERY=1; fi
 restore(){
  rc=$?
  trap - EXIT
@@ -38,6 +40,7 @@ for unit in "${UNITS[@]}"; do
   done
    systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service || echo "Rollback service start failed; inspect systemctl status" >&2
    if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
+   if [[ $DISCOVERY == 1 ]]; then systemctl start oly-discovery.timer; fi
  fi
  rm -rf "$BUILD"
  echo "Backup: $BACKUP"
@@ -75,10 +78,23 @@ python3 scripts/migrate.py --plan >/dev/null
 echo "=== BACKUP DB ==="
 runuser -u postgres -- pg_dump -h /var/run/postgresql -p 55432 -d aionet -Fc > "$BACKUP/aionet.dump"
 pg_restore --list "$BACKUP/aionet.dump" >/dev/null
+echo "=== DRAIN DATABASE USERS BEFORE MIGRATIONS ==="
+STOPPED=1
+if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
+systemctl stop oly-catalog.service || true
+if [[ $DISCOVERY == 1 ]]; then systemctl stop oly-discovery.timer; fi
+if [[ $(systemctl show -p LoadState --value oly-discovery.service) == loaded ]]; then systemctl stop oly-discovery.service; fi
+systemctl stop "${UNITS[@]}"
+# Refuse to kill unknown database sessions. A suspended manual psql audit
+# may retain AccessShareLock until its transaction is ended by its owner.
 echo "=== APPLY ADDITIVE MIGRATIONS ==="
 env -i PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
  PGSERVICE=aionet_admin PGSERVICEFILE=/etc/oly/secrets/postgres-admin.conf \
- OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply
+ OLY_MIGRATION_CONFIRM=REVIEWED_BACKUP_AND_MAINTENANCE python3 scripts/migrate.py --apply || {
+ echo "Migration failed. Remaining database transactions (no query text):" >&2
+ runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -c "SELECT pid,usename,application_name,state,xact_start,wait_event_type,wait_event FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND xact_start IS NOT NULL ORDER BY xact_start" >&2 || true
+ exit 1
+}
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -Atqc \
  "SELECT 1 WHERE to_regprocedure('corpus.search_context(bigint[])') IS NOT NULL AND has_function_privilege('oly_search','corpus.search_context(bigint[])','EXECUTE') AND has_function_privilege('oly_source_admin','crawl.source_contexts(bigint[])','EXECUTE')" | grep -qx 1
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_classifiers.sql
@@ -88,10 +104,7 @@ echo "=== DUPLICATE SIGNAL SCHEMA AND ROLE CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_duplicate_signals.sql
 echo "=== STRUCTURED FACTS CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_structured_facts.sql
-STOPPED=1
-if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
-systemctl stop oly-catalog.service || true
-systemctl stop "${UNITS[@]}"
+# Services were drained before DDL.
 CHANGED=1
 for name in oly-source oly-service; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"
@@ -103,6 +116,7 @@ for unit in "${UNITS[@]}"; do
   done
 systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
 if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
+if [[ $DISCOVERY == 1 ]]; then systemctl start oly-discovery.timer; fi
 echo "=== VERIFY SEARCH AND SOURCE ADMIN ==="
 READY=0
 for n in $(seq 1 25); do
