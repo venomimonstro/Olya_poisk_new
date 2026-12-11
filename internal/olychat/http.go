@@ -30,7 +30,7 @@ var adminHTML string
 var chatLayout=template.Must(template.New("chat").Parse(chatHTML))
 var adminLayout=template.Must(template.New("admin").Parse(adminHTML))
 type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int; Tier,Price,OrderState,Checkout string; PayEnabled bool}
-type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved string}
+type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved,ProPrice string; BillingReady bool}
 func render(w http.ResponseWriter,t *template.Template,p any,code int){
  var b bytes.Buffer
  if e:=t.Execute(&b,p);e!=nil||b.Len()>2<<20{http.Error(w,"Страница недоступна",500);return}
@@ -94,7 +94,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
   default:w.WriteHeader(400);return
   }
  }
- s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused;pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);p.PayEnabled=s.PayEnabled&&!pro;p.OrderState=order.State;p.Checkout=order.URL
+ s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused;pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);var ready bool;if e=a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&ready);e!=nil{w.WriteHeader(503);return};p.PayEnabled=s.PayEnabled&&s.Enabled&&ready&&!pro;p.OrderState=order.State;p.Checkout=order.URL;if order.URL!=""{p.Price=minorRub(order.Amount)}
  p.Blocked,e=a.blocked(ctx,v);if e!=nil{w.WriteHeader(503);return}
  var used int
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
@@ -142,7 +142,7 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
   }
  }
  if !p.History&&len(p.Models)==0&&s.Key!=""{if provider,err:=ai.NewPolza(s.Key,s.Model);err==nil{child,stop:=context.WithTimeout(ctx,5*time.Second);p.Models,_=provider.Catalog(child);stop()}}
- p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
+ p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.ProPrice=minorRub(s.PriceMinor);if !p.History{_ = a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&p.BillingReady)};p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
  if p.History{
   p.Dialogs,e=a.history(ctx);if e!=nil{w.WriteHeader(503);return}
   if id:=r.URL.Query().Get("id");id!=""{p.ID=id;p.Messages,e=a.messages(ctx,id,"");if e!=nil{w.WriteHeader(404);return}}
@@ -152,5 +152,5 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
 
 func parseTierForm(f url.Values,s *Settings)error{
  s.LiteModel=strings.TrimSpace(f.Get("lite_model"));s.ProModel=strings.TrimSpace(f.Get("pro_model"));s.PayEnabled=f.Get("pay_enabled")=="yes"
- for _,v:=range []struct{k string;p *int}{{"pro_limit",&s.ProLimit},{"free_min",&s.FreeMin},{"free_max",&s.FreeMax},{"lite_min",&s.LiteMin},{"lite_max",&s.LiteMax},{"pro_min",&s.ProMin},{"pro_max",&s.ProMax},{"price_minor",&s.PriceMinor}}{n,e:=strconv.Atoi(f.Get(v.k));if e!=nil{return e};*v.p=n};return nil
+ for _,v:=range []struct{k string;p *int}{{"pro_limit",&s.ProLimit},{"free_min",&s.FreeMin},{"free_max",&s.FreeMax},{"lite_min",&s.LiteMin},{"lite_max",&s.LiteMax},{"pro_min",&s.ProMin},{"pro_max",&s.ProMax}}{n,e:=strconv.Atoi(f.Get(v.k));if e!=nil{return e};*v.p=n};price,e:=parseRub(f.Get("pro_price"));if e!=nil||price%10000!=0||price<1000000||price>100000000000{return fmt.Errorf("price")};s.PriceMinor=int(price/10000);return nil
 }

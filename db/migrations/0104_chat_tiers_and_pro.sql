@@ -23,11 +23,14 @@ CREATE INDEX orders_ai_account ON commercial.orders(account_id,created_at DESC) 
 CREATE TABLE ai.pro_payment_gate(singleton boolean PRIMARY KEY CHECK(singleton),ready boolean NOT NULL DEFAULT false);
 INSERT INTO ai.pro_payment_gate VALUES(true,false);
 REVOKE ALL ON ai.pro_payment_gate FROM PUBLIC;
+CREATE FUNCTION ai.chat_payment_ready() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $ SELECT ready FROM ai.pro_payment_gate WHERE singleton $;
+REVOKE ALL ON FUNCTION ai.chat_payment_ready() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ai.chat_payment_ready() TO oly_chat;
 CREATE FUNCTION ai.chat_pro_active(p_session bytea) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
- SELECT EXISTS(SELECT 1 FROM commercial.orders o WHERE o.account_id::text=ai.chat_account(p_session) AND o.product='ai_pro' AND o.state='paid' AND o.refunded_minor=0 AND o.activated_until>clock_timestamp())
+ SELECT EXISTS(SELECT 1 FROM commercial.orders o WHERE o.account_id=ai.chat_account(p_session)::uuid AND o.product='ai_pro' AND o.state='paid' AND o.refunded_minor=0 AND o.activated_until>clock_timestamp())
 $$;
 CREATE FUNCTION ai.chat_pro_latest(p_session bytea) RETURNS TABLE(id uuid,state text,checkout_url text,amount_minor integer) LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
- SELECT o.id,o.state,CASE WHEN o.state='pending' THEN o.checkout_url ELSE '' END,o.amount_minor FROM commercial.orders o WHERE o.account_id::text=ai.chat_account(p_session) AND o.product='ai_pro' ORDER BY o.created_at DESC LIMIT 1
+ SELECT o.id,o.state,CASE WHEN o.state='pending' THEN o.checkout_url ELSE '' END,o.amount_minor FROM commercial.orders o WHERE o.account_id=ai.chat_account(p_session)::uuid AND o.product='ai_pro' ORDER BY o.created_at DESC LIMIT 1
 $$;
 CREATE FUNCTION ai.chat_create_pro(p_session bytea) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE account uuid; order_id uuid; price integer;
