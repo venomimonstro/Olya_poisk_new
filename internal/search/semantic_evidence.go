@@ -17,7 +17,7 @@ func presentationCoverage(wanted map[string]bool,words []string)float64{
 }
 
 func geoTerm(w string)bool{
- return queryRegion(Plan{Branches:[][]Term{{{Text:w}}}}})!=""
+ return queryRegion(Plan{Branches:[][]Term{{{Text:w}}}})!=""
 }
 func hasNonGeoTerms(terms []string)bool{
  for _,w:=range terms{if !geoTerm(w){return true}}
@@ -43,6 +43,7 @@ var equivalentBrands=map[string]string{
 func equivalentBrandPlan(raw string,l *Lexicon)string{
  if !plainWeb(raw)||containsConstraint(raw){return ""}
  words:=rankTokens(raw);if len(words)<1||len(words)>8{return ""}
+ if strings.Join(strings.Fields(strings.ToLower(raw))," ")!=strings.Join(words," "){return ""}
  at:=-1;canonical:=""
  for i,w:=range words{
   c:=w;if a:=brandAliases[w];a!=""{c=a};if a:=bmwTypo(w);a!=""{c=a}
