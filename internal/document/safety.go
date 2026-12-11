@@ -29,5 +29,37 @@ func AdultMedia(title,headings string)bool{
 func SafetyReason(title,headings,body string)QualityReason{
  if AdultMedia(title,headings){return QualityAdultMedia}
  if RestrictedOffer(title,headings,body){return QualityRestrictedOffer}
+ if UnsafeCommercial(title,headings,body){return QualityUnsafeCommercial}
  return QualityOK
+}
+
+ // UnsafeCommercial is a conservative local family-safe / anti-fraud
+ // policy, not a legal ruling. Require a specific offer in the title or
+ // headings and corroboration in the extracted text. Never classify a
+ // generic news, law, security or health topic solely by vocabulary.
+func UnsafeCommercial(title,headings,body string)bool{
+ h:=qualityWords(title+" "+headings)
+ if qualityHas(h,[]string{"закон","закона","запрет","запрещено","ответственность","профилактика","лечение","расследование","предупреждение","как распознать","как защититься","полиция","задержали","новости","обзор законодательства","news","prevention","warning"}){return false}
+ groups:=[][]string{
+  {"поддельный паспорт","поддельные паспорта","поддельные документы","фальшивые документы","поддельный диплом","поддельные дипломы"},
+  {"взлом аккаунта на заказ","взлом аккаунтов на заказ","продажа украденных данных","купить украденные данные"},
+  {"интим услуги","интимные услуги","эскорт услуги","секс услуги"},
+  {"онлайн казино","игровые автоматы онлайн","casino online","online casino"},
+ }
+ matched:=false
+ for _,g:=range groups{if qualityHas(h,g){matched=true;break}}
+ if !matched{return false}
+ return qualityHas(qualityWords(body),[]string{"купить","заказать","оплата","цена","доставка","записаться","депозит","пополнить счет","играть на деньги","бонус за регистрацию","buy","order","deposit","play for money"})
+}
+
+// DoorwaySpam requires two independent repetition indicators, and never
+// rejects ordinary short product listings or repeated sitewide navigation.
+func DoorwaySpam(p Prepared)bool{
+ if p.SchemaTypes&(SchemaProduct|SchemaArticle|SchemaService|SchemaLocalBusiness)!=0||p.TokenCount<100||p.Profile.Flags&QualityRepetitive==0{return false}
+ words:=strings.Fields(qualityWords(p.Title))
+ if len(words)<8{return false}
+ counts:=map[string]int{}
+ for _,w:=range words{if len([]rune(w))>=3{counts[w]++}}
+ for _,n:=range counts{if n>=4&&n*2>=len(words){return true}}
+ return false
 }

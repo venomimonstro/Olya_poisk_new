@@ -37,7 +37,15 @@ func(s Store) CompleteObservation(ctx context.Context,j Job,kind string)error{
 // Only the trusted extracted-content path may supply a quality reason.
 func(s Store) CompleteQuality(ctx context.Context,j Job,reason document.QualityReason)error{
  if !reason.Rejected(){return ErrRejected}
- return s.completeObservation(ctx,j,"quality_rejected",reason)
+ if e:=s.completeObservation(ctx,j,"quality_rejected",reason);e!=nil{return e}
+ // The page is already hidden. Site quarantine uses a separate bounded
+ // transaction so it never inverts the admission/registration lock order.
+ switch reason{
+ case document.QualityAdultMedia,document.QualityRestrictedOffer,document.QualityUnsafeCommercial,document.QualityDoorwaySpam,document.QualityParked:
+  var blocked bool
+  if e:=s.DB.QueryRowContext(ctx,"SELECT crawl.quarantine_quality_origin($1,$2)",j.OriginID,j.OriginPolicyVersion).Scan(&blocked);e!=nil{return e}
+ }
+ return nil
 }
 func(s Store) completeObservation(ctx context.Context,j Job,kind string,reason document.QualityReason)error{
  origin,e:=validate(j);if e!=nil{return e}

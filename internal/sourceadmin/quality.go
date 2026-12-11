@@ -10,6 +10,8 @@ func qualityLabel(s string)string{
  switch s{
  case "parked_domain":return "Парковка / продажа домена"
  case "soft_404":return "Ошибка 404 при HTTP 200"
+ case "unsafe_commercial":return "Карантин: нежелательные или мошеннические коммерческие предложения"
+ case "doorway_spam":return "Карантин: выраженный повторяющийся поисковый спам"
  case "adult_media":return "Карантин: рекламный контент для взрослых"
  case "restricted_offer":return "Карантин: признаки запрещённого торгового предложения"
  case "placeholder":return "Техническая заглушка"
