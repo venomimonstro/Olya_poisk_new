@@ -38,23 +38,28 @@ func(p Probe) reserve(ctx context.Context,host,token string,phase int)error{
 // service still enforces exact URLs, public DNS, bounded responses and no redirects.
 func(p Probe) Run(ctx context.Context){
  if p.DB==nil||p.Remote==nil{return}
+ delay:=20*time.Second
  for{
-  if e:=probeSleep(ctx,20*time.Second);e!=nil{return}
-  if e:=p.Step(ctx);e!=nil&&ctx.Err()==nil{log.Print("discovery probe failed; lease expires safely")}
+  if e:=probeSleep(ctx,delay);e!=nil{return}
+  worked,e:=p.step(ctx)
+  delay=20*time.Second
+  if e!=nil&&ctx.Err()==nil{log.Print("discovery probe failed; lease expires safely");delay=time.Minute
+  }else if worked{delay=5*time.Second}
  }
 }
-func(p Probe) Step(ctx context.Context)error{
- var raw [16]byte;if _,e:=rand.Read(raw[:]);e!=nil{return e};token:=hex.EncodeToString(raw[:])
+func(p Probe) Step(ctx context.Context)error{_,e:=p.step(ctx);return e}
+func(p Probe) step(ctx context.Context)(bool,error){
+ var raw [16]byte;if _,e:=rand.Read(raw[:]);e!=nil{return false,e};token:=hex.EncodeToString(raw[:])
  var host,origin string
  e:=p.DB.QueryRowContext(ctx,"SELECT host,origin FROM crawl.claim_ru_probe($1)",token).Scan(&host,&origin)
- if errors.Is(e,sql.ErrNoRows){return nil};if e!=nil{return e}
+ if errors.Is(e,sql.ErrNoRows){return false,nil};if e!=nil{return false,e}
  work,cancel:=context.WithTimeout(ctx,75*time.Second);defer cancel()
  reason,h1,h2,delay:=p.inspect(work,host,origin,token)
  finish,stop:=context.WithTimeout(ctx,5*time.Second);defer stop()
  var state string
- if e=p.DB.QueryRowContext(finish,"SELECT crawl.finish_ru_probe($1,$2,$3,$4,$5,$6)",host,token,reason,h1,h2,int(delay/time.Second)).Scan(&state);e!=nil{return e}
+ if e=p.DB.QueryRowContext(finish,"SELECT crawl.finish_ru_probe($1,$2,$3,$4,$5,$6)",host,token,reason,h1,h2,int(delay/time.Second)).Scan(&state);e!=nil{return true,e}
  log.Printf("discovery probe state=%s reason=%s",state,reason)
- return nil
+ return true,nil
 }
 func(p Probe) inspect(ctx context.Context,host,origin,token string)(string,[]byte,[]byte,time.Duration){
  home:=origin+"/"

@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
 PSQL=(runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1)
 go version -m /opt/oly/bin/oly-service | grep -F "vcs.revision=$(git rev-parse HEAD)"
+"${PSQL[@]}" -f scripts/check_crawl_performance.sql
 read -r DAILY RESERVE SPACING CRAWL FETCH < <(python3 scripts/crawl_performance_profile.py select)
 [[ "$DAILY" =~ ^[0-9]+$ && "$RESERVE" =~ ^[0-9]+$ && "$SPACING" =~ ^[0-9]+$ && "$CRAWL" =~ ^[0-9]+$ && "$FETCH" =~ ^[0-9]+$ ]]
 read -r OLD_DAILY OLD_RESERVE OLD_SPACING < <("${PSQL[@]}" -At -F ' ' -c "SELECT daily_limit,discovery_reserve,request_interval_ms FROM crawl.http_budget WHERE singleton")
