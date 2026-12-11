@@ -103,6 +103,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   batch:=branchHits{terms:branch,refs:make([]Revision,0,len(hits))}
   for _,h:=range hits{
    if h.DocumentID<=0||h.RevisionID<=0||h.SiteID<=0||!safeHit(h)||p.Site!=""&&h.Host!=p.Site{continue}
+   if document.RestrictedOffer(h.Title,"",h.Snippet){continue}
    if origin!=""{u,err:=url.Parse(h.URL);if err!=nil||u.Scheme+"://"+u.Host!=origin{continue}}
    k:=Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID}
    if prior,ok:=records[k];ok{if prior!=h{return nil,ErrUnavailable}}else{records[k]=h;refs=append(refs,k)}
@@ -153,7 +154,6 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  return final,nil
 }
 func safeHit(h Hit)bool{
- if document.RestrictedOffer(h.Title,"",h.Snippet){return false}
  if !validHost(h.Host)||len(h.URL)>4096||len(h.Title)>8192||len(h.Snippet)>2048{return false}
  u,err:=url.Parse(h.URL);return err==nil&&u.User==nil&&u.Opaque==""&&(u.Scheme=="https"||u.Scheme=="http")&&u.Hostname()==h.Host&&(u.Port()==""||u.Scheme=="https"&&u.Port()=="443"||u.Scheme=="http"&&u.Port()=="80")
 }

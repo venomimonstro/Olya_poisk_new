@@ -8,11 +8,11 @@ import "strings"
 func RestrictedOffer(title,headings,body string) bool {
  headings = strings.Join([]string{title,headings}," ")
  h:=qualityWords(headings)
- text:=qualityWords(body)
  substances:=[]string{"героин","героина","кокаин","кокаина","мефедрон","мефедрона","гашиш","гашиша","метамфетамин","мдма","mdma","heroin","cocaine","mephedrone"}
  commercial:=[]string{"купить","продажа","заказать","buy","order"}
  educational:=[]string{"зависимость","лечение","профилактика","запрещено","нельзя","ответственность","опасность","задержали","предупреждение","prevention","treatment","illegal"}
  if qualityHas(h,educational)||!qualityHas(h,substances)||!qualityHas(h,commercial){return false}
  // A second commercial signal in the extracted content is required.
+ text:=qualityWords(body)
  return qualityHas(text,substances)&&qualityHas(text,[]string{"купить","заказать","доставка","оплата","цена","в наличии","buy","order","delivery","price"})
 }

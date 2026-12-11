@@ -180,7 +180,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if len(page.Sources)==200{page.Next=page.Sources[199].ID}
  }else if r.Method!="GET"{w.WriteHeader(405);return}
  if r.Method=="GET"{
-  if len(r.URL.RawQuery)>128{w.WriteHeader(400);return}
+  if len(r.URL.RawQuery)>128&&(r.URL.Path!="/safety"||len(r.URL.RawQuery)>1024){w.WriteHeader(400);return}
   q,err:=url.ParseQuery(r.URL.RawQuery);if err!=nil{w.WriteHeader(400);return}
   switch r.URL.Path{
   case "/catalog-html":
