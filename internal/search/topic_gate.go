@@ -3,7 +3,6 @@ package search
 import (
  "net/url"
  "strings"
- "unicode"
 )
 
 // A conservative lexical gate independent of site category and rank.
