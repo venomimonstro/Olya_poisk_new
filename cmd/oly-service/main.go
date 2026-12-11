@@ -17,6 +17,7 @@ import (
  "github.com/venomimonstro/Olya_poisk_new/internal/ai"
  "github.com/venomimonstro/Olya_poisk_new/internal/contentcodec"
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/discovery"
  "github.com/venomimonstro/Olya_poisk_new/internal/fetchrpc"
  "github.com/venomimonstro/Olya_poisk_new/internal/ingest"
  "github.com/venomimonstro/Olya_poisk_new/internal/prediction"
@@ -92,6 +93,11 @@ func run(ctx context.Context,args []string)error{
   if c.PredictionDemandFile!=""{raw,err:=runtimecfg.ReadLanguageFile(c.PredictionDemandFile);if err!=nil{return err};opts.Demand,err=prediction.ParseDemand(raw,time.Now());if err!=nil{return errors.New("invalid reviewed prediction demand file")}}
   processor:=ingest.Processor{Store:ingest.Store{DB:db,Codec:codec,Prediction:opts},Policy:ingest.OriginApproval{DB:db}}
   g,err:=resourceGovernor(c,c.Concurrency);if err!=nil{return err}
+  if os.Getenv("AIONET_RU_AUTOPROBE")=="REVIEWED_D2_CANARY"{
+   probeCtx,stop:=context.WithCancel(ctx);done:=make(chan struct{})
+   go func(){defer close(done);(discovery.Probe{DB:db,Remote:remote}).Run(probeCtx)}()
+   defer func(){stop();<-done}()
+  }
   e=servicerun.RunCrawlersGoverned(ctx,c.Concurrency,claimant,runner,processor,c.AdaptiveCrawl,g)
  }
  // Driver/server errors can include internal URLs or query details.
