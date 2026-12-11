@@ -16,7 +16,8 @@ import (
 
 const MaxDepth=3
 const MaxChildren=4
-const MaxPages=12
+const MaxPages=48
+const sitemapSamplePerGroup=16
 const MaxMapsPerOrigin=16
 
 type Traversal struct{Maps,Pages []string;Entries int;Partial bool; ProductFeed bool; Offers []ProductOffer}
@@ -38,21 +39,21 @@ func Roots(source string,raw []string)[]string{
  for _,v:=range raw{out=addMap(out,mapCandidate(origin,source,v))};return out
 }
 // Plan validates the complete response before returning any candidates. Each
-// map contributes at most four children or twelve sampled pages. No network
+// map contributes at most four children or forty-eight sampled pages. No network
 // request is performed here; all candidates require separate durable leases.
 func Plan(ctx context.Context,source string,depth int,body []byte)(Traversal,error){
  return PlanAt(ctx,source,depth,body,time.Now())
 }
 
 // PlanAt rotates deterministic discovery once per UTC seven-day epoch.
-// lastmod is an untrusted hint for at most one of the twelve page slots;
+// lastmod is an untrusted hint for at most one of the bounded page slots;
 // it never changes a known job's refresh deadline or confirms freshness.
 func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Time)(Traversal,error){
  var out Traversal
  origin,e:=exactOrigin(source);if e!=nil||depth<1||depth>MaxDepth||len(body)==0||len(body)>fetch.MaxSitemap||now.Unix()<0{return out,errors.New("invalid sitemap observation")}
  if yes,err:=isYML(body);err!=nil{return out,err}else if yes{return planYML(ctx,source,body,now)}
  epoch:=uint64(now.Unix()/604800)
- sampler,e:=NewRotatingSampler(origin,16,2,epoch);if e!=nil{return out,e}
+ sampler,e:=NewRotatingSampler(origin,24,sitemapSamplePerGroup,epoch);if e!=nil{return out,e}
  var recent Entry;var recentAt time.Time
 
  report,e:=parseDiscovery(body,func(entry Entry)error{
@@ -69,7 +70,7 @@ func PlanAt(ctx context.Context,source string,depth int,body []byte,now time.Tim
  groups,_:=sampler.Groups()
  // Keep the rotating strata, but admit useful content before service routes.
  var choices []string
- for round:=0;round<2;round++{for _,g:=range groups{if round<len(g.Entries){choices=append(choices,g.Entries[round].Location)}}}
+ for round:=0;round<sitemapSamplePerGroup;round++{for _,g:=range groups{if round<len(g.Entries){choices=append(choices,g.Entries[round].Location)}}}
  priority:=func(raw string)int{u,e:=url.Parse(raw);if e!=nil{return 0};return discovery.ContentPriority(u)}
  sort.SliceStable(choices,func(i,j int)bool{return priority(choices[i])>priority(choices[j])})
  if len(choices)>MaxPages{explore:=choices[MaxPages-1:];sort.SliceStable(explore,func(i,j int)bool{return groupLess(epoch,explore[i],explore[j])});choices=choices[:MaxPages]}

@@ -18,7 +18,7 @@ func TestTraversal(t *testing.T){
  b.Reset();b.WriteString("<urlset>")
  for i:=0;i<40;i++{fmt.Fprintf(&b,"<url><loc>https://example.org/g%d/%d</loc></url>",i%8,i)}
  b.WriteString("<url><loc>https://example.org/admin/x</loc></url><url><loc>https://other.org/a</loc></url></urlset>")
- out,e=Plan(ctx,source,1,[]byte(b.String()));if e!=nil||len(out.Pages)!=12||!out.Partial||len(out.Maps)!=0{t.Fatal(out,e)}
+ out,e=Plan(ctx,source,1,[]byte(b.String()));if e!=nil||len(out.Pages)!=40||!out.Partial||len(out.Maps)!=0{t.Fatal(out,e)}
  for _,v:=range out.Pages{if !strings.HasPrefix(v,"https://example.org/g"){t.Fatal(v)}}
 }
 func TestTraversalRejectPartialXML(t *testing.T){
@@ -26,4 +26,15 @@ func TestTraversalRejectPartialXML(t *testing.T){
  for _,body:=range []string{"<urlset><url><loc>https://example.org/a</loc></url>","<!DOCTYPE urlset><urlset/>","<urlset><url><loc>https://example.org/a</loc><loc>https://example.org/b</loc></url></urlset>"}{
   got,e:=Plan(context.Background(),source,1,[]byte(body));if e==nil||len(got.Pages)+len(got.Maps)!=0{t.Fatal(got,e)}
  }
+}
+
+func TestBroadSitemapSingleProductRoute(t *testing.T){
+ var b strings.Builder
+ b.WriteString("<urlset>")
+ for i:=0;i<500;i++{fmt.Fprintf(&b,"<url><loc>https://example.org/catalog/%d</loc></url>",i)}
+ for i:=0;i<50;i++{fmt.Fprintf(&b,"<url><loc>https://example.org/password-reset/%d</loc></url>",i)}
+ b.WriteString("</urlset>")
+ out,e:=Plan(context.Background(),"https://example.org/sitemap.xml",1,[]byte(b.String()))
+ if e!=nil||len(out.Pages)!=sitemapSamplePerGroup||!out.Partial{t.Fatal(out,e)}
+ for _,v:=range out.Pages{if !strings.HasPrefix(v,"https://example.org/catalog/"){t.Fatal(v)}}
 }

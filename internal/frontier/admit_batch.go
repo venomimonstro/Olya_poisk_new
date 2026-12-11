@@ -6,6 +6,7 @@ import (
  "encoding/json"
  "errors"
  "github.com/venomimonstro/Olya_poisk_new/internal/discovery"
+ "github.com/venomimonstro/Olya_poisk_new/internal/sitemap"
 )
 
 // The caller already holds the global capacity lock, exact origin lock and
@@ -34,7 +35,7 @@ ON CONFLICT(origin_id,url_hash) DO NOTHING
 `
 func admitPagesBatch(ctx context.Context,tx *sql.Tx,originID int64,origin string,urls []string)(int,error){return admitPagesBatchWithHints(ctx,tx,originID,origin,urls,nil)}
 func admitPagesBatchWithHints(ctx context.Context,tx *sql.Tx,originID int64,origin string,urls []string,hints discovery.RouteHints)(int,error){
- if tx==nil||originID<1||len(urls)>12{return 0,ErrLease}
+ if tx==nil||originID<1||len(urls)>sitemap.MaxPages{return 0,ErrLease}
  if len(urls)==0{return 0,nil}
  for _,u:=range urls{actual,e:=originOf(u);if e!=nil||actual!=origin||u==origin+"/robots.txt"{return 0,ErrLease}}
  type candidate struct{URL string `json:"url"`;Priority int `json:"priority"`}
