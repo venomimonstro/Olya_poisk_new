@@ -4,3 +4,4 @@ Automatic sitemap processing now loads bounded exact job/denied-document hashes 
 This is progressive coverage, not a guarantee of exhaustive indexing: invalid paths, robots, malformed or oversized maps, quality gates, root discovery, map/depth limits, changing feeds and quotas remain limiting factors. No new URL can bypass admission. YML retains its existing distinct merchant-feed behavior. No DB migration is required for this stage.
 
 Run Go tests on the VPS and use the bounded sitemap audit after deployment.
+Root candidates from robots are now validated (up to 64 raw entries), known maps removed, and at most four fresh roots admitted per committed page discovery. Existing incomplete maps may be scheduled once using `scripts/resume_partial_sitemaps.sql`, limited to 50; this does not add work directly or reset attempts. Root discovery still depends on committed page observations. Do not repeatedly run the script to defeat ordinary refresh cadence.

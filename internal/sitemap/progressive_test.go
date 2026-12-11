@@ -42,3 +42,18 @@ func TestProgressiveMalformedDiscard(t *testing.T){
  out,e:=PlanProgressive(context.Background(),"https://example.org/sitemap.xml",1,[]byte("<urlset><url><loc>https://example.org/item</loc></url>"),time.Now(),func(string)bool{return false})
  if e==nil||len(out.Pages)+len(out.Maps)!=0{t.Fatal(out,e)}
 }
+
+func TestProgressiveRoots(t *testing.T){
+ source:="https://example.org/"
+ var raw []string
+ for i:=0;i<20;i++{raw=append(raw,fmt.Sprintf("%smap%d.xml",source,i))}
+ raw=append(raw,"https://other.org/map.xml",raw[0],source+"map.xml?q=1")
+ candidates:=RootCandidates(source,raw);if len(candidates)!=20{t.Fatal(candidates)}
+ known:=map[string]bool{}
+ for round:=0;round<5;round++{
+  var fresh []string;for _,u:=range candidates{if !known[u]{fresh=append(fresh,u)}}
+  selected:=Roots(source,fresh);if len(selected)!=4{t.Fatal(selected)}
+  for _,u:=range selected{if known[u]{t.Fatal(u)};known[u]=true}
+ }
+ if len(known)!=20{t.Fatal(known)}
+}

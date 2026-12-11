@@ -19,7 +19,7 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
  if s.DB==nil||documentID<=0||revisionID<=0||l.SitemapDepth!=0{return 0,ErrLease}
  origin,e:=originOf(l.URL);if e!=nil{return 0,e}
  if _,e=validTarget(l,crawlrun.Page,l.URL);e!=nil{return 0,e}
- eligible:=discovery.Eligible(l.URL,links);roots:=sitemap.Roots(l.URL,maps);if len(eligible)+len(roots)==0{return 0,nil}
+ eligible:=discovery.Eligible(l.URL,links);roots:=sitemap.RootCandidates(l.URL,maps);if len(eligible)+len(roots)==0{return 0,nil}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return 0,e};defer tx.Rollback()
  if _,e=tx.ExecContext(ctx,"SET LOCAL lock_timeout='2s'");e!=nil{return 0,e}
  var singleton bool
@@ -46,6 +46,10 @@ func(s Store) Discover(ctx context.Context,l crawlrun.Lease,documentID,revisionI
   if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return 0,e};inserted++
  }
  }
- if len(roots)>0{n,e:=admitMaps(ctx,tx,l.OriginID,1,roots);if e!=nil{return 0,e};inserted+=n}
+ if len(roots)>0{
+ seen,err:=knownLinks(ctx,tx,l.OriginID,roots);if err!=nil{return 0,err}
+ fresh:=roots[:0];for _,u:=range roots{if !seen[u]{fresh=append(fresh,u)}}
+ n,e:=admitMaps(ctx,tx,l.OriginID,1,sitemap.Roots(l.URL,fresh));if e!=nil{return 0,e};inserted+=n
+ }
  if e=tx.Commit();e!=nil{return 0,e};return inserted,nil
 }

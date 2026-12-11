@@ -35,9 +35,16 @@ func addMap(maps []string,n string)[]string{
 }
 // Roots accepts only exact-origin XML URLs advertised by robots.txt.
 func Roots(source string,raw []string)[]string{
- origin,e:=exactOrigin(source);if e!=nil||len(raw)>64{return nil}
  var out []string
- for _,v:=range raw{out=addMap(out,mapCandidate(origin,source,v))};return out
+ for _,v:=range RootCandidates(source,raw){out=addMap(out,v)};return out
+}
+// RootCandidates validates the bounded robots list before the caller removes
+// known maps. Roots still imposes the four-at-a-time admission limit.
+func RootCandidates(source string,raw []string)[]string{
+ origin,e:=exactOrigin(source);if e!=nil||len(raw)>64{return nil}
+ var out []string;seen:=map[string]bool{}
+ for _,v:=range raw{n:=mapCandidate(origin,source,v);if n!=""&&!seen[n]{seen[n]=true;out=append(out,n)}}
+ return out
 }
 // Plan validates the complete response before returning any candidates. Each
 // map contributes at most four children or forty-eight sampled pages. No network
