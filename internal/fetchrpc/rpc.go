@@ -28,7 +28,7 @@ import (
 const maxRequest=8192
 const maxResponse=3<<20
 // The trusted crawler supports up to eight simultaneous leases.
-const remoteConnections=8
+const remoteConnections=16
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
 // ErrOriginFetch is a completed fetch-agent failure, not a transport or authorization failure.
 var ErrOriginFetch=fetch.ErrOriginUnavailable

@@ -5,7 +5,7 @@ import("context";"errors";"log";"sync";"time")
 type Source interface{Sample(context.Context)Sample}
 type Controller struct{mu sync.Mutex;state State;maximum,active int;apply bool;source Source; overridePath string; override *Override; overrideBad bool}
 func New(source Source,maximum int,apply bool)(*Controller,error){
- if source==nil||maximum<1||maximum>8{return nil,errors.New("invalid governor")}
+ if source==nil||maximum<1||maximum>15{return nil,errors.New("invalid governor")}
  return &Controller{source:source,maximum:maximum,apply:apply},nil
 }
 // SetOverrideFile is bootstrap-only, before Run and TryStart.

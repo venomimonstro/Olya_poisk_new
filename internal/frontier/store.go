@@ -17,8 +17,7 @@ import (
 
 var ErrLease=errors.New("crawl lease invalid")
 var ErrBudget=crawlrun.ErrBudget
-// Global spacing is separate from the per-origin robots-aware delay.
-const globalHTTPInterval=250*time.Millisecond
+// Global spacing comes from the operator-controlled shared budget row.
 var leaseToken=regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Store belongs exclusively to the trusted scheduler/data process.
@@ -99,23 +98,27 @@ func(s Store) reserveOnce(ctx context.Context,l crawlrun.Lease,origin string,p c
  hash:=sha256.Sum256([]byte(l.URL));var actualURL string;var docAllowed bool
  e=tx.QueryRowContext(ctx,"SELECT url,allowed FROM corpus.documents WHERE origin_id=$1 AND url_hash=$2 FOR SHARE",l.OriginID,hash[:]).Scan(&actualURL,&docAllowed)
  if e==nil{if !docAllowed||actualURL!=l.URL{return 0,ErrLease}}else if !errors.Is(e,sql.ErrNoRows){return 0,e}
- var day string;var count,limit int;var globalNext time.Time
- e=tx.QueryRowContext(ctx,`SELECT to_char(budget_day,'YYYY-MM-DD'),reserved_count,daily_limit,greatest(next_at,'1970-01-01'::timestamptz) FROM crawl.http_budget WHERE singleton FOR UPDATE`).Scan(&day,&count,&limit,&globalNext)
+ var day,probeDay string;var count,limit,reserve,spacing,probeUsed int;var globalNext time.Time
+ e=tx.QueryRowContext(ctx,`SELECT to_char(b.budget_day,'YYYY-MM-DD'),b.reserved_count,b.daily_limit,greatest(b.next_at,'1970-01-01'::timestamptz),b.discovery_reserve,b.request_interval_ms FROM crawl.http_budget b WHERE b.singleton FOR UPDATE OF b`).Scan(&day,&count,&limit,&globalNext,&reserve,&spacing)
+ if e!=nil{return 0,e}
+ e=tx.QueryRowContext(ctx,`SELECT to_char(budget_day,'YYYY-MM-DD'),reserved FROM crawl.discovery_budget WHERE singleton`).Scan(&probeDay,&probeUsed)
  if e!=nil{return 0,e}
  var now time.Time;var today string
  e=tx.QueryRowContext(ctx,"SELECT n,to_char(n AT TIME ZONE 'UTC','YYYY-MM-DD') FROM (SELECT clock_timestamp() AS n) t").Scan(&now,&today);if e!=nil{return 0,e}
  if until.Sub(now)<=3*time.Second{return 0,ErrLease}
  // Refuse to reset the counter if the database clock moved backwards a day.
- if today<day{return 0,errors.New("crawl clock rollback")}
+ if today<day||today<probeDay{return 0,errors.New("crawl clock rollback")}
  if today>day{count=0}
- if count>=limit{return 0,ErrBudget}
+ if probeDay!=today{probeUsed=0}
+ if count>=ordinaryBudgetLimit(limit,reserve,probeUsed){return 0,ErrBudget}
+ if spacing<100||spacing>1000{return 0,ErrBudget}
  next:=hostNext;if globalNext.After(next){next=globalNext}
  if next.After(now){
   wait:=next.Sub(now)
   if wait>5*time.Second||until.Sub(next)<=3*time.Second{return 0,crawlrun.ErrPacing}
   return wait,nil
  }
- if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(globalHTTPInterval));e!=nil{return 0,e}
+ if _,e=tx.ExecContext(ctx,`UPDATE crawl.http_budget SET budget_day=$1::date,reserved_count=$2,next_at=$3 WHERE singleton`,today,count+1,now.Add(time.Duration(spacing)*time.Millisecond));e!=nil{return 0,e}
  if _,e=tx.ExecContext(ctx,`UPDATE crawl.origins SET last_permitted_at=$1,
  http_next_at=greatest(http_next_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second'),
  next_allowed_at=greatest(next_allowed_at,$1::timestamptz+greatest(1,robots_delay_seconds)*interval '1 second')
@@ -136,4 +139,11 @@ func permitAvailable(p crawlrun.Purpose,robotsIssued,pageIssued bool)bool{
  case crawlrun.Page:return robotsIssued&&!pageIssued
  default:return false
  }
+}
+
+// A reserved probe request is already part of the global count. Release
+// only its consumed share of the ring-fenced allocation to ordinary work.
+func ordinaryBudgetLimit(total,reserve,used int)int{
+ remaining:=reserve-used;if remaining<0{remaining=0}
+ if remaining>total{return 0};return total-remaining
 }

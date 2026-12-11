@@ -12,7 +12,7 @@ func RunCrawlersWithControl(ctx context.Context,count int,q Claimant,r Crawler,p
 }
 func RunCrawlersGoverned(ctx context.Context,count int,q Claimant,r Crawler,p Processor,adaptive bool,g *governor.Controller)error{
  if q==nil||r==nil||p==nil{return errors.New("missing crawl loop dependency")}
- if count<1||count>8{return errors.New("invalid crawl concurrency")}
+ if count<1||count>15{return errors.New("invalid crawl concurrency")}
  services:=make([]func(context.Context)error,0,count)
  control:=newCrawlControl(count)
  step:=CrawlStep(q,r,p)

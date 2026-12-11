@@ -7,7 +7,7 @@ type State struct{Limit,Healthy int; Last time.Time; Reason string}
 const Reserve uint64=2<<30
 func Decide(previous State,s Sample,maximum int,now time.Time)State{
  stop:=func(reason string)State{return State{Last:now,Reason:reason}}
- if maximum<1||maximum>8||previous.Limit<0||previous.Limit>maximum||previous.Healthy<0||previous.Healthy>2{return stop("invalid_state")}
+ if maximum<1||maximum>15||previous.Limit<0||previous.Limit>maximum||previous.Healthy<0||previous.Healthy>2{return stop("invalid_state")}
  if !s.Valid||s.At.IsZero()||s.At.After(now)||now.Sub(s.At)>15*time.Second||!previous.Last.IsZero()&&!s.At.After(previous.Last){return stop("invalid_sample")}
  for _,v:=range []float64{s.CPU,s.Memory,s.IO,s.DiskFree,s.SearchError,s.SearchP95MS}{if math.IsNaN(v)||math.IsInf(v,0)||v<0{return stop("invalid_sample")}}
  if s.CPU>1||s.Memory>1||s.IO>1||s.DiskFree>1||s.SearchError>1{return stop("invalid_sample")}

@@ -17,7 +17,7 @@ type Override struct{
  ExpiresAt time.Time `json:"expires_at"`
 }
 func ParseOverride(raw string,maximum int,now time.Time)(*Override,error){
- if len(raw)>4096||maximum<1||maximum>8{return nil,errors.New("invalid override")}
+ if len(raw)>4096||maximum<1||maximum>15{return nil,errors.New("invalid override")}
  var v Override;d:=json.NewDecoder(strings.NewReader(raw));d.DisallowUnknownFields();var extra any
  if d.Decode(&v)!=nil||d.Decode(&extra)!=io.EOF||v.Schema!=1||v.Limit<0||v.Limit>maximum||v.IssuedAt.IsZero()||v.IssuedAt.After(now)||!v.ExpiresAt.After(v.IssuedAt)||v.ExpiresAt.Sub(v.IssuedAt)>time.Hour{return nil,errors.New("invalid override")}
  if !v.ExpiresAt.After(now){return nil,nil}

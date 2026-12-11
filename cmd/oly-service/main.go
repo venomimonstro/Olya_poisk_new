@@ -81,6 +81,8 @@ func run(ctx context.Context,args []string)error{
   loops,err:=servicerun.NewDataLoopsGoverned(maintenance,w,g);if err!=nil{return err}
   e=loops.Run(ctx)
  case "crawl":
+  // Keep a few TLS connections warm without growing the existing eight-connection cap.
+  db.SetMaxIdleConns(4)
   codec,err:=contentcodec.New(c.CompressionLevel);if err!=nil{return err}
   token,err:=runtimecfg.ReadSecret(c.FetchTokenFile);if err!=nil{return err}
   remote,err:=fetchrpc.NewRemote(c.FetchSocket,token);if err!=nil{return err}

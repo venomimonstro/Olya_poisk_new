@@ -39,7 +39,7 @@ func(p Probe) reserve(ctx context.Context,host,token string,phase int)error{
 func(p Probe) Run(ctx context.Context){
  if p.DB==nil||p.Remote==nil{return}
  for{
-  if e:=probeSleep(ctx,2*time.Minute);e!=nil{return}
+  if e:=probeSleep(ctx,20*time.Second);e!=nil{return}
   if e:=p.Step(ctx);e!=nil&&ctx.Err()==nil{log.Print("discovery probe failed; lease expires safely")}
  }
 }

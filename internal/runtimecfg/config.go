@@ -81,7 +81,7 @@ func(c Config)Validate(mode string)error{
  if c.GovernorMode==""&&(c.GovernorOverrideFile!=""||c.GovernorSearchAddress!=""||c.GovernorStatsTokenFile!=""||len(c.GovernorDiskPaths)>0)||c.GovernorMode!=""&&(c.GovernorSearchAddress==""||!strings.HasPrefix(c.GovernorStatsTokenFile,"/")||len(c.GovernorDiskPaths)<1||len(c.GovernorDiskPaths)>4){return errors.New("invalid governor telemetry profile")}
  if mode!="crawl"&&c.AdaptiveCrawl{return errors.New("adaptive crawl only supported by crawl")}
  if mode=="crawl"{
-  if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>8||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}
+  if c.Listen!=""||c.IndexEndpoint!=""||c.IndexUser!=""||c.IndexPasswordFile!=""||!strings.HasPrefix(c.FetchSocket,"/")||len(c.FetchSocket)>100||c.FetchTokenFile==""||c.Concurrency<1||c.Concurrency>15||c.CompressionLevel!=1&&c.CompressionLevel!=3&&c.CompressionLevel!=6{return errors.New("invalid crawl configuration")}
   return nil
  }
  if c.IndexUser==""||c.IndexPasswordFile==""||c.IndexUser=="root"||c.FetchSocket!=""||c.FetchTokenFile!=""{return errors.New("dedicated index identity required")}
