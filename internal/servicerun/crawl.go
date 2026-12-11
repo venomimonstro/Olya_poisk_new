@@ -46,7 +46,7 @@ func CrawlStep(q Claimant,r Crawler,p Processor) Step{
    return true,errors.Join(runErr,e)
   }
   result,e:=p.ProcessTrusted(ctx,j,o)
-  if e!=nil{logCrawlFailure("ingest",l.ID,l.OriginID,e)}else{log.Printf("crawl job=%d source=%d outcome=%s HTTP=%d document_committed=%t",l.ID,l.OriginID,o.Outcome,o.Status,result.Receipt!=nil)}
+  if e!=nil{logCrawlFailure("ingest",l.ID,l.OriginID,e)}else{outcome:=result.Outcome;if outcome==""{outcome=o.Outcome};log.Printf("crawl job=%d source=%d outcome=%s HTTP=%d document_committed=%t quality_reason=%s",l.ID,l.OriginID,outcome,o.Status,result.Receipt!=nil,result.QualityReason)}
   if e==nil&&result.Receipt!=nil&&len(result.Links)+len(o.Sitemaps)>0{
    if d,ok:=q.(Discoverer);ok{
     n,err:=d.Discover(ctx,*l,result.Receipt.DocumentID,result.Receipt.RevisionID,result.Links,o.Sitemaps);e=err

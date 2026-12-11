@@ -29,3 +29,14 @@ func TestAdaptivePreservesExplorationAndLimits(t *testing.T){
  for _,u:=range out{if u==base+"contacts"{contact=true};if u==base+"admin/x"||u==base+"a.pdf"{t.Fatal(u)}}
  if !contact{t.Fatal("contact not preserved",out)}
 }
+
+func TestRejectedRouteEvidence(t *testing.T){
+ base:="https://example.org/"
+ var obs []RouteObservation
+ for i:=0;i<6;i++{obs=append(obs,RouteObservation{URL:fmt.Sprintf("%sbroken/item-%d",base,i),Rejected:true})}
+ for i:=0;i<8;i++{obs=append(obs,RouteObservation{URL:fmt.Sprintf("%scatalog/item-%d",base,i),Hash:fmt.Sprintf("%064x",i+1),Profiled:true,Flags:1})}
+ h:=LearnRoutes(obs)
+ if h["broken"]!=-8||h["catalog"]!=3{t.Fatal(h)}
+ if len(LearnRoutes(obs[:5]))!=0{t.Fatal("insufficient rejected evidence")}
+ if h.Priority(base+"broken/new")>=QueuePriority(base+"broken/new"){t.Fatal("rejected route was not deprioritized")}
+}

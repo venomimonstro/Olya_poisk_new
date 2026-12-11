@@ -10,7 +10,7 @@ import (
 // RouteObservation is one current document, not one HTTP attempt.
 // Exact hashes detect repeated content within the same route. Shortness
 // alone is not a negative signal (e.g. useful small product pages).
-type RouteObservation struct { URL, Hash string; Profiled bool; Flags int }
+type RouteObservation struct { URL, Hash string; Profiled bool; Flags int; Rejected bool }
 type routeCount struct { total,bad int; hashes map[string]bool }
 type RouteHints map[string]int
 
@@ -24,15 +24,15 @@ func RouteKey(raw string)string{
  return strings.ToLower(parts[0])
 }
 func LearnRoutes(obs []RouteObservation)RouteHints{
- out:=RouteHints{};if len(obs)>64{return out}
+ out:=RouteHints{};if len(obs)>80{return out}
  stats:=map[string]*routeCount{};seen:=map[string]bool{}
  for _,o:=range obs{
-  k:=RouteKey(o.URL);if k==""||seen[o.URL]||!o.Profiled||len(o.Hash)!=64{continue}
+  k:=RouteKey(o.URL);if k==""||seen[o.URL]||(!o.Rejected&&(!o.Profiled||len(o.Hash)!=64)){continue}
   seen[o.URL]=true
   c:=stats[k];if c==nil{c=&routeCount{hashes:map[string]bool{}};stats[k]=c}
   c.total++
-  if c.hashes[o.Hash]||o.Flags&(2|16)!=0{c.bad++}
-  c.hashes[o.Hash]=true
+  if o.Rejected||c.hashes[o.Hash]||o.Flags&(2|16)!=0{c.bad++}
+  if !o.Rejected{c.hashes[o.Hash]=true}
  }
  for k,c:=range stats{
   if c.total<6{continue}

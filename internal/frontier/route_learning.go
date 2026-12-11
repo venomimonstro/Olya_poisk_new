@@ -17,6 +17,13 @@ func routeHints(ctx context.Context,tx *sql.Tx,id,version int64)(discovery.Route
  var obs []discovery.RouteObservation
  for rows.Next(){var v discovery.RouteObservation;if e=rows.Scan(&v.URL,&v.Hash,&v.Profiled,&v.Flags);e!=nil{return nil,e};obs=append(obs,v)}
  if e=rows.Err();e!=nil{return nil,e}
+ rows.Close()
+ // Current-policy, recent hard rejects have no published revision, so
+ // include a small independent sample without reading HTML or bodies.
+ rejected,e:=tx.QueryContext(ctx,`SELECT url FROM crawl.jobs WHERE origin_id=$1 AND policy_version=$2 AND sitemap_depth=0 AND quality_reason<>'' AND quality_rejected_at>=statement_timestamp()-interval '30 days' ORDER BY quality_rejected_at DESC,id DESC LIMIT 16`,id,version)
+ if e!=nil{return nil,e};defer rejected.Close()
+ for rejected.Next(){var v discovery.RouteObservation;if e=rejected.Scan(&v.URL);e!=nil{return nil,e};v.Rejected=true;obs=append(obs,v)}
+ if e=rejected.Err();e!=nil{return nil,e}
  return discovery.LearnRoutes(obs),nil
 }
 // Exact known URL hashes, including denied documents and retained jobs,
