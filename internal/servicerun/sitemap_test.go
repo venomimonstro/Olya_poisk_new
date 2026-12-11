@@ -6,6 +6,7 @@ import (
  "testing"
 
  "github.com/venomimonstro/Olya_poisk_new/internal/crawlrun"
+ "github.com/venomimonstro/Olya_poisk_new/internal/fetchrpc"
  "github.com/venomimonstro/Olya_poisk_new/internal/ingest"
 )
 type mapQueue struct{lease crawlrun.Lease;completed,discovered int;observation crawlrun.Observation;maps []string;doc,rev int64}
@@ -18,7 +19,7 @@ func(q *mapQueue)Discover(_ context.Context,l crawlrun.Lease,doc,rev int64,links
 }
 func TestCrawlStepSitemapRouting(t *testing.T){
  for _,tc:=range []struct{name string;err error;want crawlrun.Outcome;fail bool}{
-  {"success",nil,crawlrun.Candidate,false},{"budget",crawlrun.ErrBudget,crawlrun.BudgetDeferred,false},{"fetch failure",errors.New("fetch"),crawlrun.Retry,true},
+  {"success",nil,crawlrun.Candidate,false},{"budget",crawlrun.ErrBudget,crawlrun.BudgetDeferred,false},{"fetch failure",errors.New("fetch"),crawlrun.Retry,true},{"origin failure",fetchrpc.ErrOriginFetch,crawlrun.Retry,false},
  }{t.Run(tc.name,func(t *testing.T){
   q:=&mapQueue{lease:crawlrun.Lease{ID:1,URL:"https://example.org/sitemap.xml",SitemapDepth:1}}
   r:=runFunc(func(_ context.Context,l crawlrun.Lease,_,_ string)(crawlrun.Observation,error){return crawlrun.Observation{URL:l.URL,Outcome:crawlrun.Candidate,Status:200,Body:[]byte("<urlset/>")},tc.err})

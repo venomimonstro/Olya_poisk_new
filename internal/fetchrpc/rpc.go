@@ -29,6 +29,8 @@ const maxResponse=3<<20
 // The trusted crawler supports up to eight simultaneous leases.
 const remoteConnections=8
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
+// ErrOriginFetch is a completed fetch-agent failure, not a transport or authorization failure.
+var ErrOriginFetch=errors.New("origin fetch failed")
 
 type request struct{URL string;Kind fetch.Kind;ETag string `json:"etag,omitempty"`}
 type Remote struct{token string;http *http.Client}
@@ -58,6 +60,7 @@ func(r *Remote) fetch(ctx context.Context,q request)(fetch.Result,error){
  req,e:=http.NewRequestWithContext(ctx,http.MethodPost,"http://oly-fetch/v1/fetch",bytes.NewReader(b));if e!=nil{return fetch.Result{},e}
  req.Header.Set("Authorization","Bearer "+r.token);req.Header.Set("Content-Type","application/json")
  resp,e:=r.http.Do(req);if e!=nil{return fetch.Result{},ErrRPC};defer resp.Body.Close()
+ if resp.StatusCode==http.StatusBadGateway{return fetch.Result{},errors.Join(ErrRPC,ErrOriginFetch)}
  if resp.StatusCode!=200{return fetch.Result{},ErrRPC}
  b,e=io.ReadAll(io.LimitReader(resp.Body,maxResponse+1));if e!=nil||len(b)>maxResponse{return fetch.Result{},ErrRPC}
  var out fetch.Result
