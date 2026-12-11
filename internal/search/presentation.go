@@ -14,7 +14,7 @@ import (
  "github.com/venomimonstro/Olya_poisk_new/internal/document"
 )
 
-type Presentation struct{Title,Description,Headings,HeadingProfile,Snippet,Category,Region string}
+type Presentation struct{Title,Description,Headings,HeadingProfile,Snippet,Category,Region string; FirstObserved time.Time}
 type PresentationSource interface{Load(context.Context,[]Revision)(map[Revision]Presentation,error)}
 type PostgresPresentation struct{DB *sql.DB}
 
@@ -22,12 +22,12 @@ func(p PostgresPresentation)Load(ctx context.Context,refs []Revision)(map[Revisi
  if p.DB==nil||len(refs)<1||len(refs)>100{return nil,ErrUnavailable}
  ids:=make([]int64,0,len(refs));wanted:=map[Revision]bool{}
  for _,r:=range refs{if r.DocumentID<=0||r.RevisionID<=0||wanted[r]{return nil,ErrUnavailable};wanted[r]=true;ids=append(ids,r.RevisionID)}
- query:="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region FROM corpus.search_context($1::bigint[])"
+ query:="SELECT document_id,revision_id,title,description,headings,heading_profile,snippet,category,region,first_observed FROM corpus.search_context_fresh($1::bigint[])"
  // Avoid per-origin corpus scans on the request path. Page-level geography
  // remains available; site-level enrichment belongs outside live search.
  rows,e:=p.DB.QueryContext(ctx,query,ids);if e!=nil{return nil,e};defer rows.Close()
  out:=map[Revision]Presentation{}
- for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet,&v.Category,&v.Region);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048||len(v.Category)>64||len(v.Region)>64{return nil,ErrUnavailable};out[r]=v}
+ for rows.Next(){var r Revision;var v Presentation;if e=rows.Scan(&r.DocumentID,&r.RevisionID,&v.Title,&v.Description,&v.Headings,&v.HeadingProfile,&v.Snippet,&v.Category,&v.Region,&v.FirstObserved);e!=nil{return nil,e};if !wanted[r]||len(v.Title)>8192||len(v.Description)>8192||len(v.Headings)>8192||len(v.HeadingProfile)>51||len(v.Snippet)>2048||len(v.Category)>64||len(v.Region)>64{return nil,ErrUnavailable};out[r]=v}
  return out,rows.Err()
 }
 func(e *Engine)SetPresentationSource(s PresentationSource){e.presentation=s}
@@ -102,7 +102,7 @@ func(e *Engine)rerankPresentation(ctx context.Context,p Plan,candidates []scored
   supporting:=presentationScore(v.hit.Snippet,p)
   urlScore:=0.0;if u,err:=url.Parse(v.hit.URL);err==nil{urlScore=presentationScore(u.Path,p)}
   v.score*=1+weights.Title*topical+weights.URL*urlScore+weights.Snippet*supporting+weights.Intent*purchaseEvidence(p,v.hit)*commercialWeight(ctx)
-  v.score*=contextMultiplier(p,meta)*regionalBoost(ctx,p,meta)*informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,meta)*originalCoverageWeight(ctx,v.hit,meta)
+  v.score*=freshnessMultiplier(meta.FirstObserved,time.Now())*contextMultiplier(p,meta)*regionalBoost(ctx,p,meta)*informationWeight(ctx,v.hit)*intentEvidence(ctx,v.hit,meta)*originalCoverageWeight(ctx,v.hit,meta)
   // A strong topical match belongs ahead of general portal pages. The
   // original title is never rewritten to contain an invented query.
   if topical==0&&urlScore==0&&supporting==0{v.score*=.2}

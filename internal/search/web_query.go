@@ -37,6 +37,7 @@ func informationWeight(ctx context.Context,h Hit)float64{
 }
 func correctWebToken(w string,l *Lexicon)string{
  if a:=brandAliases[w];a!=""{return a}
+ if a:=bmwTypo(w);a!=""{return a}
  if topicWord(w)!=""||intentWord(w){return w}
  // Preserve numbers and normalize common Cyrillic look-alike model letters only
  // inside identifiers. Never guess a model number or replace one digit.
@@ -97,6 +98,9 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   ctx=context.WithValue(ctx,originalTermsKey{},originalTerms(raw,l))
  }
  variants:=webVariants(raw,l)
+ // Only curated equivalent brand spellings may broaden a plain query.
+ // Try both spellings in one bounded plan, then keep the literal fallback.
+ if alias:=bmwAliasPlan(raw,l);alias!=""{variants=append([]string{alias},variants...)}
  var firstErr error
  for i,q:=range variants{
   if i>=3{break}
@@ -107,7 +111,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   if len(hits)>0{
    if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
-   if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
+   if strings.TrimSpace(q)!=strings.TrimSpace(raw)&&q!=bmwAliasPlan(raw,l){out.Suggestion=q}
    return out,nil
   }
  }
