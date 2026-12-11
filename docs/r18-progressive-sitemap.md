@@ -1,0 +1,6 @@
+# R18: progressive sitemap discovery
+Automatic sitemap processing now loads bounded exact job/denied-document hashes for one origin before sampling, then selects only unseen eligible entries. The existing completion transaction independently checks lease, source policy, exact URL membership and capacity. A successfully admitted incomplete batch is revisited in one hour, rather than seven days. No progress or partial admission restores the normal seven-day cadence. At most 48 pages per response, at most 32 per stratum, 4 child maps, 64 retained automatically discovered maps per origin, depth 3. Existing manual/Webmaster submissions remain subject to their separate 16-map limit. Existing site and global pending/retained quotas and request pacing remain unchanged.
+
+This is progressive coverage, not a guarantee of exhaustive indexing: invalid paths, robots, malformed or oversized maps, quality gates, root discovery, map/depth limits, changing feeds and quotas remain limiting factors. No new URL can bypass admission. YML retains its existing distinct merchant-feed behavior. No DB migration is required for this stage.
+
+Run Go tests on the VPS and use the bounded sitemap audit after deployment.

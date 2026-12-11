@@ -46,7 +46,9 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
  var plan sitemap.Traversal;var parseErr error
  if o.Outcome==crawlrun.Candidate{
   if o.Status!=200{return ErrLease}
-  plan,parseErr=sitemap.Plan(ctx,l.URL,l.SitemapDepth,o.Body)
+  known,err:=s.sitemapKnown(ctx,l.OriginID)
+  if err!=nil{return err}
+  plan,parseErr=sitemap.PlanProgressive(ctx,l.URL,l.SitemapDepth,o.Body,time.Now(),func(u string)bool{return known[sha256.Sum256([]byte(u))]})
   if parseErr!=nil{o.Outcome=crawlrun.Retry;o.Body=nil}
  }else if len(o.Body)!=0{return ErrLease}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return e};defer tx.Rollback()
@@ -66,7 +68,9 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   if !robots||!page{return ErrLease}
   inserted:=0
   if len(plan.Maps)>0{
-   inserted,e=admitMaps(ctx,tx,l.OriginID,l.SitemapDepth+1,plan.Maps);if e!=nil{return e}
+   seen,err:=knownLinks(ctx,tx,l.OriginID,plan.Maps);if err!=nil{return err}
+   var freshMaps []string;for _,u:=range plan.Maps{if !seen[u]{freshMaps=append(freshMaps,u)}}
+   inserted,e=admitMaps(ctx,tx,l.OriginID,l.SitemapDepth+1,freshMaps);if e!=nil{return e}
   }
   if plan.ProductFeed{
    delay=24*time.Hour
@@ -88,6 +92,7 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   }
   // Existing/duplicate/capacity-skipped jobs conservatively mark partial.
   partial:=plan.Partial||inserted<len(plan.Pages)+len(plan.Maps)
+  if !plan.ProductFeed{delay=progressiveSitemapDelay(plan.More,inserted,len(plan.Pages)+len(plan.Maps))}
   if _,e=tx.ExecContext(ctx,"UPDATE crawl.jobs SET sitemap_entries=$2,sitemap_partial=$3,sitemap_checked_at=clock_timestamp() WHERE id=$1",l.ID,plan.Entries,partial);e!=nil{return e}
  }else{
   p,e:=crawlpolicy.PlanObservation(string(o.Outcome),attempts);if e!=nil{return e}
