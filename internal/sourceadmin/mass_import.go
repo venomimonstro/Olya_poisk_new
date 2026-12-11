@@ -13,7 +13,7 @@ type MassImporter interface{
 // transaction. Existing origin permissions are never overwritten.
 func(s Store) ImportReviewed(ctx context.Context,raw,reason string,limit int)([]Imported,[]BulkResult,error){
  origins,e:=ParseImport(raw)
- if e!=nil||s.DB==nil||!validReason(reason)||limit<1||limit>2000{return nil,nil,ErrInvalid}
+ if e!=nil||s.DB==nil||!validReason(reason)||limit<1||limit>10000{return nil,nil,ErrInvalid}
  rows,e:=s.DB.QueryContext(ctx,"SELECT origin,id,created,seed_status FROM crawl.import_source_batch($1::text[],$2,true,$3)",origins,strings.TrimSpace(reason),limit)
  if e!=nil{return nil,nil,e};defer rows.Close()
  out:=make([]Imported,0,len(origins));var bulk []BulkResult

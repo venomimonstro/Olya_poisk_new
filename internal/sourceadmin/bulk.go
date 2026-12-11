@@ -26,7 +26,7 @@ func parseBulk(v url.Values)([]sourceVersion,string,int,string,error){
  if action!="start_selected"&&action!="start_all"&&action!="block_selected"&&action!="block_all"{return nil,"",0,"",ErrInvalid}
  if v.Get("reviewed")!="yes"{return nil,"",0,"",ErrInvalid}
  limit,e:=intParam(v.Get("limit"));reason:=strings.TrimSpace(v.Get("reason"))
- if e!=nil||limit<1||limit>2000||!validReason(reason){return nil,"",0,"",ErrInvalid}
+ if e!=nil||limit<1||limit>10000||!validReason(reason){return nil,"",0,"",ErrInvalid}
  parse:=func(raw string)(sourceVersion,error){
   a,b,ok:=strings.Cut(raw,":");id,e:=intParam(a);version,f:=intParam(b)
   if !ok||e!=nil||f!=nil||id<1||version<1{return sourceVersion{},ErrInvalid};return sourceVersion{id,version},nil

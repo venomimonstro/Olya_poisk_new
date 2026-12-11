@@ -1,0 +1,8 @@
+# R14/R15 operator acceptance
+Local host denylist is independent of legal registry decisions. It matches the exact normalized hostname, including the www alias and both HTTP schemes. Add each additional subdomain explicitly. Only a reviewed operator may call crawl.block_source_host(host, reason). New imports remain registered without approval; existing origins are disabled and their publication policy invalidated. The list is not a complete Roskomnadzor registry. Official registry access, scope-specific URL decisions, appeals, deadlines and rights requests remain a separate required acceptance stage before public launch.
+
+The restricted-offer heuristic is deliberately narrow. It does not establish legality; other types require policy-specific detection and review. Existing documents do not become retroactively screened without operator review or recrawl. Do not turn broad keyword matches into automatic domain bans.
+
+Source discovery cap now accepts 1..10000; normal import default 500. Pending cap per origin and global caps are unchanged. Retained jobs include sitemap and non-published attempts, so this is not a promise of 10000 published pages or exhaustive traversal. Large sources need staged sitemap expansion and adaptive quality evidence. The SQL script expands only already-approved sources in bounded batches.
+
+External product images are metadata from JSON-LD or verified merchant feed. Only exact-host HTTPS image URLs are rendered; no server image downloads. A browser loads the image with no referrer; the merchant can still see the browser IP. Other CDNs require explicit verification. No image is synthesized and absent images get a placeholder. Existing HTML product revisions need fresh extraction. Full runtime acceptance on VPS required.

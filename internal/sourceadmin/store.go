@@ -41,7 +41,7 @@ func(s Store) Register(ctx context.Context,origin,reason string)(int64,error){
  return id,e
 }
 func(s Store) Policy(ctx context.Context,id,expected int64,approve bool,limit int,reason string)(int64,error){
- if s.DB==nil||id<1||expected<1||limit<1||limit>2000||!validReason(reason){return 0,ErrInvalid}
+ if s.DB==nil||id<1||expected<1||limit<1||limit>10000||!validReason(reason){return 0,ErrInvalid}
  var version int64
  e:=s.DB.QueryRowContext(ctx,"SELECT crawl.set_source_policy($1,$2,$3,$4,$5)",id,expected,approve,limit,strings.TrimSpace(reason)).Scan(&version)
  return version,e
