@@ -31,7 +31,9 @@ func(p *Polza) Models(ctx context.Context)([]string,error){
  for _,m:=range v.Data{if modelPattern.MatchString(m.ID)&&!seen[m.ID]{seen[m.ID]=true;out=append(out,m.ID)}}
  sort.Strings(out);if len(out)==0{return nil,errors.New("Polza AI: no models")};return out,nil
 }
-func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMessage)(Completion,error){
+func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMessage)(Completion,error){return p.ChatCompleteLimit(ctx,system,history,2000)}
+func(p *Polza) ChatCompleteLimit(ctx context.Context,system string,history []ChatMessage,maxChars int)(Completion,error){
+ if maxChars<100||maxChars>4000{return Completion{},ErrBudget}
  if len(system)<1||len(system)>8192||!utf8.ValidString(system)||len(history)<1||len(history)>21||history[len(history)-1].Role!="user"{return Completion{},ErrBudget}
  msgs:=[]ChatMessage{{Role:"system",Content:system}};total:=len(system)
  for i,m:=range history{
@@ -39,7 +41,7 @@ func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMess
   if m.Role!=expected||len(m.Content)<1||len(m.Content)>16384||!utf8.ValidString(m.Content){return Completion{},ErrBudget}
   total+=len(m.Content);if total>32000{return Completion{},ErrBudget};msgs=append(msgs,m)
  }
- body,e:=json.Marshal(map[string]any{"model":p.model,"stream":false,"max_tokens":1000,"messages":msgs});if e!=nil{return Completion{},e}
+ body,e:=json.Marshal(map[string]any{"model":p.model,"stream":false,"max_tokens":(maxChars+3)/4*2,"messages":msgs});if e!=nil{return Completion{},e}
  req,e:=http.NewRequestWithContext(ctx,"POST",endpoint,bytes.NewReader(body));if e!=nil{return Completion{},e}
  req.Header.Set("Authorization","Bearer "+p.key);req.Header.Set("Content-Type","application/json")
  res,e:=p.http.Do(req);if e!=nil{return Completion{},errors.New("Polza AI: connection failed")};defer res.Body.Close()
@@ -53,7 +55,7 @@ func(p *Polza) ChatComplete(ctx context.Context,system string,history []ChatMess
  if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&v)!=nil||len(v.Error)>0&&string(v.Error)!="null"||v.Usage==nil{return Completion{},ErrBudget}
  cost,e:=costMicro(v.Usage.Cost);if e!=nil{return Completion{},e}
  out:=Completion{CostMicro:cost}
- if len(v.Choices)==1&&(v.Choices[0].Finish=="stop"||v.Choices[0].Finish=="length")&&len(v.Choices[0].Message.Content)<=16384{out.Text=strings.TrimSpace(v.Choices[0].Message.Content)}
+ if len(v.Choices)==1&&(v.Choices[0].Finish=="stop"||v.Choices[0].Finish=="length")&&len(v.Choices[0].Message.Content)<=16384{out.Text=truncateChars(strings.TrimSpace(v.Choices[0].Message.Content),maxChars)}
  return out,nil
 }
 
@@ -69,3 +71,5 @@ func(p *Polza) Balance(ctx context.Context)(string,error){
  if _,e=costMicro(json.Number(v.Available));e!=nil{return "",ErrBudget}
  return v.Available,nil
 }
+
+func truncateChars(s string,n int)string{r:=[]rune(s);if len(r)>n{return string(r[:n])};return s}

@@ -8,6 +8,7 @@ User=postgres
 Group=postgres
 Environment=PGOPTIONS=-cstatement_timeout=15000
 ExecStart=/usr/bin/psql -X -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "SELECT * FROM crawl.collect_ru_discovery(250)"
+ExecStart=/usr/bin/psql -X -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "SELECT crawl.refill_approved_roots(200)"
 TimeoutStartSec=25
 NoNewPrivileges=yes
 PrivateTmp=yes

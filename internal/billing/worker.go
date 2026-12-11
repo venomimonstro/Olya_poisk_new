@@ -11,7 +11,7 @@ import(
  "time"
 )
 type Worker struct{DB *sql.DB;Client *Client}
-const selectOrder=`SELECT id::text,project_id::text,product,monthly_limit,amount_minor,state,coalesce(provider_id,''),created_at,refunded_minor FROM commercial.orders`
+const selectOrder=`SELECT id::text,coalesce(project_id::text,''),product,monthly_limit,amount_minor,state,coalesce(provider_id,''),created_at,refunded_minor FROM commercial.orders`
 func scanOrder(row *sql.Row)(Order,error){
  var o Order;e:=row.Scan(&o.ID,&o.Project,&o.Product,&o.Limit,&o.Amount,&o.State,&o.Provider,&o.Created,&o.Refunded);return o,e
 }

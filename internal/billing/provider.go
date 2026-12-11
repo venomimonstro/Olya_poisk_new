@@ -49,7 +49,8 @@ func(c *Client) request(ctx context.Context,method,path,idempotence string,body 
 }
 func(c *Client) Create(ctx context.Context,o Order)(Payment,error){
  if !paymentID.MatchString(o.ID)||o.Amount<100||o.Amount>10000000{return Payment{},ErrInvalid}
- body,e:=json.Marshal(map[string]any{"amount":Money{fmt.Sprintf("%d.%02d",o.Amount/100,o.Amount%100),"RUB"},"capture":true,"confirmation":map[string]string{"type":"redirect","return_url":c.returnURL+"?project="+o.Project},"description":"AIONET "+o.Product+" / 30 days / "+o.ID,"metadata":map[string]string{"order_id":o.ID},"save_payment_method":false})
+ returnURL:=c.returnURL+"?project="+o.Project;if o.Product=="ai_pro"{returnURL=strings.TrimSuffix(c.returnURL,"/workspace")+"/ai"}
+ body,e:=json.Marshal(map[string]any{"amount":Money{fmt.Sprintf("%d.%02d",o.Amount/100,o.Amount%100),"RUB"},"capture":true,"confirmation":map[string]string{"type":"redirect","return_url":returnURL},"description":"AIONET "+o.Product+" / 30 days / "+o.ID,"metadata":map[string]string{"order_id":o.ID},"save_payment_method":false})
  if e!=nil{return Payment{},e};return c.request(ctx,"POST","",o.ID,body)
 }
 func(c *Client) Get(ctx context.Context,id string)(Payment,error){

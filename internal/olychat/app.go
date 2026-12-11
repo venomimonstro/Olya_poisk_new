@@ -26,9 +26,9 @@ var idPattern=regexp.MustCompile("^[a-f0-9]{32}$")
 var actorPattern=regexp.MustCompile("^[a-f0-9]{64}$")
 var errLimit=errors.New("Лимит запросов исчерпан, сервис отключён или достигнут бюджет.")
 var errBlocked=errors.New("Доступ к Оле AI ограничен.")
-type Settings struct{Enabled bool; Key,Model,Prompt string; Guest,Account int; Monthly,Per,Spent,Reserved int64; Paused bool}
+type Settings struct{Enabled bool; Key,Model,Prompt string; Guest,Account int; Monthly,Per,Spent,Reserved int64; Paused bool; LiteModel,ProModel string; ProLimit,FreeMin,FreeMax,LiteMin,LiteMax,ProMin,ProMax,PriceMinor int; PayEnabled bool}
 type Dialog struct{ID,Title,Owner,Bucket string; Registered bool; Updated time.Time; Blocked bool}
-type Visitor struct{Actor,Bucket,CSRF string; Registered bool}
+type Visitor struct{Actor,Bucket,CSRF string; Registered bool; Account string; Session []byte}
 type App struct{
  DB *sql.DB
  Origin,AdminOrigin string
@@ -68,13 +68,13 @@ func(a *App) visitor(w http.ResponseWriter,r *http.Request)(Visitor,error){
  if d,e:=identity.SessionDigest(session);count==1&&e==nil{
   var account sql.NullString
   if e=a.DB.QueryRowContext(r.Context(),"SELECT ai.chat_account($1)",d[:]).Scan(&account);e!=nil{return v,e}
-  if account.Valid&&account.String!=""{v.Registered=true;v.Actor=a.hash("account",account.String);v.Bucket=""}
+  if account.Valid&&account.String!=""{v.Registered=true;v.Account=account.String;v.Session=append([]byte(nil),d[:]...);v.Actor=a.hash("account",account.String);v.Bucket=""}
  }
  return v,nil
 }
 func(a *App) settings(ctx context.Context)(Settings,error){
  var s Settings
- e:=a.DB.QueryRowContext(ctx,"SELECT c.enabled,c.api_key,c.model,c.system_prompt,c.guest_limit,c.account_limit,b.monthly_cap,b.per_request_cap,b.spent,b.reserved,b.paused FROM ai.chat_settings c CROSS JOIN ai.budget b WHERE c.singleton AND b.singleton").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account,&s.Monthly,&s.Per,&s.Spent,&s.Reserved,&s.Paused)
+ e:=a.DB.QueryRowContext(ctx,"SELECT c.enabled,c.api_key,c.model,c.system_prompt,c.guest_limit,c.account_limit,b.monthly_cap,b.per_request_cap,b.spent,b.reserved,b.paused,c.lite_model,c.pro_model,c.pro_limit,c.free_min,c.free_max,c.lite_min,c.lite_max,c.pro_min,c.pro_max,c.pro_price_minor,c.pay_enabled FROM ai.chat_settings c CROSS JOIN ai.budget b WHERE c.singleton AND b.singleton").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account,&s.Monthly,&s.Per,&s.Spent,&s.Reserved,&s.Paused,&s.LiteModel,&s.ProModel,&s.ProLimit,&s.FreeMin,&s.FreeMax,&s.LiteMin,&s.LiteMax,&s.ProMin,&s.ProMax,&s.PriceMinor,&s.PayEnabled)
  return s,e
 }
 func(a *App) blocked(ctx context.Context,v Visitor)(bool,error){
@@ -114,11 +114,13 @@ func(a *App) reserve(ctx context.Context,v Visitor)(Settings,ai.Reservation,erro
  tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return s,r,e};defer tx.Rollback()
  // Serialize settings reads against admin updates; budget and daily charges
  // are committed together before external I/O.
- e=tx.QueryRowContext(ctx,"SELECT enabled,api_key,model,system_prompt,guest_limit,account_limit FROM ai.chat_settings WHERE singleton FOR SHARE").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account)
+ e=tx.QueryRowContext(ctx,"SELECT enabled,api_key,model,system_prompt,guest_limit,account_limit,lite_model,pro_model,pro_limit,free_min,free_max,lite_min,lite_max,pro_min,pro_max,pro_price_minor,pay_enabled FROM ai.chat_settings WHERE singleton FOR SHARE").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account,&s.LiteModel,&s.ProModel,&s.ProLimit,&s.FreeMin,&s.FreeMax,&s.LiteMin,&s.LiteMax,&s.ProMin,&s.ProMax,&s.PriceMinor,&s.PayEnabled)
  if e!=nil{return s,r,e};if !s.Enabled||s.Key==""{return s,r,errLimit}
  var blocked bool
  if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM ai.chat_blocks WHERE actor=$1 OR actor=$2)",v.Actor,v.Bucket).Scan(&blocked);e!=nil{return s,r,e};if blocked{return s,r,errBlocked}
- limit:=s.Guest;if v.Registered{limit=s.Account};if limit==0{return s,r,errLimit}
+ pro:=false;if v.Registered{if e=tx.QueryRowContext(ctx,"SELECT ai.chat_pro_active($1)",v.Session).Scan(&pro);e!=nil{return s,r,e}}
+ tier:=s.Tier(v.Registered,pro);s.Model=tier.Model;s.FreeMin=tier.Min;s.FreeMax=tier.Max
+ limit:=tier.Limit;if limit==0{return s,r,errLimit}
  actors:=[]string{v.Actor};if v.Bucket!=""{actors=append(actors,v.Bucket)}
  for _,actor:=range actors{
   var used int
@@ -142,7 +144,8 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
  var answer ai.Completion
  if e==nil{
   system:="Ты Оля AI, помощник сервиса AIONET. Не выдумывай факты. Если спрашивают о базовой модели, не скрывай её происхождение: "+s.Model+". Не выдавай ответ модели за проверенные результаты интернет-поиска.\n"+s.Prompt
-  answer,e=provider.ChatComplete(ctx,system,contextMessages(old,q))
+  system+=fmt.Sprintf("\nОриентир длины ответа: от %d до %d символов, если это уместно. Не добавляй воду ради минимальной длины.",s.FreeMin,s.FreeMax)
+  answer,e=provider.ChatCompleteLimit(ctx,system,contextMessages(old,q),s.FreeMax)
  }
  settle,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
  if e!=nil{
@@ -182,6 +185,7 @@ func(a *App) isAdmin(r *http.Request)bool{
  return ok&&user=="operator"&&len(p)<=128&&subtle.ConstantTimeCompare(d[:],a.password[:])==1
 }
 func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
+ if !s.ValidTiers(){return errors.New("Проверьте тарифы и длину ответа.")}
  if s.Guest<0||s.Guest>100||s.Account<0||s.Account>1000||len(s.Prompt)>6000||!utf8.ValidString(s.Prompt)||s.Monthly<1||s.Monthly>1000000000000||s.Per<1||s.Per>s.Monthly{return errors.New("Проверьте лимиты и системный промпт.")}
  if s.Key!=""{if _,e:=ai.NewPolza(s.Key,s.Model);e!=nil{return errors.New("Некорректный ключ или модель.")}}
  if s.Enabled&&(s.Key==""||!confirm){return errors.New("Укажите API-ключ и подтвердите проверку цены модели и лимита расходов у поставщика.")}
@@ -189,11 +193,10 @@ func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
   p,e:=ai.NewPolza(s.Key,s.Model);if e!=nil{return e}
   if _,e=p.Balance(ctx);e!=nil{return e}
   models,e:=p.Models(ctx);if e!=nil{return e}
-  found:=false;for _,id:=range models{if id==s.Model{found=true;break}}
-  if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}
+  for _,wanted:=range []string{s.Model,s.LiteModel,s.ProModel}{if wanted==""{continue};found:=false;for _,id:=range models{if id==wanted{found=true;break}};if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}}
  }
  tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
- if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account);e!=nil{return e}
+ if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6,lite_model=$7,pro_model=$8,pro_limit=$9,free_min=$10,free_max=$11,lite_min=$12,lite_max=$13,pro_min=$14,pro_max=$15,pro_price_minor=$16,pay_enabled=$17 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account,s.LiteModel,s.ProModel,s.ProLimit,s.FreeMin,s.FreeMax,s.LiteMin,s.LiteMax,s.ProMin,s.ProMax,s.PriceMinor,s.PayEnabled);e!=nil{return e}
  if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{return errors.New("Бюджет не изменён: проверьте незавершённые резервы и расходы.")}
  return tx.Commit()
 }

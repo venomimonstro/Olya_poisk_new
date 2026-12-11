@@ -29,8 +29,8 @@ var chatHTML string
 var adminHTML string
 var chatLayout=template.Must(template.New("chat").Parse(chatHTML))
 var adminLayout=template.Must(template.New("admin").Parse(adminHTML))
-type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int}
-type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []string;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved string}
+type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int; Tier,Price,OrderState,Checkout string; PayEnabled bool}
+type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved string}
 func render(w http.ResponseWriter,t *template.Template,p any,code int){
  var b bytes.Buffer
  if e:=t.Execute(&b,p);e!=nil||b.Len()>2<<20{http.Error(w,"Страница недоступна",500);return}
@@ -83,6 +83,8 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
    if !idPattern.MatchString(p.ID){w.WriteHeader(400);return}
    if _,e=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_dialogs WHERE id=$1 AND owner=$2",p.ID,v.Actor);e!=nil{w.WriteHeader(503);return}
    http.Redirect(w,r,"/ai",303);return
+  case "buy_pro":
+   if !v.Registered{w.WriteHeader(403);return};if _,e=a.DB.ExecContext(ctx,"SELECT ai.chat_create_pro($1)",v.Session);e!=nil{p.Message="Оплата пока недоступна или уже есть активный заказ.";code=409;break};http.Redirect(w,r,"/ai",303);return
   case "send":
    if r.PostForm.Get("consent")!="yes"{p.Message="Подтвердите передачу сообщения Polza AI.";code=400;break}
    if p.ID!=""&&!idPattern.MatchString(p.ID){w.WriteHeader(400);return}
@@ -92,7 +94,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
   default:w.WriteHeader(400);return
   }
  }
- s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused;p.Limit=s.Guest;if v.Registered{p.Limit=s.Account}
+ s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused;pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);p.PayEnabled=s.PayEnabled&&!pro;p.OrderState=order.State;p.Checkout=order.URL
  p.Blocked,e=a.blocked(ctx,v);if e!=nil{w.WriteHeader(503);return}
  var used int
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
@@ -125,7 +127,7 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
    next.Model=strings.TrimSpace(f.Get("model"));next.Prompt=f.Get("prompt")
    switch f.Get("action"){
    case "check":
-    provider,err:=ai.NewPolza(next.Key,next.Model);available:="";if err==nil{available,err=provider.Balance(ctx)};if err==nil{p.Models,err=provider.Models(ctx)}
+    provider,err:=ai.NewPolza(next.Key,next.Model);available:="";if err==nil{available,err=provider.Balance(ctx)};if err==nil{p.Models,err=provider.Catalog(ctx)}
     if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Каталог моделей загружен. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
     s.Model=next.Model
@@ -133,15 +135,22 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
     next.Enabled=f.Get("enabled")=="yes"
     guest,e1:=strconv.Atoi(f.Get("guest"));account,e2:=strconv.Atoi(f.Get("account"));monthly,e3:=parseRub(f.Get("monthly"));per,e4:=parseRub(f.Get("per"))
     next.Guest=guest;next.Account=account;next.Monthly=monthly;next.Per=per
+    if err:=parseTierForm(f,&next);err!=nil{p.Message="Проверьте настройки тарифов.";code=400;break}
     if e1!=nil||e2!=nil||e3!=nil||e4!=nil{p.Message="Проверьте числовые параметры.";code=400}else if e=a.settingsSave(ctx,next,f.Get("confirm")=="yes");e!=nil{p.Message="Настройки не сохранены. Проверьте лимиты, ключ и незавершённые резервы.";code=409}else{http.Redirect(w,r,"/ai-admin",303);return}
    default:w.WriteHeader(400);return
    }
   }
  }
+ if !p.History&&len(p.Models)==0&&s.Key!=""{if provider,err:=ai.NewPolza(s.Key,s.Model);err==nil{child,stop:=context.WithTimeout(ctx,5*time.Second);p.Models,_=provider.Catalog(child);stop()}}
  p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
  if p.History{
   p.Dialogs,e=a.history(ctx);if e!=nil{w.WriteHeader(503);return}
   if id:=r.URL.Query().Get("id");id!=""{p.ID=id;p.Messages,e=a.messages(ctx,id,"");if e!=nil{w.WriteHeader(404);return}}
  }
  render(w,adminLayout,p,code)
+}
+
+func parseTierForm(f url.Values,s *Settings)error{
+ s.LiteModel=strings.TrimSpace(f.Get("lite_model"));s.ProModel=strings.TrimSpace(f.Get("pro_model"));s.PayEnabled=f.Get("pay_enabled")=="yes"
+ for _,v:=range []struct{k string;p *int}{{"pro_limit",&s.ProLimit},{"free_min",&s.FreeMin},{"free_max",&s.FreeMax},{"lite_min",&s.LiteMin},{"lite_max",&s.LiteMax},{"pro_min",&s.ProMin},{"pro_max",&s.ProMax},{"price_minor",&s.PriceMinor}}{n,e:=strconv.Atoi(f.Get(v.k));if e!=nil{return e};*v.p=n};return nil
 }
