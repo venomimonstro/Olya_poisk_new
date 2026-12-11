@@ -19,3 +19,14 @@ func TestTopicGateDoesNotTrustDescriptionAlone(t *testing.T){
  p,_:=Parse("инфляция")
  if topicalEvidence(p,Hit{Title:"Автосалон"},Presentation{Description:"Инфляция"}){t.Fatal("description-only match")}
 }
+
+func TestTopicGateSubstantiveHeading(t *testing.T){
+ p,_:=Parse("купить квартиру")
+ m:=Presentation{Title:"Предложения",Headings:"Квартиры в продаже | Условия покупки"}
+ if !topicalEvidence(p,Hit{Title:"Предложения"},m){t.Fatal("real heading lost")}
+ if topicalEvidence(p,Hit{Title:"Автомобильные новости"},Presentation{Headings:"Квартиры в продаже"}){t.Fatal("unrelated title rescued")}
+ if topicalEvidence(p,Hit{Title:"Предложения"},Presentation{Headings:"Квартиры | Контакты"}){t.Fatal("menu item rescued")}
+ q,_:=Parse("bmw x5")
+ if topicalEvidence(q,Hit{Title:"Новости"},Presentation{Headings:"BMW автомобили | Модель X5"}){t.Fatal("disjoint headings treated as one")}
+ if !topicalEvidence(q,Hit{Title:"Предложения"},Presentation{Headings:"BMW X5 в наличии"}){t.Fatal("complete heading lost")}
+}

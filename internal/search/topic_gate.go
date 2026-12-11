@@ -37,27 +37,52 @@ func topicalTerms(p Plan)[][]string{
 func topicalEvidence(p Plan,h Hit,m Presentation)bool{
  path:="";if u,e:=url.Parse(h.URL);e==nil{path=u.Path}
  primary:=rankTokens(h.Title+" "+m.Title+" "+path)
- // Headings are useful but cannot by themselves rescue a page with
- // unrelated title, except for a genuinely matching multiword heading.
- secondary:=rankTokens(m.Headings)
+ // Only individual substantive headings can provide independent evidence.
+ // Do not join unrelated menu items into a synthetic matching heading.
+ var headings [][]string
+ for _,s:=range strings.Split(m.Headings," | "){
+  if !usefulText(s,3,180)||navigationNoise(s){continue}
+  words:=rankTokens(s)
+  if len(words)>=2{headings=append(headings,words)}
+ }
+ var secondary []string
+ for _,words:=range headings{secondary=append(secondary,words...)}
+ neutral:=neutralTopicTitle(h.Title)&&(m.Title==""||neutralTopicTitle(m.Title))
  var supporting []string
  for _,s:=range []string{h.Snippet,m.Snippet,m.Description}{if !navigationNoise(s)&&!strings.Contains(s,"{{"){supporting=append(supporting,rankTokens(s)...)}}
  matches:=func(w string,words []string)bool{for _,v:=range words{if topicMatch(w,v){return true}};return false}
  for _,terms:=range topicalTerms(p){
-  n,head,total:=0,0,0
+  n,total:=0,0
   for _,w:=range terms{
    a,b:=matches(w,primary),matches(w,secondary)
-   if a{n++};if b{head++}
+   if a{n++}
    if a||b||matches(w,supporting){total++}
   }
   if len(terms)==0{continue}
   // Require all substantive terms, including numbers. Never fill a SERP
   // with candidates matching only a city or a transaction verb.
   if total!=len(terms){continue}
-  if n>0||len(terms)>=2&&head==len(terms){return true}
+  if n>0{return true}
+  if neutral||len(terms)>=2{
+   for _,words:=range headings{
+    all:=true
+    for _,w:=range terms{if !matches(w,words){all=false;break}}
+    if all{return true}
+   }
+  }
  }
  return false
 }
 func filterTopical(ctxPlan Plan,in []scored)[]scored{
  out:=in[:0];for _,v:=range in{if topicalEvidence(ctxPlan,v.hit,Presentation{}){out=append(out,v)}};return out
+}
+
+// A generic page title is not a contradictory topic. A substantive heading
+// can identify an otherwise generically named landing page. Keep this list
+// narrow: arbitrary domain names and automotive/news titles are not neutral.
+func neutralTopicTitle(s string)bool{
+ switch strings.Join(rankTokens(s)," "){
+ case "","предложения","актуальные предложения","каталог","главная","главная страница","список","результаты","товары","услуги","offers","catalog","home","products","services":return true
+ }
+ return false
 }
