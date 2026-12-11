@@ -66,6 +66,6 @@ func NewCrawlLoop(q Claimant,r Crawler,p Processor)(*Loop,error){
 
 func logCrawlFailure(stage string,job,origin int64,e error){
  code:="operation_failed";var state interface{SQLState() string}
- switch{case errors.Is(e,context.DeadlineExceeded):code="timeout";case errors.Is(e,context.Canceled):code="cancelled";case errors.As(e,&state):code="postgres:"+state.SQLState()}
+ switch{case errors.Is(e,context.DeadlineExceeded):code="timeout";case errors.Is(e,context.Canceled):code="cancelled";case errors.As(e,&state):code="postgres:"+state.SQLState();case errors.Is(e,fetchrpc.ErrOriginFetch):code="origin_fetch_failed";case errors.Is(e,fetchrpc.ErrRPC):code="private_fetch_rpc";case errors.Is(e,crawlrun.ErrRobotsUnavailable):code="robots_unavailable";case errors.Is(e,ingest.ErrRejected):code="ingest_rejected"}
  log.Printf("crawl stage=%s job=%d source=%d error=%s",stage,job,origin,code)
 }

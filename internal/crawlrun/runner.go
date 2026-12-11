@@ -41,6 +41,7 @@ func(r *Runner) deferOrigin(ctx context.Context,l Lease,p Purpose,status int,h h
 }
 // ErrBudget indicates a normal scheduling deferral, not an unsuccessful fetch.
 var ErrBudget=errors.New("crawl daily budget exhausted")
+var ErrRobotsUnavailable=errors.New("robots policy unavailable")
 var ErrPacing=errors.New("crawl origin pacing deferral")
 // RobotsPacer persists a current lease-bound voluntary robots delay.
 type RobotsPacer interface{ApplyRobotsDelay(context.Context,Lease,time.Duration)error}
@@ -108,7 +109,16 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
  }
  if !cached{
   rc,err:=r.makeClient(exact(Robots,robotsURL));if err!=nil{return out,err}
-  rob,e=rc.GetKind(ctx,robotsURL,"","",fetch.Robots);if e!=nil{return out,e}
+  rob,e=rc.GetKind(ctx,robotsURL,"","",fetch.Robots);if e!=nil{
+    // A failed robots bootstrap affects every URL on this exact origin.
+    // Never infer permission from failure. Do not pause on DB/permit errors.
+    if errors.Is(e,fetch.ErrOriginUnavailable)&&ctx.Err()==nil{
+     if a,ok:=r.authority.(OriginDeferrer);ok{
+      if err:=a.DeferOrigin(ctx,l,Robots,15*time.Minute);err!=nil{return out,err}
+     }
+    }
+    return out,e
+   }
  }
  if rob.URL!=robotsURL{return out,errors.New("robots URL mismatch")}
  var rules *crawlpolicy.Robots
@@ -119,7 +129,7 @@ func(r *Runner) Run(ctx context.Context,l Lease,etag,modified string)(Observatio
   rules,e=crawlpolicy.ParseRobots(nil,"OLYBot");if e!=nil{return out,e}
  default:
   if e=r.deferOrigin(ctx,l,Robots,rob.Status,rob.Header);e!=nil{return out,e}
-  return out,errors.New("robots policy unavailable")
+  return out,ErrRobotsUnavailable
  }
  if hasCache&&!cached{
   if ttl:=cacheLifetime(rob);ttl>0{

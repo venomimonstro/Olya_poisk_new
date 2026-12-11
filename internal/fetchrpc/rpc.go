@@ -30,7 +30,7 @@ const maxResponse=3<<20
 const remoteConnections=8
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
 // ErrOriginFetch is a completed fetch-agent failure, not a transport or authorization failure.
-var ErrOriginFetch=errors.New("origin fetch failed")
+var ErrOriginFetch=fetch.ErrOriginUnavailable
 
 type request struct{URL string;Kind fetch.Kind;ETag string `json:"etag,omitempty"`}
 type Remote struct{token string;http *http.Client}

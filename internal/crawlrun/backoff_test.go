@@ -31,3 +31,21 @@ func TestRunnerOriginBackoff(t *testing.T){
   if tc.want!=""&&(a.delay!=time.Hour||got.Outcome!=Retry||len(got.Body)!=0){t.Fatal(got,a.delay)}
  }
 }
+
+func TestRobotsTransportFailurePausesOnlyOrigin(t *testing.T){
+ for _,tc:=range []struct{err error;fail bool;want Purpose}{
+  {fetch.ErrOriginUnavailable,false,Robots},
+  {fetch.ErrOriginUnavailable,true,Robots},
+  {errors.New("private transport failure"),false,""},
+ }{
+  a:=&backoffAuthority{fail:tc.fail};calls:=0
+  r,e:=NewDelegated(a,remoteFunc(func(_ context.Context,_ string,k fetch.Kind)(fetch.Result,error){
+   calls++;if k!=fetch.Robots{t.Fatal("page requested without robots")};return fetch.Result{},tc.err
+  }));if e!=nil{t.Fatal(e)}
+  l:=Lease{ID:1,OriginID:2,Generation:3,PolicyVersion:4,Token:"lease",URL:"https://example.org/page",Until:time.Now().Add(30*time.Second)}
+  got,e:=r.Run(context.Background(),l,"","")
+  if e==nil||calls!=1||a.deferred!=tc.want||got.Outcome!=Retry||len(got.Body)!=0{t.Fatal(tc,got,e,a)}
+  if tc.want!=""&&a.delay!=15*time.Minute{t.Fatal(a.delay)}
+  if tc.fail&&errors.Is(e,fetch.ErrOriginUnavailable){t.Fatal("persistence failure must not be swallowed")}
+ }
+}
