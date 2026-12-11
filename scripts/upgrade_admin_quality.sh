@@ -175,7 +175,10 @@ echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
 echo "=== VERIFY SEARCH HTTPS AFTER NGINX RELOAD ==="
-if [[ $AI_OK == 1 ]]; then bash scripts/repair_public_https.sh "$IP" || true; fi
+if [[ $AI_OK == 1 ]]; then
+ bash scripts/repair_public_https.sh "$IP" || true
+ bash scripts/fix_public_ai.sh "$IP" || AI_OK=0
+fi
 SEARCH_OK=0
 for addr in 127.0.0.1 "$IP"; do
  if curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS --cacert /etc/oly/tls/ip-preview.crt --resolve "$IP:443:$addr" "https://$IP/search?q=BMW" -o "$BUILD/serp.html" && grep -q '<title>' "$BUILD/serp.html"; then
