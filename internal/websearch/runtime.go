@@ -19,12 +19,12 @@ const betaMarker="beta-v1"
 type Options struct{
  Beta bool
  Parallel int
- PortalOrigin,AIOrigin string
+ PortalOrigin,AIOrigin,ChatOrigin string
  StatsToken string
 }
 // Configure must be called before the listener serves requests.
 func(h *Handler) Configure(o Options)error{
- if o.Parallel<1||o.Parallel>32||!validPortal(o.PortalOrigin)||!validPortal(o.AIOrigin)||o.StatsToken!=""&&(len(o.StatsToken)<32||len(o.StatsToken)>128){return errors.New("invalid web options")}
+ if o.Parallel<1||o.Parallel>32||!validPortal(o.PortalOrigin)||!validPortal(o.AIOrigin)||!validChatOrigin(o.ChatOrigin)||o.StatsToken!=""&&(len(o.StatsToken)<32||len(o.StatsToken)>128){return errors.New("invalid web options")}
  var instance [16]byte;if _,e:=rand.Read(instance[:]);e!=nil{return errors.New("stats instance unavailable")}
  h.options=o;h.slots=make(chan struct{},o.Parallel);h.stats=&Stats{instance:hex.EncodeToString(instance[:])}
  h.statsHash=sha256.Sum256([]byte(o.StatsToken));h.statsEnabled=o.StatsToken!=""
@@ -104,4 +104,9 @@ func serveCSS(w http.ResponseWriter,r *http.Request){
  if r.Header.Get("If-None-Match")==cssETag{w.WriteHeader(304);return}
  if r.Method=="HEAD"{return}
  _,_=w.Write([]byte(css))
+}
+
+// Only an operator-configured HTTPS origin, never a request Host header.
+func validChatOrigin(s string)bool{
+ if validPortal(s){return true};u,e:=url.Parse(s);if e!=nil||u.Scheme!="https"||u.User!=nil||s!="https://"+u.Host||u.Port()!=""{return false};ip:=net.ParseIP(u.Host);return ip!=nil&&ip.To4()!=nil&&ip.String()==u.Host&&ip.IsGlobalUnicast()&&!ip.IsPrivate()
 }

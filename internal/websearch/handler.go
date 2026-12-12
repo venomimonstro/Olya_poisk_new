@@ -42,7 +42,7 @@ func NewWithDirectory(engine Searcher, directory bool) (*Handler, error) {
 
 type page struct {
 	Query, Message, Suggestion, SearchTime string
- Portal, AI, Info string
+ Portal, AI, Info, ChatURL string
  Coverage *CoverageSnapshot
  Region string
  Regions []string
@@ -83,6 +83,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	csp := "default-src 'none'; style-src 'self'; img-src https:; form-action 'self'"
 	if h.options.AIOrigin != "" { csp += " " + h.options.AIOrigin }
+ if h.options.ChatOrigin!=""{csp+=" "+h.options.ChatOrigin}
 	if h.feedback!=nil{csp+="; connect-src 'self'"}
  w.Header().Set("Content-Security-Policy", csp + "; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
@@ -108,6 +109,11 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
 		h.render(w, 200, page{})
 		return
+	case "/ai","/ai/":
+        if h.options.ChatOrigin==""{http.NotFound(w,r);return}
+        // Fixed destination; carry only a single bounded search draft.
+        v,e:=url.ParseQuery(r.URL.RawQuery);if e!=nil||len(v["q"])>1||len(v.Get("q"))>1024||!utf8.ValidString(v.Get("q")){http.Error(w,"Bad request",400);return}
+        target:=h.options.ChatOrigin+"/ai";if q:=v.Get("q");q!=""{target+="?"+url.Values{"q":{q}}.Encode()};http.Redirect(w,r,target,http.StatusSeeOther);return
 	case "/ask":
 		if h.options.AIOrigin == "" { http.NotFound(w,r); return }
 		raw:=r.URL.RawQuery
@@ -210,7 +216,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
  p.CSSVersion=cssVersion;p.ProductsEnabled=h.products!=nil;p.ProductsURL=productPageURL(p.Query,1,p.Region);p.WebURL="/";if p.Query!=""{p.WebURL=regionalPageURL(p.Query,1,p.Region)};p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
- p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
+ p.ChatURL=h.options.ChatOrigin+"/ai";p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
 		http.Error(w, "Page unavailable", 500)

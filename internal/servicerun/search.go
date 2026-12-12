@@ -67,7 +67,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  handler.SetIndexCoverage(coverage)
  handler.SetProducts(search.PostgresProducts{DB:db,Policy:r,Vocabulary:vocabulary})
  aiOrigin:="";if cfg.AIDB!=nil{aiOrigin=cfg.AIOrigin}
- if err=handler.Configure(websearch.Options{Beta:cfg.Beta,Parallel:cfg.Concurrency,PortalOrigin:cfg.PortalOrigin,AIOrigin:aiOrigin,StatsToken:cfg.StatsToken});err!=nil{return err}
+ if err=handler.Configure(websearch.Options{Beta:cfg.Beta,Parallel:cfg.Concurrency,PortalOrigin:cfg.PortalOrigin,AIOrigin:aiOrigin,ChatOrigin:os.Getenv("AIONET_PUBLIC_CHAT_ORIGIN"),StatsToken:cfg.StatsToken});err!=nil{return err}
  // Explicit opt-in; rank mode requires independent operator confirmation.
  switch os.Getenv("AIONET_FEEDBACK_MODE"){
  case "", "off":
