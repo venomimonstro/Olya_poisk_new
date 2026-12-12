@@ -36,7 +36,8 @@ class AuditTests(unittest.TestCase):
     def test_full_fixture(self):
         root=pathlib.Path(__file__).resolve().parents[1]
         rows=a.load_cases(root/a.SUITE)
-        self.assertEqual(len(rows),240)
+        self.assertEqual(len(rows),246)
+        self.assertTrue(any(r["query"]=="авито" for r in rows))
         self.assertEqual(len({r["group"] for r in rows}),24)
 
     def test_natural_topic_probe(self):

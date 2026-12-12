@@ -51,7 +51,7 @@ def build(folder):
             v=data["cases"][c["id"]]
             # Hosts and public titles only; never export query parameters,
             # snippets, arbitrary notices or raw HTML.
-            hits=[{"host":host(h["url"]),"title":clean(h["title"],110),"expected_signals":bool(h.get("all_expected_signals"))} for h in v["hits"][:5]]
+            hits=[{"host":host(h["url"]),"title":clean(h["title"],110),"expected_signals":bool(h.get("all_expected_signals"))} for h in v["hits"][:10]]
             rows.append({"id":c["id"],"query":c["query"],"status":v["status"],"ms":v.get("ms"),"first_full_signal_rank":v.get("first_full_signal_rank"),"flags":v.get("flags",[]),"hits":hits})
         result["serp"]={"summary":data["summary"],"cases":rows,"note":"Synthetic search queries; heuristic evidence, not human relevance grades."}
     return result

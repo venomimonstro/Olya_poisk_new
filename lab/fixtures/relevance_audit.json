@@ -3417,5 +3417,65 @@
         "бмв"
       ]
     ]
+  },
+  {
+    "id": "navigation-11",
+    "group": "navigation",
+    "query": "авито",
+    "required": [
+      [
+        "@avito.ru"
+      ]
+    ]
+  },
+  {
+    "id": "navigation-12",
+    "group": "navigation",
+    "query": "Avito",
+    "required": [
+      [
+        "@avito.ru"
+      ]
+    ]
+  },
+  {
+    "id": "navigation-13",
+    "group": "navigation",
+    "query": "озон",
+    "required": [
+      [
+        "@ozon.ru"
+      ]
+    ]
+  },
+  {
+    "id": "navigation-14",
+    "group": "navigation",
+    "query": "вайлдберриз",
+    "required": [
+      [
+        "@wildberries.ru"
+      ]
+    ]
+  },
+  {
+    "id": "navigation-15",
+    "group": "navigation",
+    "query": "яндекс",
+    "required": [
+      [
+        "@yandex.ru"
+      ]
+    ]
+  },
+  {
+    "id": "navigation-16",
+    "group": "navigation",
+    "query": "вконтакте",
+    "required": [
+      [
+        "@vk.com"
+      ]
+    ]
   }
 ]

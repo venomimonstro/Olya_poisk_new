@@ -13,7 +13,12 @@ RUN=$(mktemp -d "/var/log/aionet/diagnostics/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX
 export AIONET_DIAGNOSTIC_RUN="$RUN"
 export AIONET_UPGRADE_LOG_WRAPPED=1
 rc=0
-bash scripts/upgrade_aionet.sh "$IP" 2>&1 | tee "$RUN/upgrade.log" || rc=${PIPESTATUS[0]}
+set +e
+bash scripts/upgrade_aionet.sh "$IP" 2>&1 | tee "$RUN/upgrade.log"
+statuses=("${PIPESTATUS[@]}")
+set -e
+rc=${statuses[0]}
+if ((statuses[1]!=0 && rc==0));then rc=1;fi
 echo "$rc" > "$RUN/upgrade.exit"
 # Read-only probes even after failed upgrade. Report identifies actual running binary.
 audit=0
