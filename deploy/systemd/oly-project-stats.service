@@ -1,0 +1,9 @@
+[Unit]
+Description=AIONET aggregate project analytics
+After=postgresql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/aionet/collect_project_stats.py
+UMask=0077
+Nice=15
+TimeoutStartSec=100

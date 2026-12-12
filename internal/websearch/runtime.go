@@ -51,7 +51,7 @@ func EdgeGate(next http.Handler,beta bool)http.Handler{
     w.Header().Set("Cache-Control","no-store");http.Error(w,"Unavailable",503);return
    }
    switch r.URL.Path{
-   case "/","/search","/ask","/help","/about","/privacy","/assets/search.css","/assets/maps.css","/assets/maps.js","/maps","/business","/wordstat":
+   case "/","/search","/ask","/help","/about","/privacy","/assets/search.css","/assets/maps.css","/assets/maps.js","/maps","/business","/wordstat","/keystat","/assets/project-analytics.js":
    default:w.Header().Set("Cache-Control","no-store");http.NotFound(w,r);return
    }
   }

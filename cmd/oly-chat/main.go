@@ -11,6 +11,7 @@ import(
  "syscall"
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/olychat"
+ "github.com/venomimonstro/Olya_poisk_new/internal/projectstats"
  "github.com/venomimonstro/Olya_poisk_new/internal/runtimecfg"
 )
 func run(ctx context.Context)error{
@@ -24,7 +25,7 @@ func run(ctx context.Context)error{
  if e=app.SetPublicDomain(os.Getenv("AIONET_PUBLIC_DOMAIN"));e!=nil{return e}
  l,e:=net.Listen("tcp","127.0.0.1:8092");if e!=nil{return e};defer l.Close()
  go app.RunCleanup(ctx)
- srv:=&http.Server{Handler:app,ReadHeaderTimeout:3*time.Second,ReadTimeout:8*time.Second,WriteTimeout:140*time.Second,IdleTimeout:20*time.Second,MaxHeaderBytes:8192}
+ srv:=&http.Server{Handler:projectstats.New("chat").Wrap(app),ReadHeaderTimeout:3*time.Second,ReadTimeout:8*time.Second,WriteTimeout:140*time.Second,IdleTimeout:20*time.Second,MaxHeaderBytes:8192}
  done:=make(chan error,1);go func(){done<-srv.Serve(l)}()
  select{case <-ctx.Done():c,cancel:=context.WithTimeout(context.Background(),140*time.Second);defer cancel();e=srv.Shutdown(c);if e!=nil{srv.Close()};<-done;return e
  case e=<-done:return e}

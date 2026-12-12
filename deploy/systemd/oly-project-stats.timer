@@ -1,0 +1,9 @@
+[Unit]
+Description=AIONET project analytics every five minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=oly-project-stats.service
+[Install]
+WantedBy=timers.target

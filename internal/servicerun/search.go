@@ -19,6 +19,7 @@ import(
  "github.com/venomimonstro/Olya_poisk_new/internal/rankprofile"
  "github.com/venomimonstro/Olya_poisk_new/internal/search"
  "github.com/venomimonstro/Olya_poisk_new/internal/websearch"
+ "github.com/venomimonstro/Olya_poisk_new/internal/projectstats"
 )
 
 type SearchConfig struct{
@@ -93,11 +94,11 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  if cfg.BusinessDB!=nil{directory,e:=business.NewWebHandler(business.PublicSearcher{DB:cfg.BusinessDB},2);if e!=nil{return e};mux.Handle("/business",directory)}
  if cfg.AIDB!=nil{a,e:=ai.NewWeb(cfg.AIDB,ai.Service{Search:engine,Policy:r,Budget:ai.PostgresBudget{DB:cfg.AIDB},Provider:cfg.AIProvider},cfg.AIOrigin);if e!=nil{return e};mux.Handle("/workspace/ai",a)}
  var observer *wordstat.Observer
- if cfg.WordstatDB!=nil{ws:=wordstat.Store{DB:cfg.WordstatDB};observer=wordstat.NewObserver(ws.Observe);handler.SetObserver(observer.Observe);mux.Handle("/wordstat",ws.Handler())}
+ if cfg.WordstatDB!=nil{ws:=wordstat.Store{DB:cfg.WordstatDB};observer=wordstat.NewObserver(ws.Observe);handler.SetObserver(observer.Observe);mux.Handle("/keystat",ws.Handler());mux.HandleFunc("/wordstat",func(w http.ResponseWriter,r *http.Request){if r.Method!="GET"||len(r.URL.RawQuery)>1024{w.WriteHeader(400);return};target:="/keystat";if r.URL.RawQuery!=""{target+="?"+r.URL.RawQuery};http.Redirect(w,r,target,303)})}
  if cfg.MapsDB!=nil{m,e:=maps.NewWeb(maps.Searcher{DB:cfg.MapsDB},cfg.MapsTiles,cfg.MapsAttribution);if e!=nil{return e};handler.EnableMaps();mux.Handle("/maps",m);mux.Handle("/assets/maps.js",m);mux.Handle("/assets/maps.css",m)}
  mux.Handle("/internal/search-stats",handler.StatsHandler())
  mux.Handle("/",handler)
- server:=&http.Server{Handler:websearch.EdgeGate(mux,cfg.Beta),ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
+ server:=&http.Server{Handler:projectstats.New("search").Wrap(websearch.EdgeGate(mux,cfg.Beta)),ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
  services:=[]func(context.Context)error{loop.Run,func(c context.Context)error{return tuning.Run(c,db)},func(c context.Context)error{return coverage.Run(c,db)},func(c context.Context)error{return vocabulary.Run(c,db,cfg.Lexicon)},func(c context.Context)error{return serve(c,server,listener)}}
  if observer!=nil{services=append(services,observer.Run)}
  if cfg.ReloadAuthority!=nil{services=append(services,func(c context.Context)error{return authority.RunRefresh(c,cfg.ReloadAuthority,func(failed bool){if failed{log.Print("SiteRank profile reload failed; neutral ranking")}else{log.Print("SiteRank profile loaded")}})})}
