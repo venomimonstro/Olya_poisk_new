@@ -35,6 +35,8 @@ install -m 0644 deploy/systemd/oly-index-coverage.{service,timer} /etc/systemd/s
 systemctl daemon-reload
 systemctl enable --now oly-index-coverage.timer || rc=1
 systemctl start oly-index-coverage.service || rc=1
+runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/check_index_funnel.sql || rc=1
+python3 scripts/check_index_funnel_ui.py "$IP" || rc=1
 echo '=== PROJECT ANALYTICS AND KEYSTAT ==='
 if bash scripts/install_project_analytics.sh "$IP";then echo 'PROJECT: PASS';else rc=1;fi
 echo '=== CRAWLER MAXIMUM PROFILE ==='

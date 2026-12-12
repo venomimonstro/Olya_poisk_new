@@ -7,7 +7,8 @@ User=postgres
 Group=postgres
 Environment=PGOPTIONS=-cstatement_timeout=45000
 ExecStart=/usr/bin/psql -X -q -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "SELECT project.refresh_discovery_snapshot()"
-TimeoutStartSec=55
+ExecStart=/usr/bin/psql -X -q -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "DELETE FROM project.index_funnel_hourly WHERE hour < now() - interval '30 days'"
+TimeoutStartSec=65
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
