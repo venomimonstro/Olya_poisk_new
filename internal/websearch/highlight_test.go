@@ -54,7 +54,7 @@ func TestHighlightedResults(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/search?q=ремонт+-бесплатно", nil))
 	body := w.Body.String()
-	for _, want := range []string{"&lt;script&gt;<mark>ремонт</mark>&lt;/script&gt;", "&lt;img src=x&gt; <mark>РЕМОНТ</mark> бесплатно", "Показано документов: 2", ">other.example</a>", "Как искать"} {
+	for _, want := range []string{"&lt;script&gt;<mark>ремонт</mark>&lt;/script&gt;", "&lt;img src=x&gt; <mark>РЕМОНТ</mark> бесплатно", "Результатов на странице: 2", ">other.example</a>", "Как искать"} {
 		if !strings.Contains(body, want) {
 			t.Fatal(want, body)
 		}
