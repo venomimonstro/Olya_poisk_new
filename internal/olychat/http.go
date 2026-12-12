@@ -102,7 +102,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
  p.Blocked,e=a.blocked(ctx,v);if e!=nil{w.WriteHeader(503);return}
  var used int
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
- p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0};if p.Enabled&&s.Spent+s.Reserved+s.Per>s.Monthly{p.Enabled=false;p.DisabledReason="Доступный бюджет AI исчерпан."}
+ p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0}
  p.Dialogs,e=a.dialogs(ctx,v.Actor);if e!=nil{w.WriteHeader(503);return}
  if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог."}else if e!=nil{w.WriteHeader(503);return}}
  render(w,chatLayout,p,code)
@@ -186,7 +186,7 @@ func chatFailure(e error)(string,int){
  switch e{
  case errBlocked,errDaily,errBudgetLimit,errLimit,errBusy:return e.Error(),429
  case errQuestion,errDialog:return e.Error(),400
- case errDisabled,errBudgetPaused,errProvider,errEmpty,errAccounting:return e.Error(),503
+ case errDisabled,errBudgetPaused,errProvider,errEmpty,errAccounting,errProviderBalance:return e.Error(),503
  default:return "Не удалось сохранить или получить ответ. Администратор может проверить журнал AI.",503
  }
 }

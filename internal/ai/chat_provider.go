@@ -44,15 +44,26 @@ func(p *Polza) ChatCompleteLimit(ctx context.Context,system string,history []Cha
  req,e:=http.NewRequestWithContext(ctx,"POST",endpoint,bytes.NewReader(body));if e!=nil{return Completion{},e}
  req.Header.Set("Authorization","Bearer "+p.key);req.Header.Set("Content-Type","application/json")
  res,e:=p.http.Do(req);if e!=nil{return Completion{},errors.New("Polza AI: connection failed")};defer res.Body.Close()
- if res.StatusCode!=200{return Completion{},&ProviderStatusError{Status:res.StatusCode}}
+ if res.StatusCode!=200{
+  // The documented 402 insufficient balance is a reservation rejection,
+  // before generation. Require both HTTP status and provider error code.
+  pe:=&ProviderStatusError{Status:res.StatusCode}
+  if res.StatusCode==402{
+   raw,e:=io.ReadAll(io.LimitReader(res.Body,32769))
+   var v struct{Error struct{Code string `json:"code"`} `json:"error"`}
+   if e==nil&&len(raw)<=32768&&strictjson.ValidateObject(raw)==nil&&json.Unmarshal(raw,&v)==nil&&v.Error.Code=="INSUFFICIENT_BALANCE"{pe.PreflightRejected=true}
+  }
+  return Completion{},pe
+ }
  raw,e:=io.ReadAll(io.LimitReader(res.Body,(256<<10)+1));if e!=nil||len(raw)>256<<10{return Completion{},ErrBudget}
  var v struct{
   Error json.RawMessage `json:"error"`
   Choices []struct{Finish string `json:"finish_reason"`;Message struct{Content string `json:"content"`} `json:"message"`} `json:"choices"`
-  Usage *struct{Cost json.Number `json:"cost_rub"`} `json:"usage"`
+  Usage *struct{Cost json.Number `json:"cost_rub"`;Alias json.Number `json:"cost"`} `json:"usage"`
  }
  if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&v)!=nil||len(v.Error)>0&&string(v.Error)!="null"||v.Usage==nil{return Completion{},ErrBudget}
- cost,e:=costMicro(v.Usage.Cost);if e!=nil{return Completion{},e}
+ n:=v.Usage.Cost;if n==""{n=v.Usage.Alias};cost,e:=costMicro(n);if e!=nil{return Completion{},e}
+ if v.Usage.Cost!=""&&v.Usage.Alias!=""{alias,e:=costMicro(v.Usage.Alias);if e!=nil||alias!=cost{return Completion{},ErrBudget}}
  out:=Completion{CostMicro:cost}
  if len(v.Choices)==1&&(v.Choices[0].Finish=="stop"||v.Choices[0].Finish=="length")&&len(v.Choices[0].Message.Content)<=16384{out.Text=truncateChars(strings.TrimSpace(v.Choices[0].Message.Content),maxChars)}
  return out,nil

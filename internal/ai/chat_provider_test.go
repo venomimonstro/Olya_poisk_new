@@ -20,3 +20,20 @@ func TestChatProvider(t *testing.T){
  got,e:=p.ChatComplete(context.Background(),"system",[]ChatMessage{{Role:"user",Content:"hello"}});if e!=nil||got.CostMicro!=1235||got.Text!="hello"{t.Fatal(got,e)}
  if _,e=p.ChatComplete(context.Background(),"system",[]ChatMessage{{Role:"assistant",Content:"bad"}});e==nil{t.Fatal("bad role accepted")}
 }
+
+func TestChatProviderAccountingCompatibility(t *testing.T){
+ p,e:=NewPolza(strings.Repeat("x",32),"deepseek/test");if e!=nil{t.Fatal(e)}
+ for _,v:=range []struct{status int;body string;reject,ok bool}{
+ {200,`{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}],"usage":{"cost":0.01}}`,false,true},
+ {200,`{"choices":[{"finish_reason":"stop","message":{"content":"hi"}}],"usage":{"cost":0.02,"cost_rub":0.01}}`,false,false},
+ {402,`{"error":{"code":"INSUFFICIENT_BALANCE"}}`,true,false},
+ {402,`{"error":{"code":"OTHER"}}`,false,false},
+ {503,`{"error":{"code":"INSUFFICIENT_BALANCE"}}`,false,false},
+ }{
+ p.http.Transport=chatRoundTripper(func(r *http.Request)(*http.Response,error){return &http.Response{StatusCode:v.status,Body:io.NopCloser(strings.NewReader(v.body)),Header:make(http.Header)},nil})
+ got,e:=p.ChatComplete(context.Background(),"system",[]ChatMessage{{Role:"user",Content:"hello"}})
+ if (e==nil)!=v.ok{t.Fatal(v,e)}
+ if v.ok&&got.CostMicro!=10000{t.Fatal(got)}
+ if v.status!=200{pe,ok:=e.(*ProviderStatusError);if !ok||pe.PreflightRejected!=v.reject{t.Fatal(v,e)}}
+ }
+}

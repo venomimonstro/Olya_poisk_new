@@ -1,6 +1,6 @@
 package ai
 import("errors";"fmt";"context")
-type ProviderStatusError struct{Status int}
+type ProviderStatusError struct{Status int; PreflightRejected bool}
 func(e *ProviderStatusError)Error()string{return fmt.Sprintf("Polza AI HTTP %d",e.Status)}
 func SafeProviderReason(e error)string{
  var v *ProviderStatusError

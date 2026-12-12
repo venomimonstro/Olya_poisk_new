@@ -36,6 +36,7 @@ var errEmpty=errors.New("Модель не вернула текст. Выбер
 var errQuestion=errors.New("Введите непустой вопрос до 4000 символов и 8000 байт.")
 var errBusy=errors.New("Оля AI занята. Повторите запрос немного позже.")
 var errDialog=errors.New("Диалог недоступен. Начните новый диалог.")
+var errProviderBalance=errors.New("Недостаточно средств или исчерпан лимит ключа Polza AI. Пополните баланс или проверьте лимит.")
 var errAccounting=errors.New("Проверка расходов не завершена. Повторный запрос пока не отправлен.")
 type Settings struct{Enabled bool; Key,Model,Prompt string; Guest,Account int; Monthly,Per,Spent,Reserved int64; Paused bool; LiteModel,ProModel string; ProLimit,FreeMin,FreeMax,LiteMin,LiteMax,ProMin,ProMax,PriceMinor int; PayEnabled bool}
 type Dialog struct{ID,Title,Owner,Bucket string; Registered bool; Updated time.Time; Blocked bool}
@@ -167,6 +168,12 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
   // No prompts, keys, remote error bodies, account IDs or dialogue IDs in logs.
   var pe *ai.ProviderStatusError
   if errors.As(e,&pe){log.Printf("olya_ai stage=completion provider_http=%d",pe.Status)}else{log.Print("olya_ai stage=completion transport_or_response_error")}
+  // Only a verified documented pre-generation rejection can be
+  // settled at zero. Ambiguous failures still pause the ledger.
+  if pe!=nil&&pe.PreflightRejected{
+   if er:=budget.Settle(settle,r,0);er!=nil{log.Print("olya_ai stage=accounting rejection_settle_failed");return id,errAccounting}
+   return id,errProviderBalance
+  }
   // Keep uncertain charges fenced; never clear reservations automatically.
   if er:=budget.Unknown(settle,r);er!=nil{log.Print("olya_ai stage=accounting unknown_failed");return id,errAccounting}
   return id,errProvider
@@ -214,7 +221,7 @@ func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
   models,e:=p.Catalog(ctx);if e!=nil{return fmt.Errorf("Polza AI: не удалось получить список моделей (%s).",ai.SafeProviderReason(e))}
   for _,wanted:=range []string{s.Model,s.LiteModel,s.ProModel}{if wanted==""{continue};found:=false;for _,id:=range models{if id.ID==wanted{found=true;break}};if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}}
  }
- tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
+ tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{log.Print("olya_ai stage=settings begin_failed");return errors.New("Не удалось открыть транзакцию настроек.")};defer tx.Rollback()
  if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6,lite_model=$7,pro_model=$8,pro_limit=$9,free_min=$10,free_max=$11,lite_min=$12,lite_max=$13,pro_min=$14,pro_max=$15,pro_price_minor=$16,pay_enabled=$17 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account,s.LiteModel,s.ProModel,s.ProLimit,s.FreeMin,s.FreeMax,s.LiteMin,s.LiteMax,s.ProMin,s.ProMax,s.PriceMinor,s.PayEnabled);e!=nil{log.Print("olya_ai stage=settings write_failed");return errors.New("Не удалось записать настройки в БД. Проверьте журнал AI.")}
  if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{log.Print("olya_ai stage=settings budget_configure_failed");return errors.New("Бюджет не изменён: есть незавершённые резервы, активные запросы или расходы превышают лимит. Запустите audit_olya_ai.sql.")}
  if e=tx.Commit();e!=nil{log.Print("olya_ai stage=settings commit_failed");return errors.New("Не удалось подтвердить сохранение настроек.")};return nil
