@@ -60,5 +60,5 @@ for route in ['/ai-admin', '/ai-admin/history', '/ai/style.css', '/ai/chat.js']:
         m = matches[0]
         close = end_block(body, body.index('{',m.start()))
         body = body[:m.start()]+body[close+1:]
-    body += '\n    location = '+route+' {\n        proxy_pass http://127.0.0.1:8092;\n        proxy_set_header Host '+ip+':8443;\n        proxy_set_header Authorization $http_authorization;\n        proxy_read_timeout 70s;\n    }\n'
+    body += '\n    location = '+route+' {\n        proxy_pass http://127.0.0.1:8092;\n        proxy_set_header Host '+ip+':8443;\n        proxy_set_header Authorization $http_authorization;\n        proxy_read_timeout 145s;\n    }\n'
 dst.write_text(text[:start+1]+body+text[end:])

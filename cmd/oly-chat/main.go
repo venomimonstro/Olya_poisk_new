@@ -23,9 +23,9 @@ func run(ctx context.Context)error{
  app,e:=olychat.New(db,*origin,*admin,password);if e!=nil{return e}
  l,e:=net.Listen("tcp","127.0.0.1:8092");if e!=nil{return e};defer l.Close()
  go app.RunCleanup(ctx)
- srv:=&http.Server{Handler:app,ReadHeaderTimeout:3*time.Second,ReadTimeout:8*time.Second,WriteTimeout:65*time.Second,IdleTimeout:20*time.Second,MaxHeaderBytes:8192}
+ srv:=&http.Server{Handler:app,ReadHeaderTimeout:3*time.Second,ReadTimeout:8*time.Second,WriteTimeout:140*time.Second,IdleTimeout:20*time.Second,MaxHeaderBytes:8192}
  done:=make(chan error,1);go func(){done<-srv.Serve(l)}()
- select{case <-ctx.Done():c,cancel:=context.WithTimeout(context.Background(),65*time.Second);defer cancel();e=srv.Shutdown(c);if e!=nil{srv.Close()};<-done;return e
+ select{case <-ctx.Done():c,cancel:=context.WithTimeout(context.Background(),140*time.Second);defer cancel();e=srv.Shutdown(c);if e!=nil{srv.Close()};<-done;return e
  case e=<-done:return e}
 }
 func main(){ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer stop();if e:=run(ctx);e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}

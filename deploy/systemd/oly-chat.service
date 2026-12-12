@@ -28,6 +28,6 @@ MemoryMax=160M
 TasksMax=48
 Restart=on-failure
 RestartSec=5s
-TimeoutStopSec=70s
+TimeoutStopSec=150s
 [Install]
 WantedBy=multi-user.target

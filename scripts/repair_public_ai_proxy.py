@@ -70,7 +70,7 @@ def repair(text, ip):
             extra = (f"        limit_req zone={ZONE} burst=10 nodelay;\n"
                      "        limit_req_status 429;\n"
                      "        proxy_set_header X-Aionet-Client-IP $remote_addr;\n"
-                     "        proxy_read_timeout 70s;\n"
+                     "        proxy_read_timeout 145s;\n"
                      "        client_max_body_size 64k;\n")
         body += (f"\n    location = {route} {{\n"
                  "        proxy_pass http://127.0.0.1:8092;\n"

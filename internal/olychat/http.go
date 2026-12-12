@@ -72,7 +72,7 @@ func(a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  a.chat(w,r)
 }
 func(a *App) chat(w http.ResponseWriter,r *http.Request){
- ctx,cancel:=context.WithTimeout(r.Context(),55*time.Second);defer cancel();r=r.WithContext(ctx)
+ ctx,cancel:=context.WithTimeout(r.Context(),125*time.Second);defer cancel();r=r.WithContext(ctx)
  v,e:=a.visitor(w,r);if e!=nil{http.Error(w,"Не удалось открыть чат. Обновите страницу.",503);return}
  p:=chatPage{CSRF:v.CSRF,Registered:v.Registered};code:=200
  if r.Method=="GET"{
@@ -89,7 +89,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
   case "buy_pro":
    if !v.Registered{w.WriteHeader(403);return};if _,e=a.DB.ExecContext(ctx,"SELECT ai.chat_create_pro($1)",v.Session);e!=nil{p.Message="Оплата пока недоступна или уже есть активный заказ.";code=409;break};http.Redirect(w,r,"/ai",303);return
   case "send":
-   if r.PostForm.Get("consent")!="yes"{p.Message="Подтвердите передачу сообщения Polza AI.";code=400;break}
+   if r.PostForm.Get("consent")!="yes"{p.Message="Подтвердите обработку сообщения внешней AI-службой.";code=400;break}
    if p.ID!=""&&!idPattern.MatchString(p.ID){w.WriteHeader(400);return}
    id,err:=a.answer(ctx,v,p.ID,p.Question)
    if err==nil{http.Redirect(w,r,"/ai?id="+id,303);return}
@@ -98,13 +98,13 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
   default:w.WriteHeader(400);return
   }
  }
- s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused&&s.Key!="";if !s.Enabled{p.DisabledReason="Оля AI отключена администратором."}else if s.Key==""{p.DisabledReason="API-ключ ещё не настроен."}else if s.Paused{p.DisabledReason="Бюджет приостановлен для проверки расходов."};pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);var ready bool;if e=a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&ready);e!=nil{w.WriteHeader(503);return};p.PayEnabled=s.PayEnabled&&s.Enabled&&ready&&!pro;p.OrderState=order.State;p.Checkout=order.URL;if order.URL!=""{p.Price=minorRub(order.Amount)}
+ s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused&&s.Key!="";if !s.Enabled{p.DisabledReason="Оля AI отключена администратором."}else if s.Key==""{p.DisabledReason="API-ключ ещё не настроен."}else if s.Paused{p.DisabledReason="Оля AI временно недоступна. Попробуйте позже."};pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);var ready bool;if e=a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&ready);e!=nil{w.WriteHeader(503);return};p.PayEnabled=s.PayEnabled&&s.Enabled&&ready&&!pro;p.OrderState=order.State;p.Checkout=order.URL;if order.URL!=""{p.Price=minorRub(order.Amount)}
  p.Blocked,e=a.blocked(ctx,v);if e!=nil{w.WriteHeader(503);return}
  var used int
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
  p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0}
  p.Dialogs,e=a.dialogs(ctx,v.Actor);if e!=nil{w.WriteHeader(503);return}
- if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог."}else if e!=nil{w.WriteHeader(503);return}}
+ if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";if p.Message==""{p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог."}}else if e!=nil{w.WriteHeader(503);return}}
  render(w,chatLayout,p,code)
 }
 func parseRub(s string)(int64,error){
@@ -141,6 +141,8 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
     if err!=nil{p.Message="Связь не подтверждена: "+ai.SafeProviderReason(err);code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
     if next.Model!=""{s.Model=next.Model};s.LiteModel=f.Get("lite_model");s.ProModel=f.Get("pro_model")
+   case "save_prompt":
+    if e=a.savePrompt(ctx,f.Get("prompt"));e!=nil{p.Message=e.Error();code=400;s.Prompt=f.Get("prompt")}else{http.Redirect(w,r,"/ai-admin",303);return}
    case "disable":
     // Stop new chat reservations even when the provider is unreachable or
     // the ledger has unresolved costs. Do not alter the shared AI ledger.

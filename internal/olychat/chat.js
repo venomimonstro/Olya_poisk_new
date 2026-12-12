@@ -42,6 +42,12 @@
     if (thread && thread.querySelector(".message")) thread.scrollTop = thread.scrollHeight;
     update();
   }
+  const prompt = document.getElementById("system-prompt");
+  const promptCount = document.getElementById("prompt-count");
+  if (prompt && promptCount) {
+    const updatePrompt = () => { const n = new TextEncoder().encode(prompt.value).length; promptCount.textContent = n + " / 6000 байт UTF-8"; prompt.setCustomValidity(n > 6000 ? "Сократите правила до 6000 байт." : ""); };
+    prompt.addEventListener("input", updatePrompt); updatePrompt();
+  }
   const filter = document.getElementById("model-filter");
   if (filter) {
     const rows = Array.from(document.querySelectorAll("tr[data-model]"));

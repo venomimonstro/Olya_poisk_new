@@ -7,6 +7,7 @@ SELECT c.enabled AS chat_enabled,(octet_length(c.api_key)>0) AS key_saved,c.mode
 FROM ai.chat_settings c CROSS JOIN ai.budget b WHERE c.singleton AND b.singleton;
 SELECT state,count(*),sum(reserved_amount)/1000000.0 AS reserved_rub,min(created_at) AS oldest FROM ai.requests GROUP BY state;
 SELECT count(*) AS dialogs,count(*) FILTER(WHERE updated_at>now()-interval '1 hour') AS recent_dialogs FROM ai.chat_dialogs;
+SELECT id,state,created_at,reserved_amount/1000000.0 AS reserved_rub FROM ai.requests WHERE state IN ('unknown','reserved') ORDER BY created_at LIMIT 50;
 SELECT role,count(*) AS messages FROM ai.chat_messages GROUP BY role;
 SELECT has_function_privilege('oly_chat','ai.configure(boolean,bigint,bigint)','EXECUTE') AS can_configure,has_function_privilege('oly_chat','ai.reserve_request(text)','EXECUTE') AS can_reserve,has_function_privilege('oly_chat','ai.finish_request(text,bigint,bigint)','EXECUTE') AS can_settle;
 COMMIT;

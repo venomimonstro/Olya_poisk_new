@@ -1,6 +1,7 @@
 package ai
 import("errors";"fmt";"context")
-type ProviderStatusError struct{Status int; PreflightRejected bool}
+type ProviderStatusError struct{Status int; PreflightRejected bool; NoCharge bool}
+var ErrChatNotSent=errors.New("chat request not sent")
 func(e *ProviderStatusError)Error()string{return fmt.Sprintf("Polza AI HTTP %d",e.Status)}
 func SafeProviderReason(e error)string{
  var v *ProviderStatusError

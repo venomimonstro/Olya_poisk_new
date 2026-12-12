@@ -146,7 +146,7 @@ server {
         proxy_set_header Host @IP@;
         proxy_set_header X-Aionet-Client-IP $remote_addr;
         proxy_set_header Authorization "";
-        proxy_read_timeout 70s;
+        proxy_read_timeout 145s;
     }
     location = /ai/chat.js {
         proxy_pass http://127.0.0.1:8092;
@@ -179,7 +179,7 @@ server {
         proxy_pass http://127.0.0.1:8092;
         proxy_set_header Host @IP@:8443;
         proxy_set_header Authorization $http_authorization;
-        proxy_read_timeout 70s;
+        proxy_read_timeout 145s;
     }
     location / {
         proxy_pass http://127.0.0.1:8090;

@@ -37,3 +37,16 @@ func TestChatProviderAccountingCompatibility(t *testing.T){
  if v.status!=200{pe,ok:=e.(*ProviderStatusError);if !ok||pe.PreflightRejected!=v.reject{t.Fatal(v,e)}}
  }
 }
+
+func TestDocumentedTerminalError(t *testing.T){
+ for _,v:=range []struct{status int;body string;want bool}{
+ {503,`{"error":{"code":"SERVICE_UNAVAILABLE","message":"temporarily unavailable","trace_id":"abc12345"}}`,true},
+ {429,`{"error":{"code":"TOO_MANY_REQUESTS","message":"limited"},"trace_id":"abc12345"}`,true},
+ {503,"<html>bad gateway</html>",false},{503,`{"error":{"code":"SERVICE_UNAVAILABLE"}}`,false},
+ {200,`{"error":{"code":"SERVICE_UNAVAILABLE","message":"x","trace_id":"abc12345"}}`,false},
+ }{got,_:=terminalChatError(v.status,[]byte(v.body));if got!=v.want{t.Fatal(v,got)}}
+}
+func TestChatDecimalCost(t *testing.T){
+ for _,v:=range []struct{n string;want int64}{{"1e-7",1},{"1.2E-5",12},{"0",0},{"0.000001",1}}{got,e:=chatCostMicro(json.Number(v.n));if e!=nil||got!=v.want{t.Fatal(v,got,e)}}
+ for _,v:=range []string{"-1","1e99","NaN","1/2",""}{if _,e:=chatCostMicro(json.Number(v));e==nil{t.Fatal(v)}}
+}
