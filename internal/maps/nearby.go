@@ -27,10 +27,10 @@ type Place struct{
 func(f Filter) Valid()bool{
  if math.IsNaN(f.Latitude)||math.IsNaN(f.Longitude)||math.IsInf(f.Latitude,0)||math.IsInf(f.Longitude,0)||f.Latitude< -90||f.Latitude>90||f.Longitude< -180||f.Longitude>180||f.RadiusMeters<100||f.RadiusMeters>50000||f.Limit<1||f.Limit>50{return false}
  if len(f.Query)>256||!utf8.ValidString(f.Query)||strings.IndexFunc(f.Query,unicode.IsControl)>=0||f.Category!=""&&!slug.MatchString(f.Category){return false}
- return f.Category!=""||strings.TrimSpace(f.Query)!=""
+ return true
 }
 type Searcher struct{DB *sql.DB}
-// Nearby uses PostGIS geography, a bounded radius, and approved source view.
+// Nearby uses a bounded geographic query over approved business sources.
 // Distances are geographic distances, not driving distances or travel times.
 func(s Searcher) Nearby(ctx context.Context,f Filter)([]Place,error){
  if !f.Valid(){return nil,ErrInvalid};if s.DB==nil{return nil,errors.New("maps unavailable")}

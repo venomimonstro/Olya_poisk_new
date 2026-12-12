@@ -80,11 +80,11 @@ func Step(ctx context.Context,db *sql.DB,key string)error{
  fail:=func(err error)error{var v bool;e:=db.QueryRowContext(ctx,"SELECT business.map_api_progress($1,$2,$3,0,0,0,false,$4)",j.ID,j.Index,j.Page,err.Error()).Scan(&v);return e}
  if j.Index>len(j.Rubrics)&&j.RegionID!=""{return fail(errors.New("Задание уже прошло все рубрики"))}
  if j.RegionID==""{
-  region,rubrics,e:=a.plan(ctx,city,regionID,j.RubricID);if e!=nil{return fail(e)}
+  region,rubrics,e:=a.plan(ctx,city,regionID,j.RubricID);if e!=nil{if providerBlocked(e){_,_=db.ExecContext(ctx,"SELECT business.map_pause_provider($1)",e.Error())};return fail(e)}
   var v bool;return db.QueryRowContext(ctx,"SELECT business.map_api_plan($1,$2,$3::text[])",j.ID,region,rubrics).Scan(&v)
  }
  if j.Index<1||j.Index>len(j.Rubrics){return fail(ErrRow)}
- raw,end,e:=a.Page(ctx,j.RegionID,j.Rubrics[j.Index-1],j.Page);if e!=nil{return fail(e)}
+ raw,end,e:=a.Page(ctx,j.RegionID,j.Rubrics[j.Index-1],j.Page);if e!=nil{if providerBlocked(e){_,_ =db.ExecContext(ctx,"SELECT business.map_pause_provider($1)",e.Error())};return fail(e)}
  tx,e:=db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  n,d,e:=Import(ctx,tx,j.Source,city,"",raw);if e!=nil{tx.Rollback();return fail(errors.New("База отклонила пакет; проверьте источник и лимиты"))}
  var okProgress bool;e=tx.QueryRowContext(ctx,"SELECT business.map_api_progress($1,$2,$3,$4,$5,$6,$7,'')",j.ID,j.Index,j.Page,len(raw),n,d,end).Scan(&okProgress);if e!=nil{return e};if !okProgress{return nil};return tx.Commit()
@@ -107,3 +107,5 @@ func SyncCities(ctx context.Context,db *sql.DB,key string)error{
  }
  raw,err:=json.Marshal(cities);if err!=nil{return err};var count int;return db.QueryRowContext(ctx,"SELECT business.map_sync_finish($1::jsonb,$2)",string(raw),msg).Scan(&count)
 }
+
+func providerBlocked(e error)bool{s:=e.Error();for _,n:=range []string{"401","403","429"}{if strings.Contains(s,"HTTP "+n)||strings.Contains(s,"code "+n){return true}};return false}

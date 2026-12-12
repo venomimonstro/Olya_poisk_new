@@ -92,6 +92,7 @@ echo "=== DRAIN DATABASE USERS BEFORE MIGRATIONS ==="
 STOPPED=1
 if [[ $CATALOG == 1 ]]; then systemctl stop oly-catalog.timer; fi
 systemctl stop oly-catalog.service || true
+if [[ $(systemctl show -p LoadState --value oly-maps-import.service) == loaded ]];then systemctl stop oly-maps-import.timer oly-maps-import.service;fi
 if [[ $DISCOVERY == 1 ]]; then systemctl stop oly-discovery.timer; fi
 if [[ $(systemctl show -p LoadState --value oly-discovery.service) == loaded ]]; then systemctl stop oly-discovery.service; fi
 systemctl stop "${UNITS[@]}"

@@ -51,6 +51,9 @@ def build(folder):
     funnel=run("runuser","-u","postgres","--","psql","-X","-qAt","-p","55432","-d","aionet","-c","SELECT jsonb_build_object('sampled_at',sampled_at,'stats',stats) FROM project.index_funnel WHERE singleton")
     try:result["index_funnel"]=json.loads(funnel)
     except ValueError:result["index_funnel"]=None
+    maps_raw=run("runuser","-u","postgres","--","psql","-X","-qAt","-p","55432","-d","aionet","-c","SELECT json_build_object('cities',(SELECT count(*) FROM business.map_cities),'branches',(SELECT coalesce(sum(branches),0) FROM business.map_counts()),'websites',(SELECT coalesce(sum(websites),0) FROM business.map_counts()),'queued',(SELECT count(*) FROM business.map_api_jobs WHERE state='queued'),'map_domains',(SELECT count(*) FROM crawl.discovery_pool WHERE maps_observed))")
+    try:result["maps"]=json.loads(maps_raw)
+    except ValueError:result["maps"]=None
     audit=folder/"serp/audit.json"
     if audit.exists():
         data=read_json(audit)

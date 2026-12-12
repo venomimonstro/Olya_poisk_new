@@ -97,11 +97,9 @@ func Parse(raw json.RawMessage,city maps.City,category string,now time.Time)(Row
  // points to the selected metropolitan area.
  dlat:=radians(a-city.Lat);dlon:=radians(b-city.Lon);x:=math.Pow(math.Sin(dlat/2),2)+math.Cos(radians(a))*math.Cos(radians(city.Lat))*math.Pow(math.Sin(dlon/2),2)
  if 12742*math.Asin(math.Sqrt(math.Min(1,x)))>80{return Row{},ErrRow}
- org:=it.ID;if it.Org!=nil&&it.Org.ID!=""{org=it.Org.ID}
- // Source-scoped branch identity. Keep branch-specific name and website
- // instead of assigning one franchisee's contacts to every branch.
- _=org
- r:=Row{Organization:stable("2gis-branch:"+it.ID),Branch:stable("2gis-branch:"+it.ID),Name:clean(it.Name,320),Region:city.Code,Address:clean(strings.TrimSpace(it.Address+" "+it.AddressComment),512),Latitude:a,Longitude:b,ObservedAt:now.UTC(),Description:clean(it.Description,2000),Hours:schedule(it.Schedule)}
+ baseID:=strings.SplitN(it.ID,"_",2)[0];if !digits.MatchString(baseID){return Row{},ErrRow}
+ // Branch-scoped identity prevents mixing franchise contacts.
+ r:=Row{Organization:stable("2gis-branch:"+baseID),Branch:stable("2gis-branch:"+baseID),Name:clean(it.Name,320),Region:city.Code,Address:clean(strings.TrimSpace(it.Address+" "+it.AddressComment),512),Latitude:a,Longitude:b,ObservedAt:now.UTC(),Description:clean(it.Description,2000),Hours:schedule(it.Schedule)}
  if r.Name==""{return Row{},ErrRow}
  labels:=[]string{};for _,v:=range it.Rubrics{if s:=clean(v.Name,160);s!=""{labels=append(labels,s)}}
  r.CategoryLabel=clean(strings.Join(labels,", "),320);r.Category=classify(r.CategoryLabel+" "+r.Name);if category!=""&&r.Category!=category{return Row{},ErrRow}

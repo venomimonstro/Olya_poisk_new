@@ -19,7 +19,7 @@ for addr in 127.0.0.1 "$IP";do
     esac
     echo "Domain TLS $addr $path OK"
   done
-  for private in /ai-admin /index-stats /diagnostic-report /candidate-import;do
+  for private in /ai-admin /index-stats /diagnostic-report /candidate-import /maps-admin;do
     code=$(curl --noproxy '*' --resolve "aionet.ru:443:$addr" --connect-timeout 3 --max-time 10 -sS -o /dev/null -w '%{http_code}' "https://aionet.ru$private")
     [[ "$code" == 403 || "$code" == 404 ]] || { echo "Private route $private exposed: HTTP $code" >&2;exit 1; }
   done

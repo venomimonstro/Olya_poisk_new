@@ -43,7 +43,10 @@ echo '=== AIONET MAPS ==='
 install -m 0644 deploy/systemd/oly-maps-import.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now oly-maps-import.timer || rc=1
-bash scripts/check_maps.sh "$IP" || rc=1
+if [[ -n "${AIONET_DIAGNOSTIC_RUN:-}" ]];then
+ bash scripts/check_maps.sh "$IP" > "$AIONET_DIAGNOSTIC_RUN/maps.log" 2>&1 || rc=1
+ cat "$AIONET_DIAGNOSTIC_RUN/maps.log"
+else bash scripts/check_maps.sh "$IP" || rc=1;fi
 echo '=== CRAWLER MAXIMUM PROFILE ==='
 if bash scripts/enable_crawl_performance.sh --max;then echo 'PERFORMANCE: PASS';else rc=1;fi
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/free_discovery_headroom.sql || rc=1
