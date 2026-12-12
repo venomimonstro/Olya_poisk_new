@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Explicit root-operated profile change. Existing permissions and counters are preserved.
 set -Eeuo pipefail
+export PAGER=cat PSQL_PAGER=cat SYSTEMD_PAGER=cat SYSTEMD_COLORS=0
 umask 077
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
-PSQL=(runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1)
+PSQL=(runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1)
 go version -m /opt/oly/bin/oly-service | grep -F "vcs.revision=$(git rev-parse HEAD)"
 "${PSQL[@]}" -f scripts/check_crawl_performance.sql
 read -r DAILY RESERVE SPACING CRAWL FETCH < <(python3 scripts/crawl_performance_profile.py select)
@@ -36,15 +37,18 @@ restore(){
 }
 trap restore EXIT
 echo "Profile: daily=$DAILY discovery=$RESERVE spacing_ms=$SPACING crawl=$CRAWL fetch=$FETCH"
+echo "=== STOP CRAWL ==="
 systemctl stop oly-crawl.service
 python3 scripts/crawl_performance_profile.py apply "$CRAWL" "$FETCH"
 install -d -m 0755 "$(dirname "$DROP")"
 printf '[Service]\nEnvironment=AIONET_FRONTIER_CONFIRM=REVIEWED_A1_BASELINE_AND_FRONTIER_CANARY\n' > "$DROP"
 "${PSQL[@]}" -c "UPDATE crawl.http_budget SET daily_limit=$DAILY,discovery_reserve=$RESERVE,request_interval_ms=$SPACING WHERE singleton"
+echo "=== RESTART FETCH AND CRAWL ==="
 systemctl daemon-reload
 systemctl restart oly-fetch.service
 systemctl start oly-crawl.service
 sleep 4
+echo "=== VERIFY SERVICES ==="
 systemctl is-active --quiet oly-fetch.service
 systemctl is-active --quiet oly-crawl.service
 curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/readyz >/dev/null
