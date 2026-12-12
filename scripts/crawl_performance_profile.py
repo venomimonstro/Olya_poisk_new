@@ -20,16 +20,15 @@ def profile(ram_mib,available_mib,cpus,free_gib):
 
 def maximum_profile(ram_mib,available_mib,cpus,free_gib):
     base=profile(ram_mib,available_mib,cpus,free_gib)
-    # Operator opt-in: raise the daily allowance, not the reviewed maximum
-    # connection/memory envelope. Counters are never reset. Retain 10%
-    # discovery share within the existing 40k absolute ceiling.
+    # Operator opt-in. Preserve current counters, fetch slots and RAM headroom.
+    # Discovery has a 20% share on the larger profiles.
     if base[0]==400000:
         return (500000,100000,100,15,24)
     if base[0]==250000:
         return (400000,80000,100,15,24)
     if base[0]==120000:
         return (300000,60000,100,10,17)
-    return base
+    return (80000,8000,200,8,10)
 
 def select(maximum=False):
     mem={}

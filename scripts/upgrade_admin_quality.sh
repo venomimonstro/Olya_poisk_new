@@ -67,6 +67,8 @@ python3 -m unittest discover -s scripts -p test_import_category_seeds.py
 python3 -m unittest discover -s scripts -p test_activate_category_seeds.py
 python3 -m unittest discover -s scripts -p test_live_search_lab.py
 python3 -m unittest discover -s scripts -p test_relevance_audit.py
+python3 -m unittest discover -s scripts -p test_crawl_performance_profile.py
+if command -v node >/dev/null;then node extensions/liveinternet-aionet/parser.test.cjs;fi
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
 run_go_tests(){
  go test -json -count=1 -tags olyzstd ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/fetchrpc ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb

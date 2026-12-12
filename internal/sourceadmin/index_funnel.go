@@ -14,6 +14,7 @@ import(
 type IndexFunnel struct{
  Candidates,Pending,Retry,Probing,Review,Rejected,Admitted,Due int64
  CommonCrawl int64 `json:"common_crawl"`
+ LiveInternet int64 `json:"liveinternet"`
  CapacityWait int64 `json:"capacity_wait"`
  AdmittedHour int64 `json:"admitted_hour"`
  AdmittedDay int64 `json:"admitted_day"`

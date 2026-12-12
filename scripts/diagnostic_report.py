@@ -28,7 +28,7 @@ def build(folder):
     target=run("git","rev-parse","HEAD")
     pid=run("systemctl","show","-p","MainPID","--value","oly-search.service")
     actual=revision(run("go","version","-m","/proc/"+pid+"/exe")) if pid.isdigit() and int(pid)>0 else None
-    tests={"passed_packages":0,"failed_packages":0,"failed_tests":[],"seen":False}
+    tests={"passed_packages":0,"failed_packages":0,"failed_tests":[],"failed_package_names":[],"seen":False}
     path=folder/"go-tests.jsonl"
     if path.exists():
         for line in path.open():
@@ -41,6 +41,7 @@ def build(folder):
                 tests["failed_tests"].append({"package":clean(package,180),"test":name})
             elif not name and action in ("pass","fail"):
                 tests["passed_packages" if action=="pass" else "failed_packages"]+=1
+                if action=="fail":tests["failed_package_names"].append(clean(package,180))
     result={"schema":1,"utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"target_revision":target if re.fullmatch("[a-f0-9]{40}",target) else None,"running_search_revision":actual,"upgrade_exit":int((folder/"upgrade.exit").read_text()),"serp_exit":int((folder/"serp.exit").read_text()),"go_tests":tests,"serp":None}
     # Aggregates only; no raw SQL logs or user data in exported report.
     sql="""SELECT json_build_object('sites',v.sites,'approved',v.approved,'pages',v.pages,'candidates',g.candidates,'published_sites',g.published_sites,'sampled_at',g.sampled_at,'http_used',b.reserved_count,'http_limit',b.daily_limit,'discovery_used',d.reserved,'discovery_limit',b.discovery_reserve,'queued',(SELECT count(*) FROM crawl.jobs WHERE state='queued'),'leased',(SELECT count(*) FROM crawl.jobs WHERE state='leased'),'retained',(SELECT count(*) FROM crawl.jobs),'pending_cap',c.max_pending,'retained_cap',c.max_retained,'outbox',(SELECT count(*) FROM corpus.index_outbox)) FROM corpus.public_index_coverage() v CROSS JOIN crawl.http_budget b CROSS JOIN crawl.discovery_budget d CROSS JOIN crawl.capacity c LEFT JOIN project.public_index_growth g ON true WHERE b.singleton AND d.singleton AND c.singleton"""

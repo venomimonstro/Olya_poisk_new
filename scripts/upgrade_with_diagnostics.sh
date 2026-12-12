@@ -26,6 +26,11 @@ python3 scripts/relevance_audit.py --out "$RUN/serp" --probe-limit 15 > "$RUN/se
 echo "$audit" > "$RUN/serp.exit"
 python3 scripts/diagnostic_report.py "$RUN" > "$RUN/report.log" 2>&1 || { echo "Report generation failed: $RUN/report.log";exit 1; }
 ln -sfn "$(basename "$RUN")" /var/log/aionet/diagnostics/latest
+# Root-owned directory, no operator-writable paths or raw logs.
+if [[ ! -L /var/lib/aionet-diagnostics ]] && install -d -o root -g oly-source-admin -m 0750 /var/lib/aionet-diagnostics;then
+  export_file=$(mktemp /var/lib/aionet-diagnostics/.report.XXXXXXXX)
+  if install -o root -g oly-source-admin -m 0640 "$RUN/report.json" "$export_file";then mv -fT "$export_file" /var/lib/aionet-diagnostics/report.json;else rm -f "$export_file";fi
+fi
 echo "Diagnostics: $RUN"
 echo "Upgrade exit=$rc; live SERP audit exit=$audit"
 # Separate branch, no code modifications, never publish private terminal output.

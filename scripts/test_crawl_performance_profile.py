@@ -16,6 +16,6 @@ class MaximumProfileTests(unittest.TestCase):
         self.assertEqual(maximum_profile(4096,1500,2,15),(400000,80000,100,15,24))
         self.assertEqual(maximum_profile(8192,3000,4,30),(500000,100000,100,15,24))
     def test_low_resource_fallback(self):
-        self.assertEqual(maximum_profile(1024,400,1,5),(80000,8000,200,8,9))
+        self.assertEqual(maximum_profile(1024,400,1,5),(80000,8000,200,8,10))
         with self.assertRaises(ValueError):
             maximum_profile(2048,100,1,15)
