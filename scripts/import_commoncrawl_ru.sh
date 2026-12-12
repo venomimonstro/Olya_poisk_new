@@ -22,5 +22,8 @@ if [[ ! -f "$archive" ]];then
  nice -n 15 gzip -t "$archive.part"
  mv "$archive.part" "$archive"
 fi
-nice -n 15 python3 -u scripts/import_commoncrawl_ru.py "$archive" --target "$target"
+room=$("${PSQL[@]}" -Atqc "SELECT greatest(0,2000000-collected) FROM crawl.discovery_cursor WHERE singleton")
+[[ "$room" =~ ^[0-9]+$ ]]
+if ((room<target));then target=$room;fi
+if ((target>0));then nice -n 15 python3 -u scripts/import_commoncrawl_ru.py "$archive" --target "$target";else echo "Candidate pool is full";fi
 "${PSQL[@]}" -f scripts/audit_commoncrawl_ru.sql

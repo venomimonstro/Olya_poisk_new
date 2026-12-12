@@ -102,6 +102,7 @@ func probeContent(v fetch.Result,expected string,min int)(document.Prepared,[]st
  if x.Restricted{return zero,nil,"noindex"}
  a,e:=document.Prepare(x.Input);if e!=nil{return zero,nil,"invalid_html"}
  if reason:=document.EvaluateQuality(a);reason.Rejected(){return zero,nil,string(reason)}
+ if document.IsAccessChallenge(a){return zero,nil,"weak_content"}
  // Ambiguous/weak pages are held for review, not labelled illegal.
  if a.TokenCount<min||a.Profile.Flags&(document.QualityRepetitive|document.QualityNoTitle|document.QualitySparseLetters)!=0{return zero,nil,"weak_content"}
  var letters,cy int

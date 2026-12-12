@@ -50,7 +50,7 @@ BEGIN
  RETURN QUERY WITH chosen AS (
  SELECT p.host FROM crawl.discovery_pool p
  WHERE p.state IN ('pending','retry') AND p.attempts<3 AND p.next_probe_at<=clock_timestamp() AND (cardinality(p.ref_groups)>=2 OR p.cc_release='2026-sep-oct-nov')
- AND p.last_seen>clock_timestamp()-interval '30 days' AND crawl.ru_discovery_host(p.preferred_origin)=p.host
+ AND (p.cc_release='2026-sep-oct-nov' OR p.last_seen>clock_timestamp()-interval '30 days') AND crawl.ru_discovery_host(p.preferred_origin)=p.host
  AND NOT crawl.host_blocked(p.preferred_origin)
  AND NOT EXISTS(SELECT 1 FROM crawl.origins o WHERE o.origin IN ('https://'||p.host,'http://'||p.host,'https://www.'||p.host,'http://www.'||p.host))
  AND (p.cc_release='2026-sep-oct-nov' OR (SELECT count(*) FROM unnest(p.ref_groups) g(h) WHERE NOT crawl.host_blocked('https://'||g.h)

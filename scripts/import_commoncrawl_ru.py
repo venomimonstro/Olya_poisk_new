@@ -15,7 +15,7 @@ def parse_line(raw):
     if len(fields)!=3 or not fields[0].isdigit() or not fields[2].isdigit():
         return None
     rev=fields[1].lower()
-    if not rev.startswith((b"ru.",b"su.",b"xn--p1ai.")):
+    if not rev.startswith((b"ru.",b"su.",b"xn--p1ai.","рф.".encode("utf-8"))):
         return None
     # CC may use UTF-8 IDN labels instead of ASCII.
     if not rev.isascii():
