@@ -81,9 +81,10 @@ var templateNoise = regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
 
 func displaySnippet(text string, words map[string]bool) string {
  if !utf8.ValidString(text){return ""}
+ text=strings.Map(func(r rune)rune{if unicode.IsControl(r)||unicode.Is(unicode.Cf,r){if unicode.IsSpace(r){return ' '};return -1};return r},text)
  text=strings.Join(strings.Fields(templateNoise.ReplaceAllString(text," "))," ")
  if text==""{return ""}
- const maxRunes=260
+ const maxRunes=230
  runes:=[]rune(text)
  if len(runes)<=maxRunes{return text}
  best:="";bestScore:=-1

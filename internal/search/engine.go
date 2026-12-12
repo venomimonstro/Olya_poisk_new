@@ -147,7 +147,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
  }else{sortScores(candidates)}
  if useCache&&e.linear!=nil{rerankLinear(candidates,p,e.linear)}
  if useCache&&e.presentation!=nil{candidates=e.rerankPresentation(ctx,p,candidates)}else if useCache{candidates=filterTopical(p,filterObjectCandidates(ctx,p,candidates))}
- if useCache{out:=candidates[:0];for _,v:=range candidates{if navigationEvidence(ctx,v.hit,Presentation{})||e.presentation!=nil{out=append(out,v)}};candidates=out}
+ if useCache{out:=candidates[:0];for _,v:=range candidates{if e.presentation!=nil||navigationEvidence(ctx,v.hit,Presentation{}){if e.presentation==nil{v.score*=coherentWeight(ctx,p,v.hit,Presentation{})*navigationWeight(ctx,v.hit)};out=append(out,v)}};candidates=out;if e.presentation==nil{sortScores(candidates)}}
  if useCache&&e.duplicates!=nil&&p.Site==""{candidates=deduplicateWindow(ctx,e.duplicates,candidates)}
  var out []Hit
  if useCache&&e.presentation!=nil&&strictBrandQuery(p){out=selectTopicalBrand(candidates,p,limit)}else{out=selectCandidates(candidates,p.Site,limit)}

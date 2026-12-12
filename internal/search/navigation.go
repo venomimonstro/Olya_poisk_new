@@ -5,8 +5,8 @@ var navigationDomains=map[string]string{"avito":"avito.ru","ozon":"ozon.ru","wil
 func navigationQuery(raw string)string{
  if !plainWeb(raw)||containsConstraint(raw){return ""}
  words:=rankTokens(raw);if len(words)==0||len(words)>5{return ""}
- brand:=identityToken(words[0]);if navigationDomains[brand]==""{return ""}
- for _,w:=range words[1:]{switch w{case "официальный","официальная","сайт","вход","личный","кабинет":default:return ""}}
+ brand:=""
+ for _,w:=range words{switch w{case "официальный","официальная","сайт","вход","личный","кабинет":continue};id:=identityToken(w);if brand!=""||navigationDomains[id]==""{return ""};brand=id}
  return brand
 }
 func navigationHost(brand string)string{return navigationDomains[brand]}

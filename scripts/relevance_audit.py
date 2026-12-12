@@ -104,6 +104,8 @@ def analyze(case,raw):
     status="empty" if not hits else "no_full_signal" if not ranks else "below_top3" if ranks[0]>3 else "top3_signal"
     flags=[]
     if len({h["url"] for h in hits})!=len(hits):flags.append("duplicate_url")
+    if any(len(h["title"])>110 for h in hits):flags.append("oversized_title")
+    if any(len(h["snippet"])>230 for h in hits):flags.append("oversized_snippet")
     hosts=collections.Counter(urlsplit(h["url"]).hostname for h in hits)
     if len(hits)>=5 and max(hosts.values(),default=0)>=len(hits)*.8:flags.append("host_concentration")
     if products and (case["group"]=="navigation" or case["query"].split()[0].lower() in {"как","что","почему","когда","сколько"}):flags.append("review_product_intent")

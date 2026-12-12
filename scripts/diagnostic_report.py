@@ -42,6 +42,11 @@ def build(folder):
             elif not name and action in ("pass","fail"):
                 tests["passed_packages" if action=="pass" else "failed_packages"]+=1
     result={"schema":1,"utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"target_revision":target if re.fullmatch("[a-f0-9]{40}",target) else None,"running_search_revision":actual,"upgrade_exit":int((folder/"upgrade.exit").read_text()),"serp_exit":int((folder/"serp.exit").read_text()),"go_tests":tests,"serp":None}
+    # Aggregates only; no raw SQL logs or user data in exported report.
+    sql="""SELECT json_build_object('sites',v.sites,'approved',v.approved,'pages',v.pages,'candidates',g.candidates,'published_sites',g.published_sites,'sampled_at',g.sampled_at,'http_used',b.reserved_count,'http_limit',b.daily_limit,'discovery_used',d.reserved,'discovery_limit',b.discovery_reserve,'queued',(SELECT count(*) FROM crawl.jobs WHERE state='queued'),'leased',(SELECT count(*) FROM crawl.jobs WHERE state='leased'),'retained',(SELECT count(*) FROM crawl.jobs),'pending_cap',c.max_pending,'retained_cap',c.max_retained,'outbox',(SELECT count(*) FROM corpus.index_outbox)) FROM corpus.public_index_coverage() v CROSS JOIN crawl.http_budget b CROSS JOIN crawl.discovery_budget d CROSS JOIN crawl.capacity c LEFT JOIN project.public_index_growth g ON true WHERE b.singleton AND d.singleton AND c.singleton"""
+    raw=run("runuser","-u","postgres","--","psql","-X","-qAt","-p","55432","-d","aionet","-v","ON_ERROR_STOP=1","-c",sql)
+    try:result["index_growth"]=json.loads(raw)
+    except ValueError:result["index_growth"]=None
     audit=folder/"serp/audit.json"
     if audit.exists():
         data=read_json(audit)
