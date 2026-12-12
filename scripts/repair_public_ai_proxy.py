@@ -40,7 +40,7 @@ def end_block(s, start):
 
 
 ZONE = "aionet_public_ai_fix"
-ROUTES = ("/ai", "/ai/chat.js", "/ai/style.css")
+ROUTES = ("/ai", "/ai/", "/ai/chat.js", "/ai/style.css")
 
 def public_blocks(text, ip):
     for m in re.finditer(r"(?m)^[ \t]*server[ \t]*\{", text):
@@ -66,7 +66,7 @@ def repair(text, ip):
             close = end_block(body, body.index("{", m.start()))
             body = body[:m.start()] + body[close+1:]
         extra = ""
-        if route == "/ai":
+        if route in ("/ai", "/ai/"):
             extra = (f"        limit_req zone={ZONE} burst=10 nodelay;\n"
                      "        limit_req_status 429;\n"
                      "        proxy_set_header X-Aionet-Client-IP $remote_addr;\n"

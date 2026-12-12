@@ -29,10 +29,10 @@ curl --noproxy '*' --connect-timeout 2 --max-time 10 -fsS -H "Host: $IP" -H 'X-A
 grep -q 'Оля AI' "$BUILD/local.html"
 verify(){
  local base="https://$IP" path
- for path in '/ai' '/ai?q=BMW&region=' '/ai/chat.js' '/ai/style.css' '/search?q=BMW'; do
-  curl --noproxy '*' --connect-timeout 2 --max-time 12 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsS "$base$path" -o "$BUILD/response" || return 1
+ for path in '/ai' '/ai?q=BMW&region=' '/ai?q=&region=' '/ai/?q=BMW' '/ai?id=00000000000000000000000000000000' '/ai/chat.js' '/ai/style.css' '/search?q=BMW'; do
+  curl --noproxy '*' --connect-timeout 2 --max-time 12 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsSL --max-redirs 2 "$base$path" -o "$BUILD/response" || return 1
   case "$path" in
-    /ai|/ai\?*) grep -q 'Оля AI' "$BUILD/response" && grep -q 'name="consent"' "$BUILD/response" || return 1 ;;
+    /ai|/ai\?*|/ai/\?*) grep -q 'Оля AI' "$BUILD/response" && grep -q 'name="consent"' "$BUILD/response" || return 1 ;;
     /search\?*) grep -q 'formaction="/ai"' "$BUILD/response" || return 1 ;;
     /ai/chat.js|/ai/style.css) [[ -s "$BUILD/response" ]] && ! grep -qi '<!doctype html' "$BUILD/response" || return 1 ;;
   esac

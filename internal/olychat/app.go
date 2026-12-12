@@ -38,6 +38,9 @@ type App struct{
  slots chan struct{}
  mu sync.Mutex
  active map[string]bool
+ catalogMu sync.Mutex
+ catalogAt time.Time
+ catalogRows []ai.ModelPrice
 }
 func New(db *sql.DB,origin,adminOrigin,password string)(*App,error){
  if db==nil||!validOrigin(origin)||!validOrigin(adminOrigin)||origin==adminOrigin||len(password)<32||len(password)>128{return nil,errors.New("invalid chat configuration")}

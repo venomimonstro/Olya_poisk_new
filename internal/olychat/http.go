@@ -2,6 +2,9 @@ package olychat
 import(
  "bytes"
  "context"
+ "database/sql"
+ "errors"
+ "unicode/utf8"
  _ "embed"
  "fmt"
  "html/template"
@@ -30,7 +33,7 @@ var adminHTML string
 var chatLayout=template.Must(template.New("chat").Parse(chatHTML))
 var adminLayout=template.Must(template.New("admin").Parse(adminHTML))
 type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int; Tier,Price,OrderState,Checkout string; PayEnabled bool}
-type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved,ProPrice string; BillingReady bool}
+type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved,ProPrice string; BillingReady bool; FreeChoices,LiteChoices,ProChoices []modelChoice; CatalogStatus string}
 func render(w http.ResponseWriter,t *template.Template,p any,code int){
  var b bytes.Buffer
  if e:=t.Execute(&b,p);e!=nil||b.Len()>2<<20{http.Error(w,"Страница недоступна",500);return}
@@ -58,11 +61,12 @@ func(a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if !public&&!admin{w.WriteHeader(403);return}
  if r.Method!="GET"&&r.Method!="POST"{w.WriteHeader(405);return}
  if r.URL.Path=="/ai/style.css"&&r.Method=="GET"&&r.URL.RawQuery==""{w.Header().Set("Content-Type","text/css; charset=utf-8");w.Write([]byte(css));return}
- if public&&r.URL.Path=="/ai/chat.js"&&r.Method=="GET"&&r.URL.RawQuery==""{w.Header().Set("Content-Type","text/javascript; charset=utf-8");w.Write([]byte(chatJS));return}
+ if (public||admin&&a.isAdmin(r))&&r.URL.Path=="/ai/chat.js"&&r.Method=="GET"&&r.URL.RawQuery==""{w.Header().Set("Content-Type","text/javascript; charset=utf-8");w.Write([]byte(chatJS));return}
  if admin&&(r.URL.Path=="/ai-admin"||r.URL.Path=="/ai-admin/history"){
   if !a.isAdmin(r){w.Header().Set("WWW-Authenticate",`Basic realm="AIONET private operator"`);w.WriteHeader(401);return}
   a.admin(w,r);return
  }
+ if public&&r.URL.Path=="/ai/"&&r.Method=="GET"{target:="/ai";if r.URL.RawQuery!=""{target+="?"+r.URL.RawQuery};http.Redirect(w,r,target,303);return}
  if !public||r.URL.Path!="/ai"{w.WriteHeader(404);return}
  a.chat(w,r)
 }
@@ -70,11 +74,9 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),55*time.Second);defer cancel();r=r.WithContext(ctx)
  v,e:=a.visitor(w,r);if e!=nil{http.Error(w,"Не удалось открыть чат. Обновите страницу.",503);return}
  p:=chatPage{CSRF:v.CSRF,Registered:v.Registered};code:=200
- q:=r.URL.Query()
  if r.Method=="GET"{
-  if region,exists:=q["region"];exists{if len(region)!=1||!search.ValidRegion(region[0]){w.WriteHeader(400);return};q.Del("region")}
-  if len(q)>1||len(q["id"])>1||len(q["q"])>1||len(q)>0&&q.Get("id")==""&&q.Get("q")==""{w.WriteHeader(400);return}
-  p.ID=q.Get("id");p.Question=q.Get("q")
+  id,question,err:=chatDraft(r.URL.RawQuery)
+  if err!=nil{p.Message="Не удалось прочитать параметры перехода. Начните новый диалог."}else{p.ID=id;p.Question=question}
  }else{
   if !form(w,r,a.Origin,v.CSRF){return}
   p.ID=r.PostForm.Get("id");p.Question=strings.TrimSpace(r.PostForm.Get("q"))
@@ -100,7 +102,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
  p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0}
  p.Dialogs,e=a.dialogs(ctx,v.Actor);if e!=nil{w.WriteHeader(503);return}
- if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if e!=nil{if code==200{w.WriteHeader(404);return};p.ID=""}}
+ if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог.";if code==200{code=200}}else if e!=nil{w.WriteHeader(503);return}}
  render(w,chatLayout,p,code)
 }
 func parseRub(s string)(int64,error){
@@ -126,11 +128,15 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
    next:=s;key:=strings.TrimSpace(f.Get("api_key"));if key!=""{next.Key=key}
    next.Model=strings.TrimSpace(f.Get("model"));next.Prompt=f.Get("prompt")
    switch f.Get("action"){
+   case "catalog":
+    p.Models,p.CatalogStatus=a.models(ctx,true)
    case "check":
-    provider,err:=ai.NewPolza(next.Key,next.Model);available:="";if err==nil{available,err=provider.Balance(ctx)};if err==nil{p.Models,err=provider.Catalog(ctx)}
+    // Authentication and public catalog loading are independent.
+    checkModel:=next.Model;if checkModel==""{checkModel="openai/gpt-4o"}
+    provider,err:=ai.NewPolza(next.Key,checkModel);available:="";if err==nil{available,err=provider.Balance(ctx)};p.Models,p.CatalogStatus=a.models(ctx,true)
     if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Каталог моделей загружен. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
-    s.Model=next.Model
+    if next.Model!=""{s.Model=next.Model};s.LiteModel=f.Get("lite_model");s.ProModel=f.Get("pro_model")
    case "save":
     next.Enabled=f.Get("enabled")=="yes"
     guest,e1:=strconv.Atoi(f.Get("guest"));account,e2:=strconv.Atoi(f.Get("account"));monthly,e3:=parseRub(f.Get("monthly"));per,e4:=parseRub(f.Get("per"))
@@ -141,7 +147,7 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
    }
   }
  }
- if !p.History&&len(p.Models)==0&&s.Key!=""{if provider,err:=ai.NewPolza(s.Key,s.Model);err==nil{child,stop:=context.WithTimeout(ctx,5*time.Second);p.Models,_=provider.Catalog(child);stop()}}
+ if !p.History{if p.CatalogStatus==""{p.Models,p.CatalogStatus=a.models(ctx,false)};p.FreeChoices=modelChoices(p.Models,s.Model,false);p.LiteChoices=modelChoices(p.Models,s.LiteModel,true);p.ProChoices=modelChoices(p.Models,s.ProModel,true)}
  p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.ProPrice=minorRub(s.PriceMinor);if !p.History{_ = a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&p.BillingReady)};p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
  if p.History{
   p.Dialogs,e=a.history(ctx);if e!=nil{w.WriteHeader(503);return}
@@ -153,4 +159,16 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
 func parseTierForm(f url.Values,s *Settings)error{
  s.LiteModel=strings.TrimSpace(f.Get("lite_model"));s.ProModel=strings.TrimSpace(f.Get("pro_model"));s.PayEnabled=f.Get("pay_enabled")=="yes"
  for _,v:=range []struct{k string;p *int}{{"pro_limit",&s.ProLimit},{"free_min",&s.FreeMin},{"free_max",&s.FreeMax},{"lite_min",&s.LiteMin},{"lite_max",&s.LiteMax},{"pro_min",&s.ProMin},{"pro_max",&s.ProMax}}{n,e:=strconv.Atoi(f.Get(v.k));if e!=nil{return e};*v.p=n};price,e:=parseRub(f.Get("pro_price"));if e!=nil||price%10000!=0||price<1000000||price>100000000000{return fmt.Errorf("price")};s.PriceMinor=int(price/10000);return nil
+}
+
+// A blank query is a normal click from the search home page. Never accept
+// arbitrary parameters or use an untrusted URL as a redirect destination.
+func chatDraft(raw string)(string,string,error){
+ q,e:=url.ParseQuery(raw);if e!=nil{return "","",e}
+ for k,v:=range q{if len(v)!=1||(k!="region"&&k!="id"&&k!="q"){return "","",fmt.Errorf("chat parameters")}}
+ if region,ok:=q["region"];ok&&!search.ValidRegion(region[0]){return "","",fmt.Errorf("region")}
+ id,question:=q.Get("id"),strings.TrimSpace(q.Get("q"))
+ if id!=""&&(!idPattern.MatchString(id)||question!=""){return "","",fmt.Errorf("dialog")}
+ if !utf8.ValidString(question)||len(question)>8000||utf8.RuneCountInString(question)>4000{return "","",fmt.Errorf("question")}
+ return id,question,nil
 }

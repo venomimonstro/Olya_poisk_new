@@ -21,7 +21,7 @@ class PublicAIProxyTests(unittest.TestCase):
         out = repair(self.private+self.public,self.ip)
         self.assertIn(self.private,out)
         body = list(public_blocks(out,self.ip))[0][2]
-        self.assertEqual(body.count("proxy_pass http://127.0.0.1:8092;"),3)
+        self.assertEqual(body.count("proxy_pass http://127.0.0.1:8092;"),4)
         self.assertIn("X-Aionet-Client-IP $remote_addr",body)
         self.assertIn("location / { proxy_pass http://127.0.0.1:8080; }",body)
         self.assertNotIn("location = /ai { return 404;",body)

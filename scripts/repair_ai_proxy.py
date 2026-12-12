@@ -52,7 +52,7 @@ for m in re.finditer(r'(?m)^[ \t]*server[ \t]*\{', text):
 if len(blocks) != 1:
     raise SystemExit('Expected exactly one reviewed HTTPS operator vhost on 8443')
 start,end,body = blocks[0]
-for route in ['/ai-admin', '/ai-admin/history', '/ai/style.css']:
+for route in ['/ai-admin', '/ai-admin/history', '/ai/style.css', '/ai/chat.js']:
     matches = list(re.finditer(r'(?m)^[ \t]*location\s*=\s*'+re.escape(route)+r'\s*\{', body))
     if len(matches) > 1:
         raise SystemExit('Duplicate AI exact route: '+route)

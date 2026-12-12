@@ -22,8 +22,11 @@ type Provider interface{Complete(context.Context,string)(Completion,error)}
 type Polza struct{key,model string;http *http.Client}
 func NewPolza(key,model string)(*Polza,error){
  if len(key)<16||len(key)>512||strings.ContainsAny(key," \t\r\n")||!modelPattern.MatchString(model){return nil,errors.New("invalid AI provider configuration")}
+ return &Polza{key,model,newPolzaHTTP()},nil
+}
+func newPolzaHTTP()*http.Client{
  tr:=&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:5*time.Second}).DialContext,TLSHandshakeTimeout:5*time.Second,MaxIdleConns:2,MaxIdleConnsPerHost:2,MaxConnsPerHost:2,MaxResponseHeaderBytes:32768}
- return &Polza{key,model,&http.Client{Transport:tr,Timeout:45*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+ return &http.Client{Transport:tr,Timeout:45*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
 }
 // NewPolzaProxy confines external egress to a reviewed loopback CONNECT proxy.
 func NewPolzaProxy(key,model,proxy string)(*Polza,error){
