@@ -109,6 +109,7 @@ func displaySnippet(text string, words map[string]bool) string {
  fragment:=strings.TrimSpace(string(runes[from:end]))
  if from>0{if i:=strings.IndexRune(fragment,' ');i>=0&&i<len(fragment)-1{fragment=strings.TrimSpace(fragment[i+1:])};fragment="…"+fragment}
  if end<len(runes){if i:=strings.LastIndex(fragment," ");i>20{fragment=strings.TrimSpace(fragment[:i])};fragment+="…"}
+ if rs:=[]rune(fragment);len(rs)>maxRunes{fragment=strings.TrimSpace(string(rs[:maxRunes-1]))+"…"}
  return fragment
 }
 

@@ -30,7 +30,9 @@ func coherentWeight(ctx context.Context,p Plan,h Hit,m Presentation) float64 {
    if coherentTitle(s){if v:=coherentCoverage(terms,rankTokens(s));v>title{title=v}}
   }
   // Legacy merged heading strings aren't evidence of a coherent phrase.
-  if strings.Contains(m.Headings," | ")||coherentTitle(m.Headings){
+  hp,_:=document.ParseHeadingProfile(m.HeadingProfile)
+  headingCount:=0;for _,n:=range hp.Counts{headingCount+=n}
+  if strings.Contains(m.Headings," | ")||headingCount==1{
    for _,s:=range strings.Split(m.Headings," | "){if coherentTitle(s){if v:=coherentCoverage(terms,rankTokens(s));v>heading{heading=v}}}
   }
   for _,s:=range []string{h.Snippet,m.Snippet,m.Description}{if usefulText(s,15,1000)&&!navigationNoise(s)&&!document.KeywordListTitle(s){if v:=coherentCoverage(terms,rankTokens(s));v>support{support=v}}}
