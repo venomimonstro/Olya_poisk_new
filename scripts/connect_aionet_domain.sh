@@ -48,6 +48,7 @@ done
 changed=0
 success=0
 services_changed=0
+http_verified=0
 probe_file=""
 restore(){
  rc=$?
@@ -56,6 +57,7 @@ restore(){
  if ((changed && !success));then
   set +e
   for p in "$httpconf" "$httpsconf" "$chatdrop" "$searchdrop";do
+   if [[ "$p" == "$httpconf" && "$http_verified" == 1 && ! -f "$backup/$(basename "$p")" ]];then continue;fi
    if [[ -f "$backup/$(basename "$p")" ]];then cp -a "$backup/$(basename "$p")" "$p";else rm -f "$p";fi
   done
   if ((services_changed));then
@@ -63,7 +65,8 @@ restore(){
    systemctl restart oly-chat.service oly-search.service
   fi
   nginx -t && systemctl reload nginx
-  echo "Domain activation rolled back; backup: $backup" >&2
+  echo "Domain HTTPS activation rolled back; backup: $backup" >&2
+  if ((http_verified));then echo "ACME HTTP route was verified; a new HTTP bootstrap is retained only when no prior vhost existed." >&2;fi
  fi
  exit "$rc"
 }
@@ -78,8 +81,13 @@ for dir in /var/www/aionet-acme /var/www/aionet-acme/.well-known /var/www/aionet
  chmod 0755 "$dir"
 done
 python3 scripts/render_aionet_domain_vhosts.py "$IP" "$backup/nginx-before.txt" "$backup"
-install -m 0644 "$backup/domain-http.generated" "$httpconf"
-nginx -t
+# Until domain TLS is verified, send non-ACME traffic to the existing
+# encrypted IP preview (no cleartext chat or credential submission).
+sed "s|return 308 https://aionet.ru|return 302 https://$IP|" "$backup/domain-http.generated" > "$backup/domain-http.bootstrap"
+install -m 0644 "$backup/domain-http.bootstrap" "$httpconf"
+nginx -T > "$backup/nginx-with-domain.txt" 2>&1
+grep -Fxq "# configuration file $httpconf:" "$backup/nginx-with-domain.txt" || { echo 'Nginx does not include the new domain configuration';exit 1; }
+if grep -Ei 'conflicting server name "aionet[.]ru"' "$backup/nginx-with-domain.txt";then echo 'Duplicate domain vhost; refusing ambiguous activation';exit 1;fi
 systemctl reload nginx
 # Verify a random, real file over the identical HTTP-01 route BEFORE contacting CA.
 probe_file=$(mktemp /var/www/aionet-acme/.well-known/acme-challenge/aionet-preflight-XXXXXXXXXXXX)
@@ -106,6 +114,7 @@ if [[ "$ready_http" != 1 ]];then
  journalctl -u nginx.service -n 20 --no-pager >&2 || true
  exit 1
 fi
+http_verified=1
 rm -f -- "$probe_file";probe_file=""
 # Certbot reuses the named certificate when valid; no forced renewal.
 # Public challenge files must be readable; Certbot protects private keys itself.
@@ -137,6 +146,11 @@ done
 code=$(curl --noproxy '*' --resolve aionet.ru:443:127.0.0.1 --max-time 10 -sS -o /dev/null -w '%{http_code}' https://aionet.ru/ai-admin)
 [[ "$code" == 403 || "$code" == 404 ]]
 python3 scripts/check_olya_ai_dialog.py aionet.ru
+install -m 0644 "$backup/domain-http.generated" "$httpconf"
+nginx -t
+systemctl reload nginx
+code=$(curl --noproxy '*' --resolve "aionet.ru:80:$IP" --max-time 10 -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://aionet.ru/)
+[[ "$code" == "308 https://aionet.ru/" ]]
 install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
 printf '#!/bin/sh\nnginx -t && systemctl reload nginx\n' > /etc/letsencrypt/renewal-hooks/deploy/aionet-reload-nginx
 chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/aionet-reload-nginx

@@ -14,3 +14,8 @@ class Vhosts(unittest.TestCase):
     def test_unrelated_listener(self):
         tpl="server {\n    listen 80;\n}"
         self.assertEqual(render(tpl,"    listen 45.144.177.99:8080;\n    listen 10.0.0.1:80;\n","45.144.177.99",80),tpl)
+
+    def test_local_nat_listener(self):
+        tpl="server {\n    listen 80;\n}"
+        result=render(tpl,"    listen 10.0.0.5:80 default_server;\n","45.144.177.99",80,["10.0.0.5"])
+        self.assertIn("listen 10.0.0.5:80;",result)
