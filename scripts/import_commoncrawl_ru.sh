@@ -13,17 +13,13 @@ PSQL=(runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR
 dir=/var/lib/oly-discovery-import
 install -d -o root -g root -m 0700 "$dir"
 archive="$dir/cc-main-2026-sep-oct-nov-domain-vertices.txt.gz"
-url=https://data.commoncrawl.org/projects/hyperlinkgraph/cc-main-2026-sep-oct-nov/domain/cc-main-2026-sep-oct-nov-domain-vertices.txt.gz
-if [[ ! -f "$archive" ]];then
- free=$(df -Pk "$dir" | awk 'NR==2 {print $4}')
- ((free>=4194304)) || { echo 'Need at least 4 GiB free disk before graph download';exit 1; }
- # Fixed public source, HTTPS only, resumable, bounded download; no redirects.
- curl --fail --show-error --proto '=https' --connect-timeout 15 --max-time 7200 --retry 2 --max-filesize 1300000000 --continue-at - --output "$archive.part" "$url"
- nice -n 15 gzip -t "$archive.part"
- mv "$archive.part" "$archive"
-fi
 room=$("${PSQL[@]}" -Atqc "SELECT greatest(0,2000000-collected) FROM crawl.discovery_cursor WHERE singleton")
 [[ "$room" =~ ^[0-9]+$ ]]
 if ((room<target));then target=$room;fi
-if ((target>0));then nice -n 15 python3 -u scripts/import_commoncrawl_ru.py "$archive" --target "$target";else echo "Candidate pool is full";fi
+if ((target>0));then
+ python3 -u scripts/download_commoncrawl_ru.py "$archive"
+ nice -n 15 python3 -u scripts/import_commoncrawl_ru.py "$archive" --target "$target"
+else
+ echo "Candidate pool is full; no download necessary"
+fi
 "${PSQL[@]}" -f scripts/audit_commoncrawl_ru.sql

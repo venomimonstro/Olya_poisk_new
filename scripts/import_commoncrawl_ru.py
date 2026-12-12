@@ -46,6 +46,8 @@ def run(path,target):
             if not line:break
             if len(line)>8192:raise ValueError("oversized graph row")
             scanned+=1
+            if scanned%1000000==0:
+                print(f"rows={scanned} Russian rows={matched} new={total}",flush=True)
             if scanned>160_000_000:raise ValueError("unexpected graph size")
             h=parse_line(line)
             if h:batch.add(h);matched+=1
