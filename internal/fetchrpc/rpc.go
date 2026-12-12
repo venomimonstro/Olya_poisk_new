@@ -28,7 +28,7 @@ import (
 const maxRequest=8192
 const maxResponse=3<<20
 // The trusted crawler supports up to eight simultaneous leases.
-const remoteConnections=16
+const remoteConnections=24
 var ErrRPC=errors.New("private fetch RPC rejected or unavailable")
 // ErrOriginFetch is a completed fetch-agent failure, not a transport or authorization failure.
 var ErrOriginFetch=fetch.ErrOriginUnavailable
@@ -88,7 +88,7 @@ func NewHandlerWithResolver(token string,blocked []netip.Prefix,parallel int,res
 }
 func NewHandlerWithTransport(token string,blocked []netip.Prefix,parallel int,resolver fetch.Resolver,reuse bool)(http.Handler,error){
  if resolver==nil{return nil,ErrRPC}
- if len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n")||parallel<1||parallel>16{return nil,ErrRPC}
+ if len(token)<43||len(token)>128||strings.ContainsAny(token," \t\r\n")||parallel<1||parallel>24{return nil,ErrRPC}
  blocked=append([]netip.Prefix(nil),blocked...)
  for _,p:=range blocked{if !p.IsValid(){return nil,ErrRPC}}
  var pool *fetch.Pool

@@ -47,7 +47,7 @@ type pooled struct{
 }
 const poolTTL=25*time.Second
 func NewPool(blocked []netip.Prefix,resolver Resolver,maxIdle int)(*Pool,error){
- if resolver==nil||maxIdle<1||maxIdle>16{return nil,errors.New("invalid pool config")}
+ if resolver==nil||maxIdle<1||maxIdle>24{return nil,errors.New("invalid pool config")}
  for _,v:=range blocked{if !v.IsValid(){return nil,errors.New("invalid blocked prefix")}}
  return &Pool{resolver:resolver,blocked:append([]netip.Prefix(nil),blocked...),dial:(&net.Dialer{Timeout:5*time.Second}).DialContext,idle:make(map[poolKey]*pooled),maxIdle:maxIdle},nil
 }

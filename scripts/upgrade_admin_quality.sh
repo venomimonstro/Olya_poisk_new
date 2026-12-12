@@ -12,7 +12,7 @@ flock -n 9 || { echo "Another upgrade is running" >&2; exit 1; }
 BUILD=$(mktemp -d)
 BACKUP="/root/aionet-quality-backup-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -m 700 "$BACKUP"
-UNITS=(oly-source-admin.service oly-search.service oly-worker.service oly-crawl.service)
+UNITS=(oly-source-admin.service oly-search.service oly-worker.service oly-crawl.service oly-fetch.service)
 STOPPED=0
 CHANGED=0
 CORE_OK=0
@@ -29,7 +29,7 @@ restore(){
    journalctl -u oly-source-admin -u oly-search -u oly-crawl -u oly-worker -n 50 --no-pager >&2
    systemctl stop "${UNITS[@]}"
    if [[ $CHANGED == 1 ]]; then
-     for name in oly-service oly-source; do
+     for name in oly-service oly-source oly-fetch; do
        install -o root -g root -m 0555 "$BACKUP/$name" "/opt/oly/bin/$name.restore" &&
        mv -f "/opt/oly/bin/$name.restore" "/opt/oly/bin/$name"
      done
@@ -38,7 +38,7 @@ restore(){
 for unit in "${UNITS[@]}"; do
     if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
   done
-   systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service || echo "Rollback service start failed; inspect systemctl status" >&2
+   systemctl start oly-fetch.service oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service || echo "Rollback service start failed; inspect systemctl status" >&2
    if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
    if [[ $DISCOVERY == 1 ]]; then systemctl start oly-discovery.timer; fi
  fi
@@ -69,15 +69,15 @@ python3 -m unittest discover -s scripts -p test_live_search_lab.py
 python3 -m unittest discover -s scripts -p test_relevance_audit.py
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
 run_go_tests(){
- go test -json -count=1 -tags olyzstd ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
+ go test -json -count=1 -tags olyzstd ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/fetchrpc ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
 }
 if [[ -n "${AIONET_DIAGNOSTIC_RUN:-}" ]];then
- run_go_tests > "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" 2>&1 || { echo "Go tests failed: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl";exit 1; }
+ run_go_tests > "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" 2>&1 || { echo "Go tests failed: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl";python3 scripts/summarize_go_failures.py "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" || true;exit 1; }
  echo "Go tests passed; detailed log: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl"
 else
  run_go_tests
 fi
-for name in oly-source oly-service; do
+for name in oly-source oly-service oly-fetch; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
  go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"
  cp -a "/opt/oly/bin/$name" "$BACKUP/$name"
@@ -114,7 +114,7 @@ echo "=== STRUCTURED FACTS CHECK ==="
 runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1 -P pager=off -f scripts/check_structured_facts.sql
 # Services were drained before DDL.
 CHANGED=1
-for name in oly-source oly-service; do
+for name in oly-source oly-service oly-fetch; do
  install -o root -g root -m 0555 "$BUILD/$name" "/opt/oly/bin/$name.new"
  mv -f "/opt/oly/bin/$name.new" "/opt/oly/bin/$name"
 done
@@ -122,7 +122,7 @@ systemctl daemon-reload
 for unit in "${UNITS[@]}"; do
     if systemctl is-failed --quiet "$unit"; then systemctl reset-failed "$unit"; fi
   done
-systemctl start oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
+systemctl start oly-fetch.service oly-worker.service oly-crawl.service oly-search.service oly-source-admin.service
 if [[ $CATALOG == 1 ]]; then systemctl start oly-catalog.timer; fi
 if [[ $DISCOVERY == 1 ]]; then systemctl start oly-discovery.timer; fi
 echo "=== VERIFY SEARCH AND SOURCE ADMIN ==="
@@ -139,6 +139,7 @@ for unit in "${UNITS[@]}"; do
  [[ "$pid" =~ ^[1-9][0-9]*$ ]]
  name=oly-service
  if [[ "$unit" == oly-source-admin.service ]]; then name=oly-source; fi
+ if [[ "$unit" == oly-fetch.service ]];then name=oly-fetch;fi
  cmp -s "/proc/$pid/exe" "$BUILD/$name"
  echo "RUNNING $unit revision=$HEAD pid=$pid"
 done

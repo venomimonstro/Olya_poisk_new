@@ -99,6 +99,8 @@ func run(ctx context.Context,args []string)error{
    probeCtx,stop:=context.WithCancel(ctx);done:=make(chan struct{})
    workers:=1
    if os.Getenv("AIONET_RU_PROBE_SCALE")=="REVIEWED_4_PROBES"{workers=4}
+   if os.Getenv("AIONET_RU_PROBE_SCALE")=="REVIEWED_6_PROBES"{workers=6}
+   if os.Getenv("AIONET_RU_PROBE_SCALE")=="REVIEWED_8_PROBES"{workers=8}
    go func(){defer close(done);finished:=make(chan struct{},workers)
     for i:=0;i<workers;i++{go func(){defer func(){finished<-struct{}{}}();(discovery.Probe{DB:db,Remote:remote}).Run(probeCtx)}()}
     for i:=0;i<workers;i++{<-finished}

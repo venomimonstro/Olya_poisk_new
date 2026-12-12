@@ -12,9 +12,9 @@ class ProfileTests(unittest.TestCase):
 
 class MaximumProfileTests(unittest.TestCase):
     def test_reviewed_maximum(self):
-        self.assertEqual(maximum_profile(2048,900,1,15),(240000,24000,100,10,11))
-        self.assertEqual(maximum_profile(4096,1500,2,15),(350000,35000,100,15,16))
-        self.assertEqual(maximum_profile(8192,3000,4,30),(500000,40000,100,15,16))
+        self.assertEqual(maximum_profile(2048,900,1,15),(300000,60000,100,10,17))
+        self.assertEqual(maximum_profile(4096,1500,2,15),(400000,80000,100,15,24))
+        self.assertEqual(maximum_profile(8192,3000,4,30),(500000,100000,100,15,24))
     def test_low_resource_fallback(self):
         self.assertEqual(maximum_profile(1024,400,1,5),(80000,8000,200,8,9))
         with self.assertRaises(ValueError):

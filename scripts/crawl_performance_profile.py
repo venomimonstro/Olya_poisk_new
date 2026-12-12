@@ -24,11 +24,11 @@ def maximum_profile(ram_mib,available_mib,cpus,free_gib):
     # connection/memory envelope. Counters are never reset. Retain 10%
     # discovery share within the existing 40k absolute ceiling.
     if base[0]==400000:
-        return (500000,40000,100,15,16)
+        return (500000,100000,100,15,24)
     if base[0]==250000:
-        return (350000,35000,100,15,16)
+        return (400000,80000,100,15,24)
     if base[0]==120000:
-        return (240000,24000,100,10,11)
+        return (300000,60000,100,10,17)
     return base
 
 def select(maximum=False):
@@ -60,7 +60,7 @@ if __name__=="__main__":
         print(*select(maximum=len(sys.argv)==3))
     elif len(sys.argv)==4 and sys.argv[1]=="apply":
         crawl,fetch=map(int,sys.argv[2:])
-        if not 1<=crawl<fetch<=16:raise ValueError("Invalid concurrency")
+        if not 1<=crawl<=15 or not crawl<fetch<=24:raise ValueError("Invalid concurrency")
         update("/etc/oly/crawl.json",{"concurrency":crawl,"adaptive_crawl":True,"frontier_coalesce":True,"frontier_batch_discovery":True})
         update("/etc/oly/fetch.json",{"parallel":fetch,"reuse_connections":True})
     else:raise SystemExit("Usage: select | apply CRAWL FETCH")
