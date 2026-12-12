@@ -49,5 +49,5 @@ func TestRPCRejectAmbiguousHeaders(t *testing.T){
 func TestRemoteConnectionCapacity(t *testing.T){
  r,e:=NewRemote("/tmp/oly-test.sock",strings.Repeat("x",43));if e!=nil{t.Fatal(e)}
  tr,ok:=r.http.Transport.(*http.Transport)
- if !ok||tr.MaxConnsPerHost!=8||tr.MaxIdleConnsPerHost!=8{t.Fatal("remote transport must accommodate eight crawl leases")}
+ if !ok||tr.MaxConnsPerHost!=24||tr.MaxIdleConnsPerHost!=24||tr.MaxIdleConns!=24{t.Fatal("remote transport must accommodate 24 isolated fetch slots")}
 }
