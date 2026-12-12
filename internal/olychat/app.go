@@ -159,15 +159,20 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
  provider,e:=ai.NewPolza(s.Key,s.Model)
  var answer ai.Completion
  if e==nil{
-  answer,e=provider.ChatCompleteLimit(ctx,systemInstructions(s),contextMessages(old,q),s.FreeMax)
+  // Reservation has committed. A tab close must not prematurely cancel
+  // an accepted provider request and leave a charged response unaccounted.
+  // Still bounded by our own deadline, service slots and shutdown grace.
+  generation,cancel:=context.WithTimeout(context.WithoutCancel(ctx),115*time.Second)
+  answer,e=provider.ChatCompleteLimit(generation,systemInstructions(s),contextMessages(old,q),s.FreeMax)
+  cancel()
  }else{e=ai.ErrChatNotSent}
  settle,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
  if e!=nil{
   // No prompts, keys, remote error bodies, account IDs or dialogue IDs in logs.
   var pe *ai.ProviderStatusError
   if errors.As(e,&pe){log.Printf("olya_ai stage=completion provider_http=%d",pe.Status)}else{log.Print("olya_ai stage=completion transport_or_response_error")}
-  // Only a verified documented pre-generation rejection can be
-  // settled at zero. Ambiguous failures still pause the ledger.
+  // Verified terminal errors or a local unsent request cost zero.
+  // Ambiguous failures still pause the ledger.
   if errors.Is(e,ai.ErrChatNotSent)||pe!=nil&&pe.NoCharge{
    if er:=budget.Settle(settle,r,0);er!=nil{log.Print("olya_ai stage=accounting rejection_settle_failed");return id,errAccounting}
    if pe!=nil&&pe.PreflightRejected{return id,errProviderBalance};return id,errProvider
