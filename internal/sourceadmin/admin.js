@@ -86,3 +86,35 @@
  window.addEventListener("beforeunload",e=>{if(job&&job.offset<job.lines.length){e.preventDefault();e.returnValue="";}});
  buttons();
 })();
+
+;(()=>{
+ const form=document.getElementById("rating-import-form");if(!form)return;
+ const file=document.getElementById("rating-file"),start=document.getElementById("rating-start"),pause=document.getElementById("rating-pause"),progress=document.getElementById("rating-progress"),state=document.getElementById("rating-state");
+ let busy=false,stop=false;const say=s=>state.textContent=s,fmt=n=>n.toLocaleString("ru-RU");
+ // Store only acknowledged line offset and counts; the original file stays on the user's PC.
+ const key="aionet-rating-import-v1";
+ async function fingerprint(f){const first=await f.slice(0,65536).arrayBuffer(),last=await f.slice(Math.max(0,f.size-65536)).arrayBuffer();const b=new Uint8Array(first.byteLength+last.byteLength);b.set(new Uint8Array(first));b.set(new Uint8Array(last),first.byteLength);const hash=await crypto.subtle.digest("SHA-256",b);return f.name+":"+f.size+":"+f.lastModified+":"+Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join("")}
+ pause.addEventListener("click",()=>{stop=true;say("Пауза после текущего пакета…")});
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();if(busy||!file.files.length)return;const f=file.files[0];if(f.size>256*1024*1024){say("Файл больше 256 МиБ.");return}
+  busy=true;stop=false;file.disabled=start.disabled=true;
+  try{
+   const id=await fingerprint(f);let saved;try{saved=JSON.parse(localStorage.getItem(key)||"null")}catch{}
+   let job=saved&&saved.id===id?saved:{id,offset:0,created:0,existing:0,skipped:0};progress.max=f.size||1;progress.value=job.offset;
+   const persist=()=>{localStorage.setItem(key,JSON.stringify(job));progress.value=job.offset;say("Обработано "+fmt(job.offset)+" / "+fmt(f.size)+" байт · новых "+fmt(job.created)+" · известных "+fmt(job.existing)+" · пропущено "+fmt(job.skipped))};
+   while(job.offset<f.size&&!stop){
+    // Consume complete lines only. Byte checkpoints survive browser restarts.
+    const chunk=new Uint8Array(await f.slice(job.offset,Math.min(f.size,job.offset+256*1024)).arrayBuffer());let end=chunk.length;
+    if(job.offset+end<f.size){end=chunk.lastIndexOf(10)+1;if(end===0)throw Error("Строка слишком длинная")}
+    const text=new TextDecoder("utf-8",{fatal:true}).decode(chunk.slice(0,end)),lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    // Exported extension files contain normalized domains only. Invalid lines must be corrected rather than silently accepted.
+    if(lines.length>2000){let count=0;for(let i=0;i<end;i++)if(chunk[i]===10&&++count===2000){end=i+1;break}}
+    const hosts=new TextDecoder("utf-8",{fatal:true}).decode(chunk.slice(0,end)).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(hosts.length){const body=new URLSearchParams({csrf:form.elements.csrf.value,origins:hosts.join("\n")});let response;for(let attempt=0;attempt<3;attempt++){try{response=await fetch("/candidate-import",{method:"POST",credentials:"same-origin",body,headers:{Accept:"application/json"},signal:AbortSignal.timeout(50000)});if(response.ok||![409,429,503].includes(response.status))break}catch(err){if(attempt===2)throw err}if(stop)break;await new Promise(r=>setTimeout(r,2000*(attempt+1)))}if(!response?.ok)throw Error("HTTP "+(response?.status||"сеть"));const v=await response.json();for(const k of ["created","existing","skipped"]){if(!Number.isSafeInteger(v[k])||v[k]<0||v[k]>hosts.length)throw Error("Неверное подтверждение");job[k]+=v[k]}}
+    job.offset+=end;persist();if(!stop)await new Promise(r=>setTimeout(r,120));
+   }
+   say((stop?"Пауза. Выберите тот же файл и продолжите.":"Импорт завершён.")+" Новых: "+fmt(job.created)+"; известных: "+fmt(job.existing)+"; пропущено: "+fmt(job.skipped));
+  }catch(err){say("Импорт остановлен: "+err.message+". Подтверждённый прогресс сохранён. Повторите с тем же файлом.")}
+  finally{busy=false;file.disabled=start.disabled=false}
+ });
+})();
