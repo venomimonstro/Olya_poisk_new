@@ -29,3 +29,57 @@ DO $$ BEGIN
  OR (SELECT count(*) FROM ai.requests)<>2 THEN RAISE EXCEPTION 'ledger invariant failed'; END IF;
 END $$;
 ROLLBACK;
+
+-- Independent scenario with a small uncertain reservation; still rollback.
+BEGIN;
+SELECT ai.configure(true,1000000,10000);
+SET LOCAL ROLE oly_ai_runtime;
+DO $probe$
+BEGIN
+ IF ai.reserve_request(repeat('1',32))<>10000 THEN RAISE EXCEPTION 'initial reserve'; END IF;
+ PERFORM ai.finish_request(repeat('1',32),10000,NULL::bigint);
+ IF ai.reserve_request(repeat('2',32))<>10000 THEN RAISE EXCEPTION 'single unknown stopped service'; END IF;
+ PERFORM ai.finish_request(repeat('2',32),10000,1000);
+ -- Late known charge settles the quarantined request without decrementing inflight twice.
+ PERFORM ai.finish_request(repeat('1',32),10000,2000);
+ PERFORM ai.finish_request(repeat('1',32),10000,2000);
+ IF ai.reserve_request(repeat('3',32))<>10000 THEN RAISE EXCEPTION 'late settlement'; END IF;
+ PERFORM ai.finish_request(repeat('3',32),10000,NULL::bigint);
+ IF ai.reserve_request(repeat('4',32))<>10000 THEN RAISE EXCEPTION 'second reservation'; END IF;
+ PERFORM ai.finish_request(repeat('4',32),10000,NULL::bigint);
+ IF ai.reserve_request(repeat('5',32))<>10000 THEN RAISE EXCEPTION 'second unknown stopped service'; END IF;
+ PERFORM ai.finish_request(repeat('5',32),10000,NULL::bigint);
+ IF ai.reserve_request(repeat('6',32))<>0 THEN RAISE EXCEPTION 'uncertainty circuit breaker failed'; END IF;
+END
+$probe$;
+RESET ROLE;
+DO $probe$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM ai.budget WHERE singleton AND spent=3000 AND reserved=30000 AND inflight=0 AND paused)
+ OR (SELECT count(*) FROM ai.requests WHERE state='unknown')<>3 THEN RAISE EXCEPTION 'bounded uncertainty ledger mismatch'; END IF;
+END
+$probe$;
+ROLLBACK;
+
+BEGIN;
+SELECT ai.configure(true,1000000,10000);
+SET LOCAL ROLE oly_ai_runtime;
+SELECT ai.reserve_request(repeat('7',32));
+RESET ROLE;
+UPDATE ai.requests SET created_at=clock_timestamp()-interval '11 minutes' WHERE id=repeat('7',32);
+SET LOCAL ROLE oly_ai_runtime;
+DO $probe$
+BEGIN
+ IF ai.reserve_request(repeat('8',32))<>10000 THEN RAISE EXCEPTION 'stale slot recovery failed'; END IF;
+ PERFORM ai.finish_request(repeat('8',32),10000,1000);
+END
+$probe$;
+RESET ROLE;
+DO $probe$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM ai.requests WHERE id=repeat('7',32) AND state='unknown')
+ OR NOT EXISTS(SELECT 1 FROM ai.budget WHERE singleton AND spent=1000 AND reserved=10000 AND inflight=0 AND NOT paused)
+ THEN RAISE EXCEPTION 'stale amount not preserved'; END IF;
+END
+$probe$;
+ROLLBACK;

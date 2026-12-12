@@ -140,11 +140,21 @@ func(a *App) reserve(ctx context.Context,v Visitor)(Settings,ai.Reservation,erro
  actors:=[]string{v.Actor};if v.Bucket!=""{actors=append(actors,v.Bucket)}
  for _,actor:=range actors{
   var used int
-  e=tx.QueryRowContext(ctx,"INSERT INTO ai.chat_daily(actor,day,used) VALUES($1,(clock_timestamp() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(actor,day) DO UPDATE SET used=ai.chat_daily.used+1 WHERE ai.chat_daily.used<$2 RETURNING used",actor,limit).Scan(&used)
+  e=tx.QueryRowContext(ctx,"INSERT INTO ai.chat_daily(actor,day,used) VALUES($1,(transaction_timestamp() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(actor,day) DO UPDATE SET used=ai.chat_daily.used+1 WHERE ai.chat_daily.used<$2 RETURNING used",actor,limit).Scan(&used)
   if errors.Is(e,sql.ErrNoRows){return s,r,errDaily};if e!=nil{return s,r,e}
  }
  r.ID,e=identity.RandomID();if e!=nil{return s,r,e}
- if e=tx.QueryRowContext(ctx,"SELECT ai.reserve_request($1)",r.ID).Scan(&r.Maximum);e!=nil{return s,r,e};if r.Maximum<1{return s,r,errBudgetLimit}
+ if e=tx.QueryRowContext(ctx,"SELECT ai.reserve_request($1)",r.ID).Scan(&r.Maximum);e!=nil{return s,r,e};if r.Maximum<1{
+  // A refused request must not consume daily quota. The database may also
+  // have performed stale-slot housekeeping in the same transaction. Keep
+  // those updates by reversing only the two quota increments, not the
+  // entire transaction. The rows are already exclusively locked.
+  for _,actor:=range actors{
+   if _,e=tx.ExecContext(ctx,"DELETE FROM ai.chat_daily WHERE actor=$1 AND day=(transaction_timestamp() AT TIME ZONE 'UTC')::date AND used=1",actor);e!=nil{return s,r,e}
+   if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_daily SET used=used-1 WHERE actor=$1 AND day=(transaction_timestamp() AT TIME ZONE 'UTC')::date AND used>1",actor);e!=nil{return s,r,e}
+  }
+  if e=tx.Commit();e!=nil{return s,r,e};return s,r,errBudgetLimit
+ }
  if e=tx.Commit();e!=nil{return s,r,e};return s,r,nil
 }
 func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
@@ -172,7 +182,7 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
   var pe *ai.ProviderStatusError
   if errors.As(e,&pe){log.Printf("olya_ai stage=completion provider_http=%d",pe.Status)}else{log.Print("olya_ai stage=completion transport_or_response_error")}
   // Verified terminal errors or a local unsent request cost zero.
-  // Ambiguous failures still pause the ledger.
+  // Ambiguous failures retain their reserve; the shared ledger limits uncertainty.
   if errors.Is(e,ai.ErrChatNotSent)||pe!=nil&&pe.NoCharge{
    if er:=budget.Settle(settle,r,0);er!=nil{log.Print("olya_ai stage=accounting rejection_settle_failed");return id,errAccounting}
    if pe!=nil&&pe.PreflightRejected{return id,errProviderBalance};return id,errProvider
@@ -210,7 +220,7 @@ func(a *App) cleanup(ctx context.Context){
  ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
  // Repeat on every hourly tick; no content or key in logs.
  _,_=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_dialogs WHERE id IN (SELECT id FROM ai.chat_dialogs WHERE updated_at<clock_timestamp()-interval '7 days' ORDER BY updated_at LIMIT 500)")
- _,_=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_daily WHERE day<(clock_timestamp() AT TIME ZONE 'UTC')::date-2")
+ _,_=a.DB.ExecContext(ctx,"DELETE FROM ai.chat_daily WHERE day<(transaction_timestamp() AT TIME ZONE 'UTC')::date-2")
 }
 func(a *App) RunCleanup(ctx context.Context){
  a.cleanup(ctx);t:=time.NewTicker(time.Hour);defer t.Stop()
