@@ -62,7 +62,8 @@ if [[ -n "$IP" ]];then
  grep -Fq "formaction=\"https://$IP/ai\"" "$BUILD/serp.html"
  grep -Fq "href=\"https://$IP/ai\"" "$BUILD/serp.html"
  curl --noproxy '*' --connect-timeout 2 --max-time 5 -sS -D "$BUILD/redirect" -o /dev/null "http://127.0.0.1:8080/ai?q=BMW"
- grep -Eiq "^Location: https://$IP/ai\?q=BMW" "$BUILD/redirect"
+ grep -Eiq "^HTTP/[0-9.]+ 303 " "$BUILD/redirect"
+ grep -Fiq "Location: https://$IP/ai?q=BMW" "$BUILD/redirect"
 fi
 SUCCESS=1
 echo "Search UI deployed."
