@@ -198,3 +198,5 @@ footer a:hover{text-decoration:underline}
 @media(max-width:340px){.products-page .product-grid{grid-template-columns:1fr}}
 
 .analytics-consent{max-width:680px;margin:12px auto;padding:12px 16px;border:1px solid var(--line,#d4dfed);border-radius:12px;text-align:center;font-size:13px}.analytics-consent[hidden]{display:none}.analytics-consent button{padding:7px 12px;border-radius:8px;cursor:pointer}
+
+.site-icon{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--panel-strong);border:1px solid var(--line);color:var(--link);font-size:14px;font-weight:700}.site-path{font-size:12px;color:var(--muted);direction:ltr;unicode-bidi:isolate}

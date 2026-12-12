@@ -6,6 +6,9 @@ import (
  "errors"
  "net"
  "net/mail"
+ "mime"
+ "mime/quotedprintable"
+ "bytes"
  "net/smtp"
  "regexp"
  "strings"
@@ -37,7 +40,11 @@ func(m *SMTP) SendCode(ctx context.Context,email,code string)error{
  if e=c.Mail(m.from);e!=nil{return errors.New("SMTP envelope failed")}
  if e=c.Rcpt(email);e!=nil{return errors.New("SMTP recipient rejected")}
  w,e:=c.Data();if e!=nil{return errors.New("SMTP data unavailable")}
- message:="From: "+m.from+"\r\nTo: "+email+"\r\nSubject: AIONET ID sign-in code\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nYour AIONET ID code: "+code+"\r\nValid for 5 minutes. Never share this code.\r\n"
+ var body bytes.Buffer
+ qp:=quotedprintable.NewWriter(&body)
+ if _,e=qp.Write([]byte("Ваш код подтверждения AIONET: "+code+"\r\nКод действителен 5 минут. Никому не сообщайте его. Если вы не запрашивали код, просто проигнорируйте письмо.\r\n"));e!=nil{return errors.New("SMTP encode failed")}
+ if e=qp.Close();e!=nil{return errors.New("SMTP encode failed")}
+ message:="From: "+m.from+"\r\nTo: "+email+"\r\nSubject: "+mime.QEncoding.Encode("UTF-8","AIONET — код подтверждения почты")+"\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"+body.String()
  if _,e=w.Write([]byte(message));e!=nil{return errors.New("SMTP write failed")}
  if e=w.Close();e!=nil{return errors.New("SMTP delivery uncertain")}
  // DATA was accepted. QUIT failure does not justify another delivery.

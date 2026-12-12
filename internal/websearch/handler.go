@@ -69,7 +69,7 @@ var pageHTML string
 //go:embed search.css
 var css string
 
-var layout = template.Must(template.New("search").Parse(pageHTML))
+var layout = template.Must(template.New("search").Funcs(template.FuncMap{"displayPath": displayPath, "siteInitial": siteInitial}).Parse(pageHTML))
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
  if r.URL.Path=="/search"&&r.Method=="GET"{
@@ -90,7 +90,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method==http.MethodPost&&r.URL.Path=="/search"&&h.feedback!=nil{h.recordFeedback(w,r);return}
- if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&r.URL.Path=="/assets/search.css") {
+ if r.Method != http.MethodGet && !(r.Method==http.MethodHead&&(r.URL.Path=="/assets/search.css"||r.URL.Path=="/favicon.svg")) {
 		w.Header().Set("Allow", "GET")
 		http.Error(w, "Method not allowed", 405)
 		return
@@ -100,6 +100,8 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+    case "/favicon.svg":
+        serveFavicon(w,r);return
 	case "/assets/project-analytics.js":
         serveProjectAnalytics(w,r);return
 	case "/assets/search.css":
