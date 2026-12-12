@@ -57,3 +57,26 @@ BEGIN
  IF corpus.context_category('Наслада','', '') IS DISTINCT FROM 'Не определена' THEN RAISE EXCEPTION 'substring boundary regression'; END IF;
 END
 $encoding_check$;
+
+DO $coverage$
+DECLARE v record;
+BEGIN
+ FOR v IN SELECT * FROM (VALUES
+ ('Замена радиаторов отопления в квартире и частном доме','Строительство и ремонт'),
+ ('Купить песок стальной СП 17 недорого','Промышленность'),
+ ('Курьерский пакет 300*400 мм','Промышленность'),
+ ('Модель кухни эконом-класса - Солнышко','Дом и сад'),
+ ('Восточный Саян, описание горной системы','Путешествия'),
+ ('Каталог видеонаблюдения','Электроника и техника'),
+ ('Дизайнерский шаблон для Joomla 1.7','ИТ и связь'),
+ ('Бюллетень инновационных технологий Научный журнал','Образование'),
+ ('Колеса для бронированных автомобилей','Авто и мото'),
+ ('Главная','Не определена'),
+ ('Обратная связь','Не определена')
+ ) AS x(title,expected) LOOP
+ IF corpus.context_category(v.title,'','') IS DISTINCT FROM v.expected THEN
+ RAISE EXCEPTION 'expanded topic regression: %',v.title;
+ END IF;
+ END LOOP;
+END
+$coverage$;

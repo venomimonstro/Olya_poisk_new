@@ -4,7 +4,8 @@ cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
 seconds=${1:-120}
 [[ "$seconds" =~ ^[0-9]{1,4}$ ]] && (( seconds>=30 && seconds<=600 ))
-PSQL=(runuser -u postgres -- psql -X -p 55432 -d aionet -v ON_ERROR_STOP=1)
+export PAGER=cat PSQL_PAGER=cat
+PSQL=(runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1)
 snapshot(){
  "${PSQL[@]}" -At -F ' ' -c "SELECT extract(epoch FROM clock_timestamp())::bigint,b.budget_day,b.reserved_count,(SELECT count(*) FROM corpus.documents),(SELECT count(*) FROM corpus.documents d JOIN crawl.origins o ON o.id=d.origin_id WHERE d.allowed AND NOT d.crawl_hidden AND d.published_revision_id IS NOT NULL AND o.allowed AND o.index_approved),(SELECT count(*) FROM corpus.index_outbox) FROM crawl.http_budget b WHERE b.singleton"
 }
@@ -29,7 +30,8 @@ for i,name in [(3,"new_documents"),(4,"net_published"),(5,"outbox_change")]:
 if a[1]==b[1]:
     delta=int(b[2])-int(a[2])
     print("reserved_http",delta,"per_second",round(delta/dt,3))
-    if delta>0:print("net_published_per_100_reserved",round(100*(int(b[4])-int(a[4]))/delta,2))
+    if delta==0:print("No HTTP permits during interval: inspect budget, pacing and worker status.")
+    if delta>0:print("net_published_per_1000_reserved",round(1000*(int(b[4])-int(a[4]))/delta,2))
 else:print("UTC budget rollover; HTTP delta not comparable")
 PY
 "${PSQL[@]}" -f scripts/crawl_speed_snapshot.sql

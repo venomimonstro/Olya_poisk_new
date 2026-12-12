@@ -189,6 +189,14 @@ echo "=== POLZA AI ADMIN ==="
 AI_OK=1
 bash scripts/repair_ai_admin.sh "$IP" || AI_OK=0
 echo "=== VERIFY SEARCH HTTPS AFTER NGINX RELOAD ==="
+PUBLIC_ORIGIN="https://$IP"
+if [[ -f /etc/nginx/conf.d/aionet-domain-https.conf ]];then
+ PUBLIC_ORIGIN=https://aionet.ru
+ # The domain has its own SNI certificate. IP TLS is not the canonical
+ # public readiness gate once the reviewed domain vhost is configured.
+ SEARCH_OK=0
+ if bash scripts/check_aionet_domain.sh "$IP";then SEARCH_OK=1;else AI_OK=0;fi
+else
 if [[ $AI_OK == 1 ]]; then
  bash scripts/repair_public_https.sh "$IP" || true
  bash scripts/fix_public_ai.sh "$IP" || AI_OK=0
@@ -201,6 +209,7 @@ for addr in 127.0.0.1 "$IP"; do
    break
  fi
 done
+fi # canonical domain or legacy IP verification
 if [[ $SEARCH_OK != 1 ]]; then
  ROUTES_OK=0
  echo "Search HTTPS unavailable from VPS; inspecting listener (not proof of external reachability)." >&2
@@ -214,5 +223,5 @@ if [[ $AI_OK != 1 || $AUDIT_OK != 1 || $REFRESH_OK != 1 || $ROUTES_OK != 1 || $W
 fi
 echo "Admin: https://$IP:8443/"
 echo "Polza AI: https://$IP:8443/ai-admin"
-echo "Search: https://$IP/"
+echo "Search: $PUBLIC_ORIGIN/"
 echo "Deployment and route checks completed. Re-extraction is opt-in."
