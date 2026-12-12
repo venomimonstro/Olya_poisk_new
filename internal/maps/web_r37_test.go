@@ -15,3 +15,10 @@ func TestMapR38RouteNormalization(t *testing.T){
  h,e:=NewWeb(mapStub(func(ctx context.Context,f Filter)([]Place,error){return nil,nil}),false,"");if e!=nil{t.Fatal(e)}
  for _,v:=range []struct{path string;status int}{{"/maps",200},{"/maps?city=spb",200},{"/maps?q=cafe&city=spb&category=food",200},{"/maps?city=unknown",400},{"/maps?city=spb&city=moscow",400},{"/maps?lat=55.75&lon=37.62&radius=1000&q=&category=&city=spb",200}}{w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET",v.path,nil));if w.Code!=v.status{t.Errorf("%s: got %d want %d",v.path,w.Code,v.status)}}
 }
+
+func TestMapLightStyleLayers(t *testing.T){
+ h,e:=NewWeb(mapStub(func(ctx context.Context,f Filter)([]Place,error){return nil,nil}),false,"");if e!=nil{t.Fatal(e)}
+ w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/maps",nil));if w.Code!=200{t.Fatal(w.Code)}
+ for _,marker:=range []string{`id="basemap"`,`id="canvas"`,`id="map-style"`,`value="light" selected`,`OpenStreetMap contributors`,`id="map-scale"`}{if !strings.Contains(w.Body.String(),marker){t.Errorf("missing %s",marker)}}
+ if !strings.Contains(string(stylesheet),"#basemap{pointer-events:none;filter:")||!strings.Contains(string(stylesheet),".map-original #basemap{filter:none}"){t.Fatal("isolated raster style missing")}
+}
