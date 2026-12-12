@@ -47,16 +47,21 @@ for p in "$httpconf" "$httpsconf" "$chatdrop" "$searchdrop";do
 done
 changed=0
 success=0
+services_changed=0
+probe_file=""
 restore(){
  rc=$?
  trap - EXIT
+ if [[ -n "$probe_file" ]];then rm -f -- "$probe_file";fi
  if ((changed && !success));then
   set +e
   for p in "$httpconf" "$httpsconf" "$chatdrop" "$searchdrop";do
    if [[ -f "$backup/$(basename "$p")" ]];then cp -a "$backup/$(basename "$p")" "$p";else rm -f "$p";fi
   done
-  systemctl daemon-reload
-  systemctl restart oly-chat.service oly-search.service
+  if ((services_changed));then
+   systemctl daemon-reload
+   systemctl restart oly-chat.service oly-search.service
+  fi
   nginx -t && systemctl reload nginx
   echo "Domain activation rolled back; backup: $backup" >&2
  fi
@@ -65,16 +70,51 @@ restore(){
 trap restore EXIT
 # Install only the HTTP challenge host first. No service is stopped for ACME.
 changed=1
-install -d -m 0755 /var/www/aionet-acme/.well-known/acme-challenge
-install -m 0644 deploy/nginx/aionet-domain-http.conf "$httpconf"
+# Set explicit traversal permissions on every dedicated ACME directory.
+# Do not chmod unrelated webroots or any private key directory.
+for dir in /var/www/aionet-acme /var/www/aionet-acme/.well-known /var/www/aionet-acme/.well-known/acme-challenge;do
+ [[ ! -L "$dir" ]] || { echo "Refusing ACME symlink: $dir";exit 1; }
+ install -d -o root -g root -m 0755 "$dir"
+ chmod 0755 "$dir"
+done
+python3 scripts/render_aionet_domain_vhosts.py "$IP" "$backup/nginx-before.txt" "$backup"
+install -m 0644 "$backup/domain-http.generated" "$httpconf"
 nginx -t
 systemctl reload nginx
+# Verify a random, real file over the identical HTTP-01 route BEFORE contacting CA.
+probe_file=$(mktemp /var/www/aionet-acme/.well-known/acme-challenge/aionet-preflight-XXXXXXXXXXXX)
+openssl rand -hex 32 > "$probe_file"
+chmod 0644 "$probe_file"
+probe_path="/.well-known/acme-challenge/$(basename "$probe_file")"
+verify_acme(){
+ local address=$1 code
+ code=$(curl --noproxy '*' --resolve "aionet.ru:80:$address" --connect-timeout 3 --max-time 8 -sS -o "$backup/acme-response" -w '%{http_code}' "http://aionet.ru$probe_path") || return 1
+ if [[ "$code" != 200 ]] || ! cmp -s "$probe_file" "$backup/acme-response";then
+  echo "ACME preflight $address: HTTP $code or wrong body" >&2;return 1
+ fi
+ echo "ACME preflight $address: HTTP 200, exact token verified"
+}
+ready_http=0
+for n in $(seq 1 5);do
+ if verify_acme 127.0.0.1 && verify_acme "$IP";then ready_http=1;break;fi
+ sleep 1
+done
+if [[ "$ready_http" != 1 ]];then
+ echo 'ACME preflight failed; certificate request not sent. Inspect active port 80 listeners and Nginx errors:' >&2
+ ss -ltnp 'sport = :80' >&2 || true
+ namei -l "$probe_file" >&2 || true
+ journalctl -u nginx.service -n 20 --no-pager >&2 || true
+ exit 1
+fi
+rm -f -- "$probe_file";probe_file=""
 # Certbot reuses the named certificate when valid; no forced renewal.
-certbot certonly --webroot -w /var/www/aionet-acme --cert-name aionet.ru -d aionet.ru \
- --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring
+# Public challenge files must be readable; Certbot protects private keys itself.
+(umask 022; certbot certonly --webroot -w /var/www/aionet-acme --cert-name aionet.ru -d aionet.ru \
+ --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring)
 openssl x509 -in /etc/letsencrypt/live/aionet.ru/fullchain.pem -noout -checkhost aionet.ru
 openssl x509 -in /etc/letsencrypt/live/aionet.ru/fullchain.pem -noout -checkend 86400
 install -d -m 0755 "$(dirname "$chatdrop")" "$(dirname "$searchdrop")"
+services_changed=1
 printf '[Service]\nEnvironment=AIONET_PUBLIC_DOMAIN=https://aionet.ru\n' > "$chatdrop"
 systemctl daemon-reload
 bash scripts/repair_ai_admin.sh "$IP"
@@ -82,7 +122,7 @@ bash scripts/repair_ai_admin.sh "$IP"
 printf '[Service]\nEnvironment=AIONET_PUBLIC_CHAT_ORIGIN=https://aionet.ru\n' > "$searchdrop"
 systemctl daemon-reload
 systemctl restart oly-search.service
-install -m 0644 deploy/nginx/aionet-domain-https.conf "$httpsconf"
+install -m 0644 "$backup/domain-https.generated" "$httpsconf"
 nginx -t
 systemctl reload nginx
 ready=0
