@@ -1,0 +1,2 @@
+# R35: independent index funnel
+Private /index-stats shows discovery pool state breakdown, current approved sources, published pages, queue, daily budget, admission rate and 48 hourly snapshots. Also shown on sources home. The public count is still the real pool, not claimed searchable coverage. Data is refreshed by existing coverage timer; no raw URLs or secrets exposed. Diagnostic report includes aggregate funnel. No changes to public access or robots.

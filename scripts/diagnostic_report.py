@@ -47,6 +47,9 @@ def build(folder):
     raw=run("runuser","-u","postgres","--","psql","-X","-qAt","-p","55432","-d","aionet","-v","ON_ERROR_STOP=1","-c",sql)
     try:result["index_growth"]=json.loads(raw)
     except ValueError:result["index_growth"]=None
+    funnel=run("runuser","-u","postgres","--","psql","-X","-qAt","-p","55432","-d","aionet","-c","SELECT jsonb_build_object('sampled_at',sampled_at,'stats',stats) FROM project.index_funnel WHERE singleton")
+    try:result["index_funnel"]=json.loads(funnel)
+    except ValueError:result["index_funnel"]=None
     audit=folder/"serp/audit.json"
     if audit.exists():
         data=read_json(audit)
