@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fixed-operation root bridge. Only the private operator UID may use it."""
 import email.message
+import fcntl
 import ipaddress
 import json
 import os
@@ -76,7 +77,7 @@ def restore(path,old):
         os.replace(name,path)
     finally:
         if os.path.exists(name):os.unlink(name)
-def run(d):
+def run(d,operation_lock):
     global busy,message,updated
     try:
         if d["action"]=="test":
@@ -105,6 +106,7 @@ def run(d):
     except Exception:result="Операция не выполнена. Проверьте настройки и журнал службы AIONET ID; секреты не выводятся."
     with LOCK:
         busy=False;message=result;updated=time.strftime("%Y-%m-%d %H:%M:%S UTC",time.gmtime())
+    operation_lock.close()
 def handle(conn):
     global busy,message,last_save,last_test
     with conn:
@@ -123,10 +125,15 @@ def handle(conn):
                 elif (d["action"]=="save" and last_save and now-last_save<15) or (d["action"]=="test" and last_test and now-last_test<60):
                     message="Лимит операций. Повторите позднее."
                 else:
-                    if d["action"]=="save":last_save=now
-                    else:last_test=now
-                    busy=True;message="Операция запущена. Обновите страницу для результата."
-                    threading.Thread(target=run,args=(d,),daemon=True).start()
+                    operation_lock=open("/run/lock/aionet-mail-operation.lock","a")
+                    try:fcntl.flock(operation_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        operation_lock.close();message="Выполняется обновление службы. Повторите позднее."
+                    else:
+                        if d["action"]=="save":last_save=now
+                        else:last_test=now
+                        busy=True;message="Операция запущена. Обновите страницу для результата."
+                        threading.Thread(target=run,args=(d,operation_lock),daemon=True).start()
             answer=status()
         conn.sendall(json.dumps(answer,ensure_ascii=False).encode()+b"\n")
 def main():

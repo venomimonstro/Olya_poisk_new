@@ -17,13 +17,10 @@ install -m 0400 deploy/systemd/oly-id.service "$stage/deploy/systemd/"
 install -m 0400 deploy/nginx/aionet-public-id-{zones,routes}.conf "$stage/deploy/nginx/"
 python3 -m py_compile "$stage/scripts/"*.py
 bash -n "$stage/scripts/install_aionet_id.sh"
-# Refuse replacement while an operation runs; status is not interrupted otherwise.
-if systemctl is-active --quiet oly-mail-control.service;then
- if [[ -e /run/lock/aionet-id-install.lock ]];then
-  exec 9>/run/lock/aionet-id-install.lock
-  flock -n 9 || { echo 'Identity operation active; retry upgrade later';exit 1; }
- fi
-fi
+ # Refuse replacement during preflight, installation or a test send.
+exec 9>/run/lock/aionet-mail-operation.lock
+flock -n 9 || { echo "Mail operation active; retry upgrade later";exit 1; }
+install -d -o root -g root -m 0700 /var/lib/oly-mail-control
 systemctl stop oly-mail-control.socket oly-mail-control.service 2>/dev/null || true
 if [[ -e /opt/oly/mail-control ]];then
  [[ -d /opt/oly/mail-control && ! -L /opt/oly/mail-control ]]

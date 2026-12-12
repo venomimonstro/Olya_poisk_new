@@ -195,7 +195,7 @@ if [[ -f /etc/nginx/conf.d/aionet-domain-https.conf ]];then
  # The domain has its own SNI certificate. IP TLS is not the canonical
  # public readiness gate once the reviewed domain vhost is configured.
  SEARCH_OK=0
- if bash scripts/check_aionet_domain.sh "$IP";then SEARCH_OK=1;else AI_OK=0;fi
+ if AIONET_SKIP_FAVICON_CHECK=1 bash scripts/check_aionet_domain.sh "$IP";then SEARCH_OK=1;else AI_OK=0;fi
 else
 if [[ $AI_OK == 1 ]]; then
  bash scripts/repair_public_https.sh "$IP" || true

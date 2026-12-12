@@ -4,7 +4,9 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
 if [[ $# != 1 ]];then echo "Usage: bash scripts/upgrade_aionet.sh 45.144.177.99" >&2;exit 2;fi
-IP=$(python3 -c 'import ipaddress,sys;print(ipaddress.IPv4Address(sys.argv[1]))' "$1")
+if ! IP=$(python3 -c 'import ipaddress,sys;print(ipaddress.IPv4Address(sys.argv[1]))' "$1" 2>/dev/null);then
+ echo "Specify actual server IPv4, e.g. bash scripts/upgrade_aionet.sh 45.144.177.99" >&2;exit 2
+fi
 export PAGER=cat PSQL_PAGER=cat SYSTEMD_PAGER=cat
 exec 6>/run/lock/aionet-comprehensive-upgrade.lock
 flock -n 6 || { echo 'Comprehensive upgrade already running';exit 1; }

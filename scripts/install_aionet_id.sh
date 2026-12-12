@@ -17,7 +17,12 @@ BIN=/opt/oly/bin/oly-id
 for p in "$ZONE" "$ROUTES" "$UNIT" "$BIN";do [[ ! -L "$p" ]];done
 if [[ "${1:-}" != --from-admin ]];then go test -count=1 ./internal/identity ./internal/runtimecfg;fi
 BUILD=$(mktemp -d)
-BACKUP="/root/aionet-id-backup-$(date +%Y%m%d-%H%M%S)-$$"
+backup_base=/root
+if [[ "${1:-}" == --from-admin ]];then
+ backup_base=/var/lib/oly-mail-control
+ [[ -d "$backup_base" && ! -L "$backup_base" ]]
+fi
+BACKUP="$backup_base/aionet-id-backup-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -m 700 "$BACKUP"
 old_active=0
 if systemctl is-active --quiet oly-id.service;then old_active=1;fi
