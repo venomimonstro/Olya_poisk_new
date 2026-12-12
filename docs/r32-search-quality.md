@@ -1,0 +1,2 @@
+# R32 search quality
+Reject extreme keyword-list titles in public retrieval and ingestion. Bound displayed title to 110 runes and two lines. Known navigation brands use alias and exact-host fallback, official host priority and concise third-party subject evidence. No synthetic official result if missing from index. Existing documents are filtered at serving time, not deleted. Tests added; execute on VPS before release. Screenshot regression: seafood and auto parts for Avito. No general quality guarantee or live benchmark yet.

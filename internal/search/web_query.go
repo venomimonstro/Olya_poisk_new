@@ -108,7 +108,9 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  // Try both spellings in one bounded plan, then keep the literal fallback.
  alias:=bmwAliasPlan(raw,l);if alias==""{alias=equivalentBrandPlan(raw,l)};if alias!=""{variants=append([]string{alias},variants...)}
  
+ if brand:=navigationQuery(raw);brand!=""{host:=navigationHost(brand);if host!=""&&alias!=""{variants=append([]string{variants[0],brand+" site:"+host,brand+" site:www."+host},variants[1:]...)}}
  var firstErr error
+ var navFallback *SearchResult
  for i,q:=range variants{
   if i>=3{break}
   deadline,_:=ctx.Deadline();if i>0&&time.Until(deadline)<150*time.Millisecond{break}
@@ -119,9 +121,11 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
    if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
    if navigationQuery(raw)!=""{ /* equivalent brand spelling is not a correction */ }else if q==alias{if ws:=rankTokens(raw);len(ws)>0&&bmwTypo(ws[0])=="bmw"{out.Suggestion=strings.Split(alias," OR ")[0]}}else if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
+   if brand:=navigationQuery(raw);brand!=""{found:=false;for _,h:=range hits{if officialHost(brand,h.Host){found=true;break}};if !found{if navFallback==nil{navFallback=&out};continue}}
    return out,nil
   }
  }
+ if navFallback!=nil{return *navFallback,nil}
  if firstErr!=nil{return SearchResult{},firstErr}
  return SearchResult{},nil
 }
