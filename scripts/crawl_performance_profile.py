@@ -11,12 +11,12 @@ def profile(ram_mib,available_mib,cpus,free_gib):
     if available_mib < 300 or free_gib < 4:
         raise ValueError("Insufficient available memory or disk; no increase applied")
     if ram_mib >= 7000 and cpus >= 4 and available_mib >= 1800 and free_gib >= 25:
-        return (400000,20000,100,15,16)
+        return (400000,40000,100,15,16)
     if ram_mib >= 3500 and cpus >= 2 and available_mib >= 1000 and free_gib >= 12:
-        return (250000,12500,100,15,16)
+        return (250000,25000,100,15,16)
     if ram_mib >= 1700 and available_mib >= 500 and free_gib >= 8:
-        return (120000,6000,125,10,11)
-    return (80000,4000,200,8,9)
+        return (120000,12000,125,10,11)
+    return (80000,8000,200,8,9)
 
 def select():
     mem={}

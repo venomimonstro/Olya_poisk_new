@@ -7,7 +7,7 @@ runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/check_ru_discovery.sql -f scripts/check_ru_autoprobe.sql
 go version -m /opt/oly/bin/oly-service | grep -F "vcs.revision=$(git rev-parse HEAD)"
 install -d -m 0755 /etc/systemd/system/oly-crawl.service.d
-printf '[Service]\nEnvironment=AIONET_RU_AUTOPROBE=REVIEWED_D2_CANARY\n' > /etc/systemd/system/oly-crawl.service.d/90-ru-autoprobe.conf
+printf '[Service]\nEnvironment=AIONET_RU_AUTOPROBE=REVIEWED_D2_CANARY\nEnvironment=AIONET_RU_PROBE_SCALE=REVIEWED_4_PROBES\n' > /etc/systemd/system/oly-crawl.service.d/90-ru-autoprobe.conf
 systemctl daemon-reload
 systemctl restart oly-crawl.service
 systemctl is-active --quiet oly-crawl.service

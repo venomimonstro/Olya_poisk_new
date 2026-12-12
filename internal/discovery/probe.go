@@ -44,7 +44,7 @@ func(p Probe) Run(ctx context.Context){
   worked,e:=p.step(ctx)
   delay=20*time.Second
   if e!=nil&&ctx.Err()==nil{log.Print("discovery probe failed; lease expires safely");delay=time.Minute
-  }else if worked{delay=5*time.Second}
+  }else if worked{delay=500*time.Millisecond}
  }
 }
 func(p Probe) Step(ctx context.Context)error{_,e:=p.step(ctx);return e}

@@ -22,7 +22,7 @@ WHERE o.id=$1 AND o.allowed AND o.index_approved
 AND (SELECT count(*) FROM crawl.jobs) < c.max_retained
 AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id) < o.discovery_limit
 AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND sitemap_depth>0) < $5
-AND (SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')) < c.max_pending
+AND (SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')) < c.max_pending-least(1000,c.max_pending/20)
 AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')) < c.max_per_origin
 ON CONFLICT(origin_id,url_hash) DO NOTHING RETURNING id
 `

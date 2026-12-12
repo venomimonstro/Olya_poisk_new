@@ -97,7 +97,12 @@ func run(ctx context.Context,args []string)error{
   g,err:=resourceGovernor(c,c.Concurrency);if err!=nil{return err}
   if os.Getenv("AIONET_RU_AUTOPROBE")=="REVIEWED_D2_CANARY"{
    probeCtx,stop:=context.WithCancel(ctx);done:=make(chan struct{})
-   go func(){defer close(done);(discovery.Probe{DB:db,Remote:remote}).Run(probeCtx)}()
+   workers:=1
+   if os.Getenv("AIONET_RU_PROBE_SCALE")=="REVIEWED_4_PROBES"{workers=4}
+   go func(){defer close(done);finished:=make(chan struct{},workers)
+    for i:=0;i<workers;i++{go func(){defer func(){finished<-struct{}{}}();(discovery.Probe{DB:db,Remote:remote}).Run(probeCtx)}()}
+    for i:=0;i<workers;i++{<-finished}
+   }()
    defer func(){stop();<-done}()
   }
   e=servicerun.RunCrawlersGoverned(ctx,c.Concurrency,claimant,runner,processor,c.AdaptiveCrawl,g)

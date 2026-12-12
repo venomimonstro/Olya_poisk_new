@@ -22,7 +22,7 @@ WITH candidates AS (
 ), room AS (
  SELECT greatest(0,least(c.max_retained-(SELECT count(*) FROM crawl.jobs),
   o.discovery_limit-(SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id),
-  c.max_pending-(SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')),
+  c.max_pending-least(1000,c.max_pending/20)-(SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')),
   c.max_per_origin-(SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')))) AS n
  FROM crawl.origins o CROSS JOIN crawl.capacity c WHERE o.id=$1 AND o.allowed AND o.index_approved AND c.singleton
 )
