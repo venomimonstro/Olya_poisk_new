@@ -54,7 +54,7 @@ for n in $(seq 1 20); do
   sleep 1
 done
 curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:8080/assets/search.css -o "$BUILD/search.css"
-grep -q 'Google-like SERP layout' "$BUILD/search.css"
+grep -Fq '.serp-layout' "$BUILD/search.css"
 curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS 'http://127.0.0.1:8080/search?q=%D0%B1%D0%BC%D0%B2' -o "$BUILD/serp.html"
 grep -q 'class="result-card"' "$BUILD/serp.html" || true
 systemctl is-active --quiet "$UNIT"
