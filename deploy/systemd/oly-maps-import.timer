@@ -1,0 +1,8 @@
+[Unit]
+Description=AIONET 2GIS catalog pagination
+[Timer]
+OnBootSec=40s
+OnUnitInactiveSec=20s
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

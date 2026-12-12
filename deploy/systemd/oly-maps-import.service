@@ -1,0 +1,24 @@
+[Unit]
+Description=AIONET 2GIS authorized catalog import
+After=network-online.target
+ConditionPathExists=/etc/oly/secrets/maps/2gis_key
+[Service]
+Type=oneshot
+User=oly-source-admin
+Group=oly-source-admin
+ExecStart=/opt/oly/bin/oly-source maps-step -dsn-file /run/credentials/oly-maps-import.service/postgres_dsn -secret-file /run/credentials/oly-maps-import.service/2gis_key
+LoadCredential=postgres_dsn:/etc/oly/secrets/source-admin/postgres_dsn
+LoadCredential=2gis_key:/etc/oly/secrets/maps/2gis_key
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=/etc/oly/secrets
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=160M
+TasksMax=24
+TimeoutStartSec=75s
+Nice=8
