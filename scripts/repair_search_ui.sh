@@ -8,6 +8,8 @@ export GOTOOLCHAIN=local GOWORK=off GOENV=off CGO_ENABLED=1 GOFLAGS=-mod=readonl
 IP=""
 if [[ $# -gt 0 ]];then IP=$(python3 -c 'import ipaddress,sys;print(ipaddress.IPv4Address(sys.argv[1]))' "$1");fi
 DROP=/etc/systemd/system/oly-search.service.d/96-public-chat.conf
+CHAT_HOST="$IP"
+if [[ -f /etc/nginx/conf.d/aionet-domain-https.conf ]];then CHAT_HOST=aionet.ru;fi
 BIN=/opt/oly/bin/oly-service
 UNIT=oly-search.service
 BUILD=$(mktemp -d)
@@ -42,7 +44,7 @@ if [[ -n "$IP" && -f "$DROP" ]];then cp -a "$DROP" "$BACKUP/public-chat.conf";fi
 cp -a "$BIN" "$BACKUP/oly-service"
 if [[ -n "$IP" ]];then
  install -d -m 0755 "$(dirname "$DROP")"
- printf '[Service]\nEnvironment=AIONET_PUBLIC_CHAT_ORIGIN=https://%s\n' "$IP" > "$DROP"
+ printf '[Service]\nEnvironment=AIONET_PUBLIC_CHAT_ORIGIN=https://%s\n' "$CHAT_HOST" > "$DROP"
  systemctl daemon-reload
 fi
 install -o root -g root -m 0555 "$BUILD/oly-service" "$BIN.new"
@@ -59,11 +61,11 @@ curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS 'http://127.0.0.1:8080/
 grep -q 'class="result-card"' "$BUILD/serp.html" || true
 systemctl is-active --quiet "$UNIT"
 if [[ -n "$IP" ]];then
- grep -Fq "formaction=\"https://$IP/ai\"" "$BUILD/serp.html"
- grep -Fq "href=\"https://$IP/ai\"" "$BUILD/serp.html"
+ grep -Fq "formaction=\"https://$CHAT_HOST/ai\"" "$BUILD/serp.html"
+ grep -Fq "href=\"https://$CHAT_HOST/ai\"" "$BUILD/serp.html"
  curl --noproxy '*' --connect-timeout 2 --max-time 5 -sS -D "$BUILD/redirect" -o /dev/null "http://127.0.0.1:8080/ai?q=BMW"
  grep -Eiq "^HTTP/[0-9.]+ 303 " "$BUILD/redirect"
- grep -Fiq "Location: https://$IP/ai?q=BMW" "$BUILD/redirect"
+ grep -Fiq "Location: https://$CHAT_HOST/ai?q=BMW" "$BUILD/redirect"
 fi
 SUCCESS=1
 echo "Search UI deployed."

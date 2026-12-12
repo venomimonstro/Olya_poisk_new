@@ -57,7 +57,7 @@ func(a *App) ServeHTTP(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Security-Policy","default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
  peer,_,e:=net.SplitHostPort(r.RemoteAddr);ip:=net.ParseIP(peer)
  if e!=nil||ip==nil||!ip.IsLoopback()||r.URL.IsAbs()||r.URL.ForceQuery||len(r.URL.RawQuery)>4096{w.WriteHeader(403);return}
- public:=r.Host==strings.TrimPrefix(a.Origin,"https://")
+ public:=a.publicOrigin(r.Host)!=""
  admin:=r.Host==strings.TrimPrefix(a.AdminOrigin,"https://")
  if !public&&!admin{w.WriteHeader(403);return}
  if r.Method!="GET"&&r.Method!="POST"{w.WriteHeader(405);return}
@@ -79,7 +79,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
   id,question,err:=chatDraft(r.URL.RawQuery)
   if err!=nil{p.Message="Не удалось прочитать параметры перехода. Начните новый диалог."}else{p.ID=id;p.Question=question}
  }else{
-  if !form(w,r,a.Origin,v.CSRF){return}
+  if !form(w,r,a.publicOrigin(r.Host),v.CSRF){return}
   p.ID=r.PostForm.Get("id");p.Question=strings.TrimSpace(r.PostForm.Get("q"))
   switch r.PostForm.Get("action"){
   case "delete":

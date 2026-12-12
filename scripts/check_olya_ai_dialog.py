@@ -27,7 +27,7 @@ class ChatHTML(HTMLParser):
 
 def check(ip, paid):
     origin = "https://" + ip
-    context = ssl.create_default_context(cafile="/etc/oly/tls/ip-preview.crt")
+    context = ssl.create_default_context() if ip == "aionet.ru" else ssl.create_default_context(cafile="/etc/oly/tls/ip-preview.crt")
     cookie = ""
     def request(method, path, form=None):
         nonlocal cookie
@@ -83,7 +83,8 @@ def check(ip, paid):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("ip", type=ipaddress.IPv4Address)
+    p.add_argument("ip", help="Server IPv4 or aionet.ru")
     p.add_argument("--paid-test", action="store_true", help="Explicitly submit one billable generation; consumes guest quota")
     args = p.parse_args()
-    check(str(args.ip), args.paid_test)
+    host = args.ip if args.ip == "aionet.ru" else str(ipaddress.IPv4Address(args.ip))
+    check(host, args.paid_test)

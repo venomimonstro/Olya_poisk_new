@@ -43,7 +43,7 @@ type Dialog struct{ID,Title,Owner,Bucket string; Registered bool; Updated time.T
 type Visitor struct{Actor,Bucket,CSRF string; Registered bool; Account string; Session []byte}
 type App struct{
  DB *sql.DB
- Origin,AdminOrigin string
+ Origin,AdminOrigin,PublicDomain string
  secret [32]byte
  password [32]byte
  adminCSRF string
@@ -59,6 +59,15 @@ func New(db *sql.DB,origin,adminOrigin,password string)(*App,error){
  secret:=sha256.Sum256([]byte("aionet-chat-key-v1\x00"+password))
  mac:=hmac.New(sha256.New,secret[:]);mac.Write([]byte("aionet/chat-admin/csrf/v2"));n:=hex.EncodeToString(mac.Sum(nil))
  return &App{DB:db,Origin:origin,AdminOrigin:adminOrigin,secret:secret,password:sha256.Sum256([]byte(password)),adminCSRF:n,slots:make(chan struct{},2),active:map[string]bool{}},nil
+}
+// Configure before listening; only the reviewed AIONET public domain is accepted.
+func(a *App) SetPublicDomain(origin string)error{
+ if origin!=""&&(origin!="https://aionet.ru"||origin==a.AdminOrigin){return errors.New("invalid public chat domain")}
+ a.PublicDomain=origin;return nil
+}
+func(a *App) publicOrigin(host string)string{
+ for _,origin:=range []string{a.Origin,a.PublicDomain}{if origin!=""&&host==strings.TrimPrefix(origin,"https://"){return origin}}
+ return ""
 }
 func(a *App) hash(tag,value string)string{
  h:=hmac.New(sha256.New,a.secret[:]);h.Write([]byte(tag+"\x00"+value));return hex.EncodeToString(h.Sum(nil))

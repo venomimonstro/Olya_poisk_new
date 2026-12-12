@@ -21,6 +21,7 @@ func run(ctx context.Context)error{
  password,e:=runtimecfg.ReadSecret(*secret);if e!=nil{return e}
  db,e:=runtimecfg.OpenDB(ctx,raw,"oly_chat",false);if e!=nil{return e};defer db.Close();db.SetMaxOpenConns(4)
  app,e:=olychat.New(db,*origin,*admin,password);if e!=nil{return e}
+ if e=app.SetPublicDomain(os.Getenv("AIONET_PUBLIC_DOMAIN"));e!=nil{return e}
  l,e:=net.Listen("tcp","127.0.0.1:8092");if e!=nil{return e};defer l.Close()
  go app.RunCleanup(ctx)
  srv:=&http.Server{Handler:app,ReadHeaderTimeout:3*time.Second,ReadTimeout:8*time.Second,WriteTimeout:140*time.Second,IdleTimeout:20*time.Second,MaxHeaderBytes:8192}

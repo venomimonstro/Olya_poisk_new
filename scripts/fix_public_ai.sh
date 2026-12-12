@@ -34,7 +34,7 @@ verify(){
   curl --noproxy '*' --connect-timeout 2 --max-time 12 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -fsSL --max-redirs 2 "$base$path" -o "$BUILD/response" || return 1
   case "$path" in
     /ai|/ai\?*|/ai/\?*) grep -q 'Оля AI' "$BUILD/response" && grep -q 'name="consent"' "$BUILD/response" || return 1 ;;
-    /search\?*)  { grep -Fq 'formaction="/ai"' "$BUILD/response" || grep -Fq "formaction=\"https://$IP/ai\"" "$BUILD/response"; } || return 1 ;;
+    /search\?*)  { grep -Fq 'formaction="/ai"' "$BUILD/response" || grep -Fq "formaction=\"https://$IP/ai\"" "$BUILD/response" || { [[ -f /etc/nginx/conf.d/aionet-domain-https.conf ]] && grep -Fq 'formaction="https://aionet.ru/ai"' "$BUILD/response"; }; } || return 1 ;;
     /ai/chat.js|/ai/style.css) [[ -s "$BUILD/response" ]] && ! grep -qi '<!doctype html' "$BUILD/response" || return 1 ;;
   esac
   if [[ "$path" == '/ai?q=BMW&region=' ]];then
