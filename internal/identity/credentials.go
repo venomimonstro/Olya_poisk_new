@@ -17,46 +17,8 @@ import (
 
 var ErrDenied=errors.New("authentication denied")
 var ErrRate=errors.New("authentication rate limited")
-var localPart=regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,62}[a-z0-9]// Package identity implements email proof and opaque server-side sessions.
-// Neither OTP nor the plaintext session credential is persisted.
-package identity
-
-import (
- "crypto/hmac"
- "crypto/rand"
- "crypto/sha256"
- "encoding/base64"
- "encoding/hex"
- "errors"
- "fmt"
- "math/big"
- "regexp"
- "strings"
-)
-
-var ErrDenied=errors.New("authentication denied")
-var ErrRate=errors.New("authentication rate limited")
-)
-var domainLabel=regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?// Package identity implements email proof and opaque server-side sessions.
-// Neither OTP nor the plaintext session credential is persisted.
-package identity
-
-import (
- "crypto/hmac"
- "crypto/rand"
- "crypto/sha256"
- "encoding/base64"
- "encoding/hex"
- "errors"
- "fmt"
- "math/big"
- "regexp"
- "strings"
-)
-
-var ErrDenied=errors.New("authentication denied")
-var ErrRate=errors.New("authentication rate limited")
-)
+var localPart=regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,62}[a-z0-9]$`)
+var domainLabel=regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 var shortLocal=regexp.MustCompile(`^[a-z0-9]$`)
 var noncePattern=regexp.MustCompile(`^[a-f0-9]{32}$`)
 var codePattern=regexp.MustCompile(`^[0-9]{8}$`)
