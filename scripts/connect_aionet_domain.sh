@@ -57,7 +57,10 @@ restore(){
  if ((changed && !success));then
   set +e
   for p in "$httpconf" "$httpsconf" "$chatdrop" "$searchdrop";do
-   if [[ "$p" == "$httpconf" && "$http_verified" == 1 && ! -f "$backup/$(basename "$p")" ]];then continue;fi
+   if [[ "$p" == "$httpconf" && "$http_verified" == 1 && ! -f "$backup/$(basename "$p")" ]];then
+    install -m 0644 "$backup/domain-http.bootstrap" "$httpconf"
+    continue
+   fi
    if [[ -f "$backup/$(basename "$p")" ]];then cp -a "$backup/$(basename "$p")" "$p";else rm -f "$p";fi
   done
   if ((services_changed));then

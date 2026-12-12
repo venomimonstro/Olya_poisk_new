@@ -18,13 +18,27 @@ def profile(ram_mib,available_mib,cpus,free_gib):
         return (120000,12000,125,10,11)
     return (80000,8000,200,8,9)
 
-def select():
+def maximum_profile(ram_mib,available_mib,cpus,free_gib):
+    base=profile(ram_mib,available_mib,cpus,free_gib)
+    # Operator opt-in: raise the daily allowance, not the reviewed maximum
+    # connection/memory envelope. Counters are never reset. Retain 10%
+    # discovery share within the existing 40k absolute ceiling.
+    if base[0]==400000:
+        return (500000,40000,100,15,16)
+    if base[0]==250000:
+        return (350000,35000,100,15,16)
+    if base[0]==120000:
+        return (240000,24000,100,10,11)
+    return base
+
+def select(maximum=False):
     mem={}
     for line in pathlib.Path("/proc/meminfo").read_text().splitlines():
         if line.startswith(("MemTotal:","MemAvailable:")):
             k,v=line.split(":",1);mem[k]=int(v.split()[0])//1024
     free=min(shutil.disk_usage(p).free for p in ("/","/var/lib"))/(1<<30)
-    return profile(mem["MemTotal"],mem["MemAvailable"],len(os.sched_getaffinity(0)),free)
+    choose=maximum_profile if maximum else profile
+    return choose(mem["MemTotal"],mem["MemAvailable"],len(os.sched_getaffinity(0)),free)
 
 def update(path,changes):
     p=pathlib.Path(path)
@@ -42,8 +56,8 @@ def update(path,changes):
         if os.path.exists(name):os.unlink(name)
 
 if __name__=="__main__":
-    if sys.argv[1:]==["select"]:
-        print(*select())
+    if sys.argv[1:] in (["select"],["select","--max"]):
+        print(*select(maximum=len(sys.argv)==3))
     elif len(sys.argv)==4 and sys.argv[1]=="apply":
         crawl,fetch=map(int,sys.argv[2:])
         if not 1<=crawl<fetch<=16:raise ValueError("Invalid concurrency")
