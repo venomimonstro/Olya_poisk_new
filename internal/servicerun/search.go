@@ -96,7 +96,7 @@ func RunSearch(ctx context.Context,db *sql.DB,cfg SearchConfig)error{
  if cfg.AIDB!=nil{a,e:=ai.NewWeb(cfg.AIDB,ai.Service{Search:engine,Policy:r,Budget:ai.PostgresBudget{DB:cfg.AIDB},Provider:cfg.AIProvider},cfg.AIOrigin);if e!=nil{return e};mux.Handle("/workspace/ai",a)}
  var observer *wordstat.Observer
  if cfg.WordstatDB!=nil{ws:=wordstat.Store{DB:cfg.WordstatDB};observer=wordstat.NewObserver(ws.Observe);handler.SetObserver(observer.Observe);mux.Handle("/keystat",ws.Handler());mux.HandleFunc("/wordstat",func(w http.ResponseWriter,r *http.Request){if r.Method!="GET"||len(r.URL.RawQuery)>1024{w.WriteHeader(400);return};target:="/keystat";if r.URL.RawQuery!=""{target+="?"+r.URL.RawQuery};http.Redirect(w,r,target,303)})}
- if cfg.MapsDB!=nil{m,e:=maps.NewWeb(maps.Searcher{DB:cfg.MapsDB},cfg.MapsTiles,cfg.MapsAttribution);if e!=nil{return e};handler.EnableMaps();mux.Handle("/maps",m);mux.Handle("/assets/maps.js",m);mux.Handle("/assets/maps.css",m)}
+ {m,e:=maps.NewWeb(maps.Searcher{DB:db},cfg.MapsTiles,cfg.MapsAttribution);if e!=nil{return e};handler.EnableMaps();mux.Handle("/maps",m);mux.Handle("/assets/maps.js",m);mux.Handle("/assets/maps.css",m)}
  mux.Handle("/internal/search-stats",handler.StatsHandler())
  mux.Handle("/",handler)
  server:=&http.Server{Handler:projectstats.New("search").Wrap(websearch.EdgeGate(mux,cfg.Beta)),ReadHeaderTimeout:2*time.Second,ReadTimeout:5*time.Second,WriteTimeout:5*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10}
