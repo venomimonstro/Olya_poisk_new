@@ -21,6 +21,8 @@ func(s Store) RequeueDue(ctx context.Context)(bool,error){
  if e=tx.QueryRowContext(ctx,"SELECT max_pending,max_per_origin FROM crawl.capacity WHERE singleton").Scan(&global,&perOrigin);e!=nil{return false,e}
  var pending int
  if e=tx.QueryRowContext(ctx,"SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')").Scan(&pending);e!=nil{return false,e}
+ // Keep the same bounded root headroom as automatic inner discovery.
+ global-=rootHeadroom(global)
  if pending>=global{return false,nil}
  var origin int64
  e=tx.QueryRowContext(ctx,`
@@ -65,6 +67,7 @@ func(s Store) RequeueBatch(ctx context.Context,limit int)(int64,error){
  if e=tx.QueryRowContext(ctx,"SELECT max_pending,max_per_origin FROM crawl.capacity WHERE singleton").Scan(&global,&perOrigin);e!=nil{return 0,e}
  var pending int
  if e=tx.QueryRowContext(ctx,"SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')").Scan(&pending);e!=nil{return 0,e}
+ global-=rootHeadroom(global)
  if pending>=global{return 0,nil}
  if global-pending<limit{limit=global-pending}
  var origin int64
@@ -99,3 +102,6 @@ func(s Store) RequeueBatch(ctx context.Context,limit int)(int64,error){
  if e!=nil{return 0,e};n,e:=result.RowsAffected();if e!=nil||n<0||n>int64(limit){return 0,errors.New("invalid refresh batch acknowledgment")}
  if e=tx.Commit();e!=nil{return 0,e};return n,nil
 }
+
+// Preserve capacity for newly approved domains. Never reserve more than 5%.
+func rootHeadroom(max int)int{if max<=0{return 0};n:=max/20;if n>1000{return 1000};return n}
