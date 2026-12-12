@@ -58,7 +58,7 @@ type adminPage struct{CSRF,Message,SearchURL string;Sources []Source;Selected *S
 var adminCSS string
 //go:embed admin.js
 var adminJS string
-var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"><script defer src="/admin.js"></script></head><body><header><h1>AIONET <span>CONTROL CENTER</span></h1><p>Управление поисковой системой</p></header><main><p>Управление источниками, индексацией и интеграциями. Добавленные оператором сайты можно допустить и поставить в очередь одним действием.</p><nav><a href="/">Источники</a><a href="/#candidate-import">Импорт рейтинга</a><a href="/index-stats">Статистика индекса</a><a href="/diagnostic-report">Отчёт диагностики</a><a href="/project">Аналитика проекта</a><a href="/project-settings">Настройки / скрипты</a><a href="/mail-settings">Почта / SMTP</a><a href="/status">Обзор</a><a href="/ranking">Ранжирование</a><a href="/ai-admin">Оля AI / Polza AI</a><a href="/ai-admin/history">Диалоги AI</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a><a href="/safety">Стоп-лист</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
+var adminLayout=template.Must(template.New("admin").Parse(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIONET — Управление</title><link rel="stylesheet" href="/admin.css"><script defer src="/admin.js"></script></head><body><header><h1>AIONET <span>CONTROL CENTER</span></h1><p>Управление поисковой системой</p></header><main><p>Управление источниками, индексацией и интеграциями. Добавленные оператором сайты можно допустить и поставить в очередь одним действием.</p><nav><a href="/">Источники</a><a href="/#candidate-import">Импорт рейтинга</a><a href="/index-stats">Статистика индекса</a><a href="/maps-admin">Карты / 2ГИС</a><a href="/diagnostic-report">Отчёт диагностики</a><a href="/project">Аналитика проекта</a><a href="/project-settings">Настройки / скрипты</a><a href="/mail-settings">Почта / SMTP</a><a href="/status">Обзор</a><a href="/ranking">Ранжирование</a><a href="/ai-admin">Оля AI / Polza AI</a><a href="/ai-admin/history">Диалоги AI</a><a href="/reviews">Заявки Webmaster</a><a href="/ops">Инфраструктура</a><a href="/safety">Стоп-лист</a> <a href="{{.SearchURL}}" target="_blank" rel="noopener noreferrer">Открыть поиск</a></nav>{{if .Message}}<p class="notice" role="status">{{.Message}}</p>{{end}}
 {{if .Selected}}{{$s:=.Selected}}<h2>{{$s.Origin}}</h2><p>ID {{$s.ID}} · версия {{$s.PolicyVersion}} · лимит {{$s.DiscoveryLimit}} · разрешён: {{$s.Allowed}} / индекс: {{$s.IndexApproved}}</p>
 <form method="post" action="/policy"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>Лимит <input type="number" name="limit" min="1" max="10000" value="{{$s.DiscoveryLimit}}" required></label><label>Основание <input name="reason" maxlength="1024" value="Проверено оператором" required></label><label><input type="checkbox" name="reviewed" value="yes">Сайт проверен, обход и индексирование разрешены</label><button name="action" value="approve">Разрешить и запустить индексирование</button><button name="action" value="revoke">Заблокировать сайт / исключить из выдачи</button></form>
 {{if and $s.Allowed $s.IndexApproved}}<h3>Добавить задание</h3><form method="post" action="/seed"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$s.ID}}"><input type="hidden" name="version" value="{{$s.PolicyVersion}}"><label>URL <input name="url" type="url" value="{{$s.Origin}}/" maxlength="1024" required></label><label>Тип <select name="kind"><option value="page">HTML</option><option value="sitemap">Sitemap XML / XML.GZ</option></select></label><label>Основание <input name="reason" maxlength="1024" required></label><button>В очередь</button></form>{{end}}
@@ -94,7 +94,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   w.Header().Del("Content-Security-Policy");h.chatProxy.ServeHTTP(w,r);return
  }
  select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.WriteHeader(429);return}
- timeout:=8*time.Second;if r.Method=="POST"&&(r.URL.Path=="/bulk"||r.URL.Path=="/import"||r.URL.Path=="/candidate-import"||r.URL.Path=="/catalog-html"){timeout=45*time.Second};ctx,cancel:=context.WithTimeout(r.Context(),timeout);defer cancel()
+ timeout:=8*time.Second;if r.Method=="POST"&&(r.URL.Path=="/bulk"||r.URL.Path=="/import"||r.URL.Path=="/candidate-import"||r.URL.Path=="/maps-admin"||r.URL.Path=="/catalog-html"){timeout=45*time.Second};ctx,cancel:=context.WithTimeout(r.Context(),timeout);defer cancel()
  searchURL:="http://127.0.0.1:8080/";if h.proxyOrigin!=""{if u,e:=url.Parse(h.proxyOrigin);e==nil{searchURL="http://"+u.Hostname()+"/"}}
  page:=adminPage{CSRF:h.csrf,SearchURL:searchURL}
  var e error
@@ -103,7 +103,7 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   if r.URL.RawQuery!=""||r.URL.ForceQuery||len(r.Header.Values("Origin"))!=1||r.Header.Get("Origin")!=origin{http.Error(w,"Недопустимый источник формы. Откройте админку по настроенному HTTPS-адресу.",403);return}
   if r.URL.Path=="/catalog-html"{h.importCatalogHTML(w,r,ctx);return}
   media,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||media!="application/x-www-form-urlencoded"||r.Header.Get("Content-Encoding")!=""{w.WriteHeader(415);return}
-  bodyLimit:=int64(128<<10);if r.URL.Path=="/import"||r.URL.Path=="/candidate-import"{bodyLimit=800<<10};r.Body=http.MaxBytesReader(w,r.Body,bodyLimit)
+  bodyLimit:=int64(128<<10);if r.URL.Path=="/import"||r.URL.Path=="/candidate-import"||r.URL.Path=="/maps-admin"{bodyLimit=800<<10};r.Body=http.MaxBytesReader(w,r.Body,bodyLimit)
   if err:=r.ParseForm();err!=nil{log.Printf("admin form parse failure: path=%q",r.URL.Path);http.Error(w,"Не удалось прочитать форму. Проверьте размер и формат запроса.",400);return}
   if len(r.PostForm["csrf"])!=1{log.Printf("admin csrf missing or duplicated: path=%q",r.URL.Path);http.Error(w,"В форме отсутствует защитный токен. Откройте раздел Источники заново.",403);return}
   if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")),[]byte(h.csrf))!=1{log.Printf("admin csrf mismatch: path=%q",r.URL.Path);http.Error(w,"Токен прежней версии или другого пароля. Откройте админку заново (Ctrl+F5) один раз.",403);return}
@@ -143,6 +143,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
    n,err:=intParam(get("page"));if err!=nil||n<1||n>2000{w.WriteHeader(400);return}
    if err=importCatalogSnapshot(ctx,h.store,catalogDir,int(n),get("snapshot"));err!=nil{log.Printf("catalog snapshot: %v",err);http.Error(w,"Не удалось импортировать снимок. Проверьте ссылки, номер страницы и отсутствие повтора.",409);return}
    http.Redirect(w,r,"/",303);return
+  case "/maps-admin":
+   h.mapsOperation(w,r,ctx);return
   case "/candidate-import":
    h.importRatingCandidates(w,r,ctx);return
   case "/import":
@@ -200,6 +202,8 @@ func(h *Admin) ServeHTTP(w http.ResponseWriter,r *http.Request){
   switch r.URL.Path{
   case "/diagnostic-report":
    if len(q)!=0{w.WriteHeader(400);return};serveDiagnosticReport(w);return
+  case "/maps-admin":
+   if len(q)!=0{w.WriteHeader(400);return};h.serveMapsAdmin(w,ctx);return
   case "/index-stats":
    if len(q)!=0{w.WriteHeader(400);return};h.serveIndexFunnel(w,ctx);return
   case "/project":

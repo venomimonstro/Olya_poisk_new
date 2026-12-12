@@ -39,6 +39,11 @@ runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=
 python3 scripts/check_index_funnel_ui.py "$IP" || rc=1
 echo '=== PROJECT ANALYTICS AND KEYSTAT ==='
 if bash scripts/install_project_analytics.sh "$IP";then echo 'PROJECT: PASS';else rc=1;fi
+echo '=== AIONET MAPS ==='
+install -m 0644 deploy/systemd/oly-maps-import.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now oly-maps-import.timer || rc=1
+bash scripts/check_maps.sh "$IP" || rc=1
 echo '=== CRAWLER MAXIMUM PROFILE ==='
 if bash scripts/enable_crawl_performance.sh --max;then echo 'PERFORMANCE: PASS';else rc=1;fi
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/free_discovery_headroom.sql || rc=1

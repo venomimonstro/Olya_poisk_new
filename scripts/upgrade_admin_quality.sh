@@ -71,7 +71,7 @@ python3 -m unittest discover -s scripts -p test_crawl_performance_profile.py
 if command -v node >/dev/null;then node extensions/liveinternet-aionet/parser.test.cjs;fi
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
 run_go_tests(){
- go test -json -count=1 -tags olyzstd ./internal/maps ./internal/business ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/fetchrpc ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
+ go test -json -count=1 -tags olyzstd ./internal/maps ./internal/mapsimport ./internal/business ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/fetchrpc ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
 }
 if [[ -n "${AIONET_DIAGNOSTIC_RUN:-}" ]];then
  run_go_tests > "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" 2>&1 || { echo "Go tests failed: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl";python3 scripts/summarize_go_failures.py "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" || true;exit 1; }

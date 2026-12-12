@@ -18,3 +18,5 @@ body{font-size:14px}header{padding:20px max(24px,5vw);background:#14263f;color:#
 #candidate-import progress{width:100%;height:12px;accent-color:var(--blue)}.catalog-panel+section{margin-top:18px}nav{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0 12px}nav a{border-radius:8px}.index-tiles section{margin:0}.bulk-form{overflow:auto}.bulk-tools{position:sticky;left:0}.source-filters{position:sticky;left:0}.catalog-panel summary{padding:6px 0}.tiles{margin-bottom:16px}@media(max-width:720px){nav{position:static}.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tiles strong{font-size:20px}.tiles section{padding:10px}.bulk-tools{position:static}}
 
 .global-source-filter{margin:10px 0 18px;align-items:end}.global-source-filter label:first-child{flex:1;min-width:min(280px,100%)}.global-source-filter label:first-child input{width:100%}.global-source-filter a{padding:9px}.bulk-tools button[value=block_selected]{background:#a52939}
+
+#maps-file-form~progress{width:100%;height:12px;accent-color:#1566d9}#maps-file-form select{max-width:300px}

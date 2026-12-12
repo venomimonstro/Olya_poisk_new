@@ -118,3 +118,33 @@
   finally{busy=false;file.disabled=start.disabled=false}
  });
 })();
+
+;(()=>{
+ const f=document.getElementById("maps-file-form");if(!f)return;
+ const file=document.getElementById("maps-file"),progress=document.getElementById("maps-progress"),status=document.getElementById("maps-import-status");
+ let running=false,paused=false;
+ document.getElementById("maps-stop").onclick=()=>{paused=true;status.textContent="Пауза после пакета"};
+ f.addEventListener("submit",async e=>{
+  e.preventDefault();if(running||!file.files.length)return;
+  const input=file.files[0];if(input.size>64*1024*1024){status.textContent="Разделите файл на части до 64 МиБ.";return}
+  running=true;paused=false;
+  const buttons=[...f.querySelectorAll("button[type=submit],button:not([type])")];for(const b of buttons)b.disabled=true;
+  try{
+   const buf=await input.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buf)),x=>x.toString(16).padStart(2,"0")).join("");
+   const rows=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buf));if(!Array.isArray(rows)||rows.length===0)throw Error("Нужен непустой JSON-массив");
+   const params={id:f.elements.id.value,city:f.elements.city.value,category:f.elements.category.value};const key="aionet-map-file:"+hash+":"+params.id+":"+params.city+":"+params.category;
+   let saved;try{saved=JSON.parse(localStorage.getItem(key)||"null")}catch{}
+   let j=saved&&saved.offset>=0&&saved.offset<=rows.length?saved:{offset:0,imported:0,discovered:0};progress.max=rows.length;progress.value=j.offset;
+   while(j.offset<rows.length&&!paused){
+    let n=Math.min(50,rows.length-j.offset),body;
+    while(n){body=new URLSearchParams({csrf:f.elements.csrf.value,action:"import",...params,rows:JSON.stringify(rows.slice(j.offset,j.offset+n))});if(new TextEncoder().encode(body.toString()).length<=600000)break;n=Math.floor(n/2)}
+    if(!n)throw Error("Слишком большая запись");
+    const r=await fetch("/maps-admin",{method:"POST",body,credentials:"same-origin",signal:AbortSignal.timeout(55000)});if(!r.ok)throw Error("HTTP "+r.status);
+    const v=await r.json();if(v.scanned!==n||!Number.isInteger(v.imported)||v.imported<0||v.imported>n||!Number.isInteger(v.discovered)||v.discovered<0||v.discovered>v.imported)throw Error("Некорректное подтверждение");
+    j.offset+=n;j.imported+=v.imported;j.discovered+=v.discovered;localStorage.setItem(key,JSON.stringify(j));progress.value=j.offset;status.textContent="Обработано "+j.offset+" / "+rows.length+" · импортировано "+j.imported+" · новых доменов "+j.discovered;
+   }
+   status.textContent+=(paused?" · Пауза: выберите тот же файл для продолжения":" · Завершено");
+  }catch(err){status.textContent="Остановлено: "+err.message+". Повторите с тем же файлом."}
+  finally{running=false;for(const b of buttons)b.disabled=false}
+ });
+})();
