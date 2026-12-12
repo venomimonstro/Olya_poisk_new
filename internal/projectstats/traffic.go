@@ -31,7 +31,7 @@ func New(service string)*Counter{
 }
 func route(r *http.Request,service string)string{
  if service=="chat"{if r.URL.Path=="/ai"&&(r.Method=="GET"||r.Method=="POST"){return "ai"};return ""}
- if r.Method!="GET"{return ""}
+ if r.Method!="GET"||len(r.URL.RawQuery)>4096{return ""}
  switch r.URL.Path{case "/":return "home";case "/search":if r.URL.Query().Get("type")=="products"{return "products"};return "search"
  case "/keystat":return "keystat";case "/maps":return "maps";case "/business":return "business";case "/help","/about","/privacy","/account":return "info"}
  return ""

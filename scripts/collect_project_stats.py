@@ -28,6 +28,7 @@ WHERE day BETWEEN (now() AT TIME ZONE 'UTC')::date-1 AND (now() AT TIME ZONE 'UT
 ON CONFLICT(day,instance,service,route,device,channel) DO UPDATE SET
 requests=greatest(project.traffic.requests,excluded.requests),views=greatest(project.traffic.views,excluded.views),errors=greatest(project.traffic.errors,excluded.errors);
 DELETE FROM project.traffic WHERE day<(now() AT TIME ZONE 'UTC')::date-90;
+DELETE FROM wordstat.daily WHERE day<(now() AT TIME ZONE 'UTC')::date-90;
 INSERT INTO project.index_daily(day,sampled_at,stats)
 SELECT (now() AT TIME ZONE 'UTC')::date,clock_timestamp(),jsonb_build_object(
  'sites',v.sites,'approved',v.approved,'pages',v.pages,

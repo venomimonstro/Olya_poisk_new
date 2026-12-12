@@ -10,3 +10,10 @@ func TestCoverageAlwaysVisible(t *testing.T){
  if ready&&!strings.Contains(w.Body.String(),">1144<"){t.Fatal("missing count")}
  }
 }
+
+func TestCoverageDiscoveryNotInflated(t *testing.T){
+ c:=&IndexCoverage{};c.value.Store(&CoverageSnapshot{Sites:36138,Approved:36101,Pages:52936,Observed:time.Now(),Discovery:&DiscoveryProgress{Candidates:1007200,PublishedSites:18940,Observed:time.Now()}})
+ got:=c.Get();if got.Sites!=36138||got.Discovery==nil||got.Discovery.Candidates!=1007200{t.Fatal(got)}
+ c.value.Store(&CoverageSnapshot{Observed:time.Now().Add(-20*time.Minute),Discovery:&DiscoveryProgress{Observed:time.Now().Add(-20*time.Minute)}})
+ if v:=c.Get();!v.Stale||v.Discovery!=nil{t.Fatal(v)}
+}
