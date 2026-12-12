@@ -41,11 +41,16 @@ func(s Store) CommitApprovedWithLinks(ctx context.Context,j Job,in document.Inpu
  return s.CommitProfiled(ctx,j,in,etag,links,nil,nil)
 }
 func(s Store) CommitProfiled(ctx context.Context,j Job,in document.Input,etag string,links []string,headers http.Header,template []byte)(Receipt,error){
+ p,e:=document.Prepare(in);if e!=nil{return Receipt{},e}
+ return s.commitPreparedProfiled(ctx,j,p,etag,links,headers,template)
+}
+// Package-private: only the trusted Processor may reuse an already prepared
+// input. Public Store entry points always validate/prepare their own input.
+func(s Store) commitPreparedProfiled(ctx context.Context,j Job,p document.Prepared,etag string,links []string,headers http.Header,template []byte)(Receipt,error){
  var out Receipt
  if etag!=""&&!fetch.StrongETag(etag){return out,ErrRejected}
  origin,e:=validate(j);if e!=nil{return out,e}
  if s.DB==nil||s.Codec==nil{return out,errors.New("ingestion unavailable")}
- p,e:=document.Prepare(in);if e!=nil{return out,e}
  tx,e:=s.DB.BeginTx(ctx,&sql.TxOptions{Isolation:sql.LevelReadCommitted});if e!=nil{return out,e};defer tx.Rollback()
  // Serialize against policy updates and lease selection before locking the job.
  var actualOrigin string;var allowed bool;var originPolicy int64

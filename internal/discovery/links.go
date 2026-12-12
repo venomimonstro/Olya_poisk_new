@@ -43,7 +43,7 @@ func SelectAdaptive(source string,links []string,known map[string]bool,hints Rou
   if base.Path==""||base.Path=="/"{for i:=PerDocument-1;i<len(choices);i++{if u,e:=url.Parse(choices[i].url);e==nil&&isContactRoute(u.Path){best=i;break}}}
   choices[PerDocument-1]=choices[best];choices=choices[:PerDocument]
  }
- out:=make([]string,0,len(choices));for _,c:=range choices{out=append(out,c.url)};return out
+ out:=make([]string,0,len(choices));for _,c:=range choices{out=append(out,c.url)};return hints.LimitNoise(out)
 }
 func plausible(u *url.URL)bool{
  // Conservative automatic expansion only. Explicit operator seeds may

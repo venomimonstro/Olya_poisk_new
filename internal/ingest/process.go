@@ -90,7 +90,9 @@ func(p Processor) ProcessTrusted(ctx context.Context,j Job,o crawlrun.Observatio
   return ProcessResult{Outcome:crawlrun.QualityRejected,QualityReason:reason},nil
  }
  var receipt Receipt
- if c,ok:=p.Store.(ProfileCommitter);ok{receipt,e=c.CommitProfiled(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links,o.Header,extracted.TemplateHash)}else if c,ok:=p.Store.(LinkCommitter);ok{receipt,e=c.CommitApprovedWithLinks(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links)}else if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
+ if c,ok:=p.Store.(interface{commitPreparedProfiled(context.Context,Job,document.Prepared,string,[]string,http.Header,[]byte)(Receipt,error)});ok{
+  receipt,e=c.commitPreparedProfiled(ctx,j,prepared,fetch.ResponseETag(o.Header),extracted.Links,o.Header,extracted.TemplateHash)
+ }else if c,ok:=p.Store.(ProfileCommitter);ok{receipt,e=c.CommitProfiled(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links,o.Header,extracted.TemplateHash)}else if c,ok:=p.Store.(LinkCommitter);ok{receipt,e=c.CommitApprovedWithLinks(ctx,j,extracted.Input,fetch.ResponseETag(o.Header),extracted.Links)}else if c,ok:=p.Store.(ConditionalCommitter);ok{receipt,e=c.CommitApprovedWithETag(ctx,j,extracted.Input,fetch.ResponseETag(o.Header))}else{receipt,e=p.Store.CommitApproved(ctx,j,extracted.Input)}
  if e!=nil{return ProcessResult{},e}
  result.Receipt=&receipt
  result.Links=extracted.Links

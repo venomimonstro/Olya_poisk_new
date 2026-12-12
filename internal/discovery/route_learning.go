@@ -36,7 +36,7 @@ func LearnRoutes(obs []RouteObservation)RouteHints{
  }
  for k,c:=range stats{
   if c.total<6{continue}
-  if c.bad*100>=c.total*60{out[k]=-8}else if c.total>=8&&c.bad*100<=c.total*15{out[k]=3}
+  if c.total>=10&&c.bad*100>=c.total*90{out[k]=-12}else if c.bad*100>=c.total*60{out[k]=-8}else if c.total>=8&&c.bad*100<=c.total*15{out[k]=3}
  }
  return out
 }
@@ -51,5 +51,15 @@ func(h RouteHints)Order(urls []string)[]string{
  if len(h)==0||len(urls)<3{return urls}
  out:=append([]string(nil),urls...)
  sort.SliceStable(out[:len(out)-1],func(i,j int)bool{return h.Adjustment(out[i])>h.Adjustment(out[j])})
+ return out
+}
+
+// Limit automatic amplification only after strong same-origin evidence.
+// Keep one sample per heavily polluted route in each discovery batch,
+// never ban the host, explicit seeds, or existing queued URLs.
+func(h RouteHints) LimitNoise(urls []string)[]string{
+ if len(h)==0{return urls}
+ seen:=map[string]bool{};out:=make([]string,0,len(urls))
+ for _,u:=range urls{k:=RouteKey(u);if k!=""&&h[k]<=-12{if seen[k]{continue};seen[k]=true};out=append(out,u)}
  return out
 }

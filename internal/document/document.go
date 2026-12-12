@@ -46,8 +46,9 @@ var canonicalDigest=regexp.MustCompile("^[0-9a-f]{64}$")
 var templateExpr=regexp.MustCompile(`\{\{[^{}]{0,256}\}\}`)
 func clean(s string,limit int)(string,error){
  if !utf8.ValidString(s)||len(s)>limit{return "",errors.New("invalid text or size")}
- s=templateExpr.ReplaceAllString(s," ")
+ if strings.Contains(s,"{{"){s=templateExpr.ReplaceAllString(s," ")}
  var b strings.Builder
+ b.Grow(len(s))
  gap:=false
  for _,r:=range s{
   if unicode.IsSpace(r)||unicode.IsControl(r){gap=b.Len()>0;continue}

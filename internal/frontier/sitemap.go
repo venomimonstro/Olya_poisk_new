@@ -4,6 +4,7 @@ import (
  "context"
  "crypto/sha256"
  "database/sql"
+ "encoding/json"
  "errors"
  "time"
 
@@ -14,28 +15,34 @@ import (
 )
 
 // All map admissions hold the same capacity lock as ordinary admissions.
-const admitMapSQL=`
+const admitMapsBatchSQL=`
+WITH candidates AS (
+ SELECT value AS url,sha256(convert_to(value,'UTF8')) AS hash,ordinality AS pos
+ FROM jsonb_array_elements_text($2::jsonb) WITH ORDINALITY
+), unique_urls AS (
+ SELECT DISTINCT ON (hash) url,hash,pos FROM candidates ORDER BY hash,pos
+), room AS (
+ SELECT greatest(0,least(c.max_retained-(SELECT count(*) FROM crawl.jobs),
+ o.discovery_limit-(SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id),
+ $4::integer-(SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND sitemap_depth>0),
+ c.max_pending-least(1000,c.max_pending/20)-(SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')),
+ c.max_per_origin-(SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')))) AS n
+ FROM crawl.origins o CROSS JOIN crawl.capacity c
+ WHERE o.id=$1 AND o.allowed AND o.index_approved AND c.singleton
+)
 INSERT INTO crawl.jobs(origin_id,url,url_hash,priority,due_at,sitemap_depth)
-SELECT o.id,$2,$3,260,clock_timestamp(),$4
-FROM crawl.origins o CROSS JOIN crawl.capacity c
-WHERE o.id=$1 AND o.allowed AND o.index_approved
-AND (SELECT count(*) FROM crawl.jobs) < c.max_retained
-AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id) < o.discovery_limit
-AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND sitemap_depth>0) < $5
-AND (SELECT count(*) FROM crawl.jobs WHERE state IN ('queued','leased')) < c.max_pending-least(1000,c.max_pending/20)
-AND (SELECT count(*) FROM crawl.jobs WHERE origin_id=o.id AND state IN ('queued','leased')) < c.max_per_origin
-ON CONFLICT(origin_id,url_hash) DO NOTHING RETURNING id
+SELECT $1,u.url,u.hash,260,clock_timestamp(),$3 FROM unique_urls u
+WHERE NOT EXISTS(SELECT 1 FROM crawl.jobs j WHERE j.origin_id=$1 AND j.url_hash=u.hash)
+ORDER BY u.pos LIMIT coalesce((SELECT n FROM room),0)
+ON CONFLICT(origin_id,url_hash) DO NOTHING
 `
-
 func admitMaps(ctx context.Context,tx *sql.Tx,originID int64,depth int,maps []string)(int,error){
- if depth<1||depth>sitemap.MaxDepth||len(maps)>sitemap.MaxChildren{return 0,ErrLease}
- count:=0
- for _,u:=range maps{
-  hash:=sha256.Sum256([]byte(u));var id int64
-  e:=tx.QueryRowContext(ctx,admitMapSQL,originID,u,hash[:],depth,sitemap.MaxMapsPerOrigin).Scan(&id)
-  if errors.Is(e,sql.ErrNoRows){continue};if e!=nil{return 0,e};count++
- }
- return count,nil
+ if tx==nil||originID<1||depth<1||depth>sitemap.MaxDepth||len(maps)>sitemap.MaxChildren{return 0,ErrLease}
+ if len(maps)==0{return 0,nil}
+ raw,e:=json.Marshal(maps);if e!=nil||len(raw)>64<<10{return 0,ErrLease}
+ result,e:=tx.ExecContext(ctx,admitMapsBatchSQL,originID,string(raw),depth,sitemap.MaxMapsPerOrigin);if e!=nil{return 0,e}
+ n,e:=result.RowsAffected();if e!=nil||n<0||n>int64(len(maps)){return 0,errors.New("invalid sitemap admission acknowledgment")}
+ return int(n),nil
 }
 
 // CompleteSitemap never touches corpus tables. Parse outside the transaction;
@@ -81,7 +88,7 @@ func(s Store) CompleteSitemap(ctx context.Context,l crawlrun.Lease,o crawlrun.Ob
   fresh:=make([]string,0,len(plan.Pages));for _,u:=range plan.Pages{if !known[u]{fresh=append(fresh,u)}}
   var hints discovery.RouteHints
   if len(fresh)>0{hints,err=routeHints(ctx,tx,l.OriginID,l.PolicyVersion);if err!=nil{return err}}
-  fresh=hints.Order(fresh)
+  fresh=hints.LimitNoise(hints.Order(fresh))
   if s.BatchDiscovery{n,err:=admitPagesBatchWithHints(ctx,tx,l.OriginID,origin,fresh,hints);if err!=nil{return err};inserted+=n}else{
   for _,u:=range fresh{
    hash:=sha256.Sum256([]byte(u));var id int64

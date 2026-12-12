@@ -45,6 +45,30 @@ func attr(t html.Token,key string)string{
  for _,a:=range t.Attr{if a.Namespace==""&&a.Key==key{return a.Val}}
  return ""
 }
+// Read only attributes used by the extractor. The tokenizer still scans
+// all HTML and all policy metadata, but never materializes arbitrary inline
+// styles, event handlers, framework data attributes or skipped subtree attrs.
+// TagAttr unescapes values exactly as Token does; keep the first duplicate
+// attribute in source order, as attr did previously.
+func relevantToken(z *html.Tokenizer,tag string,more bool,inBody,skipped bool)html.Token{
+ t:=html.Token{Data:tag}
+ chrome:=false
+ if inBody&&!skipped{switch tag{case "div","section","span","ul","ol","dialog":chrome=true}}
+ if tag!="meta"&&(skipped||!chrome&&tag!="a"&&tag!="link"&&tag!="script"){return t}
+ for more{
+  key,value,next:=z.TagAttr();more=next
+  keep:=false
+  switch tag{
+  case "meta":switch string(key){case "name","content","charset","http-equiv":keep=true}
+  case "a":switch string(key){case "rel","href":keep=true}
+  case "link":switch string(key){case "rel","href":keep=true}
+  case "script":switch string(key){case "type","src":keep=true}
+  default:if chrome{switch string(key){case "hidden","aria-hidden","role","class","id":keep=true}}
+  }
+  if keep{t.Attr=append(t.Attr,html.Attribute{Key:string(key),Val:string(value)})}
+ }
+ return t
+}
 func hasWord(s,w string)bool{for _,v:=range strings.Fields(strings.ToLower(s)){if v==w{return true}};return false}
 func appendText(b *strings.Builder,s string,max int){
  if b.Len()>=max{return}
@@ -127,7 +151,7 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
   }
   switch kind{
   case html.StartTagToken,html.SelfClosingTagToken:
-   t:=z.Token();tag:=t.Data
+   name,more:=z.TagName();tag:=string(name);t:=relevantToken(z,tag,more,inBody,len(skip)>0)
    // Inspect metadata independently of body extraction. Any recognized
    // restrictive robots product directive is conservatively respected.
    if tag=="meta"{
@@ -174,13 +198,13 @@ func Extract(raw []byte,headers http.Header,source string)(Result,error){
     }
    }
   case html.EndTagToken:
-   t:=z.Token();if len(skip)>0{if t.Data==skip[len(skip)-1]{
-    if ldActive&&t.Data=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
+   name,_:=z.TagName();tag:=string(name);if len(skip)>0{if tag==skip[len(skip)-1]{
+    if ldActive&&tag=="script"&&len(skip)==1{if ldOverflow{structured.Add(nil)}else{structured.Add(ld.Bytes())};ldActive=false;ld.Reset()}
     skip=skip[:len(skip)-1]
    };continue}
-   if t.Data=="p"||t.Data=="body"||t.Data=="main"||t.Data=="article"{finishParagraph()}
-   if inBody{switch t.Data{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "header":if len(headerChrome)>0{if headerChrome[len(headerChrome)-1]&&chromeDepth>0{chromeDepth--};headerChrome=headerChrome[:len(headerChrome)-1]}else{balanced=false};case "nav","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
-   if t.Data=="title"{inTitle=false};if t.Data=="body"{inBody=false;heading=""};if t.Data==heading{v:=strings.TrimSpace(headingText.String());if v!=""{if headings.Len()>0&&headings.Len()+2<document.MaxHeadings{headings.WriteString(" |")};appendText(&headings,v,document.MaxHeadings);if heading=="h1"&&firstHeading.Len()==0{appendText(&firstHeading,v,8192)}};heading="";headingText.Reset()}
+   if tag=="p"||tag=="body"||tag=="main"||tag=="article"{finishParagraph()}
+   if inBody{switch tag{case "main","article":if mainDepth>0{mainDepth--}else{balanced=false};case "header":if len(headerChrome)>0{if headerChrome[len(headerChrome)-1]&&chromeDepth>0{chromeDepth--};headerChrome=headerChrome[:len(headerChrome)-1]}else{balanced=false};case "nav","footer","aside":if chromeDepth>0{chromeDepth--}else{balanced=false}}}
+   if tag=="title"{inTitle=false};if tag=="body"{inBody=false;heading=""};if tag==heading{v:=strings.TrimSpace(headingText.String());if v!=""{if headings.Len()>0&&headings.Len()+2<document.MaxHeadings{headings.WriteString(" |")};appendText(&headings,v,document.MaxHeadings);if heading=="h1"&&firstHeading.Len()==0{appendText(&firstHeading,v,8192)}};heading="";headingText.Reset()}
   case html.TextToken:
    if len(skip)>0{
     if ldActive&&!ldOverflow&&len(skip)==1&&skip[0]=="script"{raw:=z.Text();if len(raw)>document.MaxStructuredBlock-ld.Len(){ldOverflow=true;ld.Reset()}else{ld.Write(raw)}}
