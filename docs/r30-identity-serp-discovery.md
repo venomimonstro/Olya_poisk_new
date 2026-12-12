@@ -6,3 +6,5 @@
 - Brand favicon /favicon.svg, same-origin, cached. SERP shows local letter monograms (not actual remote site favicons), decoded and bounded breadcrumbs without query/fragment; destination URL unchanged. No external favicon requests or new crawler load.
 - 0114: approved-root refill retains up to 1000 pending slots for new verified sites. Probe avoids wasting HTTP on a completely full queue; capacity retry 10min rather than 24h (budget retry 1h). No automatic approval, no removed robots/quality checks, no inflated counters. Growth audit: pending/retained capacity, active/due probes, last-hour/day admissions and reasons. Four-probe and HTTP ceilings unchanged. Current VPS saturation/failure reasons require actual audit; no guaranteed growth rate.
 - Local build and live VPS acceptance required; connector writes do not execute Go/PostgreSQL tests or deploy.
+
+- 0115 advances up to 2,000 previously capacity-deferred candidates for a fresh normal probe. Public route checks include the local SVG favicon. No new sources are inserted by this migration.

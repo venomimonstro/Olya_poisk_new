@@ -18,6 +18,8 @@ def main():
     html = get("/search?" + urlencode({"q": "BMW X5"})).decode("utf-8")
     if 'class="serp-layout"' not in html or '</div><aside class="index-coverage"' not in html:
         raise RuntimeError("SERP sidebar layout missing")
+    if 'href="/favicon.svg"' not in html or b"<svg" not in get("/favicon.svg"):
+        raise RuntimeError("AIONET favicon missing")
     m = re.search(r'href="(/assets/search[.]css[?]v=([a-f0-9]{64}))"', html)
     if not m:
         raise RuntimeError("Versioned stylesheet missing")

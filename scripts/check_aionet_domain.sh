@@ -8,7 +8,7 @@ BUILD=$(mktemp -d)
 trap 'rm -rf "$BUILD"' EXIT
 [[ -f /etc/nginx/conf.d/aionet-domain-https.conf ]]
 for addr in 127.0.0.1 "$IP";do
-  for path in / '/search?q=BMW' '/search?type=products&q=BMW' '/ai?q=BMW' /ai/chat.js /ai/style.css;do
+  for path in / '/search?q=BMW' '/search?type=products&q=BMW' '/ai?q=BMW' /ai/chat.js /ai/style.css /favicon.svg;do
     curl --noproxy '*' --resolve "aionet.ru:443:$addr" --connect-timeout 3 --max-time 12 -fsS "https://aionet.ru$path" -o "$BUILD/response"
     case "$path" in
       /|'/search?q=BMW') grep -Fq 'formaction="https://aionet.ru/ai"' "$BUILD/response";;
