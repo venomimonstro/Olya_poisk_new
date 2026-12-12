@@ -23,7 +23,7 @@
    {{if .Wordstat}}<a href="/keystat">KeyStat</a>{{end}}
    {{if .ProductsEnabled}}<a href="{{.ProductsURL}}"{{if .ProductsMode}} aria-current="page"{{end}}>Товары</a>{{end}}
    <a class="ai-nav" href="{{.ChatURL}}"><span class="ai-spark" aria-hidden="true">✦</span> Оля AI</a>
-   <a class="account" href="/account">Войти</a>
+   {{if .Portal}}<a href="{{.Portal}}/workspace">Кабинет</a>{{end}}<a class="account" href="/account">Войти</a>
   </nav>
  </header>
  <main id="main" class="{{if .Info}}info{{else if .Searched}}results{{if .ProductsMode}} products-page{{end}}{{else}}home{{end}}">

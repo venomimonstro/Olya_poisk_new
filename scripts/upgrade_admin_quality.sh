@@ -68,7 +68,15 @@ python3 -m unittest discover -s scripts -p test_activate_category_seeds.py
 python3 -m unittest discover -s scripts -p test_live_search_lab.py
 python3 -m unittest discover -s scripts -p test_relevance_audit.py
 bash -n scripts/upgrade_admin_quality.sh scripts/repair_ai_admin.sh
-go test -count=1 -tags olyzstd ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
+run_go_tests(){
+ go test -json -count=1 -tags olyzstd ./internal/projectstats ./internal/wordstat ./internal/sourceadmin ./internal/fetch ./internal/htmltext ./internal/document ./internal/crawlpolicy ./internal/discovery ./internal/sitemap ./internal/ingest ./internal/frontier ./internal/search ./internal/websearch ./internal/servicerun ./internal/olychat ./internal/ai ./internal/runtimecfg ./internal/webmaster ./internal/workspaceweb
+}
+if [[ -n "${AIONET_DIAGNOSTIC_RUN:-}" ]];then
+ run_go_tests > "$AIONET_DIAGNOSTIC_RUN/go-tests.jsonl" 2>&1 || { echo "Go tests failed: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl";exit 1; }
+ echo "Go tests passed; detailed log: $AIONET_DIAGNOSTIC_RUN/go-tests.jsonl"
+else
+ run_go_tests
+fi
 for name in oly-source oly-service; do
  go build -trimpath -tags olyzstd -o "$BUILD/$name" "./cmd/$name"
  go version -m "$BUILD/$name" | grep -F "vcs.revision=$HEAD"

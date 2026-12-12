@@ -23,7 +23,7 @@ func TestPublicOptionsAndStats(t *testing.T){
  secret:=strings.Repeat("s",32)
  if e:=h.Configure(Options{Parallel:1,PortalOrigin:"https://id.example.org",StatsToken:secret});e!=nil{t.Fatal(e)}
  w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=private-query",nil))
- if w.Code!=200||!strings.Contains(w.Body.String(),"https://id.example.org/workspace"){t.Fatal(w.Code,w.Body.String())}
+ if w.Code!=200||!strings.Contains(w.Body.String(),`href="/account"`)||!strings.Contains(w.Body.String(),"https://id.example.org/workspace"){t.Fatal("local account navigation missing",w.Code)}
  h.slots<-struct{}{};w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/search?q=test",nil));<-h.slots
  if w.Code!=429{t.Fatal(w.Code)}
  for _,auth:=range []string{"",secret}{

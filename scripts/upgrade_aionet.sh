@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
+if [[ "${AIONET_UPGRADE_LOG_WRAPPED:-0}" != 1 ]];then exec bash scripts/upgrade_with_diagnostics.sh "$@";fi
 if [[ $# != 1 ]];then echo "Usage: bash scripts/upgrade_aionet.sh 45.144.177.99" >&2;exit 2;fi
 if ! IP=$(python3 -c 'import ipaddress,sys;print(ipaddress.IPv4Address(sys.argv[1]))' "$1" 2>/dev/null);then
  echo "Specify actual server IPv4, e.g. bash scripts/upgrade_aionet.sh 45.144.177.99" >&2;exit 2
