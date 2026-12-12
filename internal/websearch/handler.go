@@ -50,7 +50,7 @@ type page struct {
  SuggestionURL string
  CSSVersion string
  ProductsEnabled,ProductsMode bool
- ProductsURL,WebURL string
+ ProductsURL,WebURL,MapsURL string
  ProductCards []productView
  Beta bool
 	Results                    []resultView
@@ -229,7 +229,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
 	if h.indexCoverage!=nil&&p.Info==""{p.Coverage=h.indexCoverage.Get()}
- p.CSSVersion=cssVersion;p.ProductsEnabled=h.products!=nil;p.ProductsURL=productPageURL(p.Query,1,p.Region);p.WebURL="/";if p.Query!=""{p.WebURL=regionalPageURL(p.Query,1,p.Region)};p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
+ p.CSSVersion=cssVersion;p.ProductsEnabled=h.products!=nil;p.ProductsURL=productPageURL(p.Query,1,p.Region);p.WebURL="/";if p.Query!=""{p.WebURL=regionalPageURL(p.Query,1,p.Region)};p.Regions=search.Regions();p.MapsURL="/maps";if p.Query!=""{q:=url.Values{"q":{p.Query}};if p.Region!=""&&p.Region!="Россия"{q.Set("city",p.Region)};p.MapsURL+="?"+q.Encode()};if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
  p.ChatURL=h.options.ChatOrigin+"/ai";p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
 	if err := layout.Execute(&b, p); err != nil || b.Len()>512<<10 {
