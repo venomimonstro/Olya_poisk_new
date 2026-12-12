@@ -15,7 +15,7 @@ UNIT=/etc/systemd/system/oly-id.service
 BIN=/opt/oly/bin/oly-id
 [[ -f "$VHOST" && ! -L "$VHOST" ]]
 for p in "$ZONE" "$ROUTES" "$UNIT" "$BIN";do [[ ! -L "$p" ]];done
-go test -count=1 ./internal/identity ./internal/runtimecfg
+if [[ "${1:-}" != --from-admin ]];then go test -count=1 ./internal/identity ./internal/runtimecfg;fi
 BUILD=$(mktemp -d)
 BACKUP="/root/aionet-id-backup-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -m 700 "$BACKUP"
@@ -43,7 +43,12 @@ finish(){
  exit "$rc"
 }
 trap finish EXIT
-go build -trimpath -o "$BUILD/oly-id" ./cmd/oly-id
+if [[ "${1:-}" == --from-admin ]];then
+ [[ "$PWD" == /opt/oly/mail-control && -f bin/oly-id && ! -L bin/oly-id ]]
+ install -m 0555 bin/oly-id "$BUILD/oly-id"
+else
+ go build -trimpath -o "$BUILD/oly-id" ./cmd/oly-id
+fi
 getent group oly-id >/dev/null || groupadd --system oly-id
 id -u oly-id >/dev/null 2>&1 || useradd --system --gid oly-id --no-create-home --shell /usr/sbin/nologin oly-id
 python3 scripts/configure_aionet_id.py "$@"

@@ -18,10 +18,10 @@ import (
 const mailSocket="/run/aionet-mail/control.sock"
 type mailCommand struct {
  Action string `json:"action"`
- Host string `json:"host,omitempty"`
- Sender string `json:"sender,omitempty"`
- User string `json:"user,omitempty"`
- Password string `json:"password,omitempty"`
+ Host string `json:"host"`
+ Sender string `json:"sender"`
+ User string `json:"user"`
+ Password string `json:"password"`
  Recipient string `json:"recipient,omitempty"`
 }
 type mailStatus struct {
@@ -38,7 +38,10 @@ func mailCall(ctx context.Context,cmd mailCommand)(mailStatus,error){
  var v mailStatus
  conn,e:=(&net.Dialer{Timeout:time.Second}).DialContext(ctx,"unix",mailSocket);if e!=nil{return v,e};defer conn.Close()
  deadline:=time.Now().Add(5*time.Second);if d,ok:=ctx.Deadline();ok&&d.Before(deadline){deadline=d};conn.SetDeadline(deadline)
- if e=json.NewEncoder(conn).Encode(cmd);e!=nil{return v,e}
+ payload:=map[string]string{"action":cmd.Action}
+ if cmd.Action=="save"{payload["host"]=cmd.Host;payload["sender"]=cmd.Sender;payload["user"]=cmd.User;payload["password"]=cmd.Password}
+ if cmd.Action=="test"{payload["recipient"]=cmd.Recipient}
+ if e=json.NewEncoder(conn).Encode(payload);e!=nil{return v,e}
  e=json.NewDecoder(io.LimitReader(conn,8192)).Decode(&v);return v,e
 }
 //go:embed mail_settings.html

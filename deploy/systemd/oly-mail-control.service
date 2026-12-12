@@ -1,0 +1,20 @@
+[Unit]
+Description=AIONET fixed-operation SMTP configuration bridge
+Requires=oly-mail-control.socket
+After=network-online.target
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/oly/mail-control/scripts/mail_control.py
+WorkingDirectory=/opt/oly/mail-control
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=3
