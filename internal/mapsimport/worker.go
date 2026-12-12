@@ -6,6 +6,7 @@ import(
  "errors"
  "fmt"
  "io"
+ "math"
  "net/http"
  "net/url"
  "regexp"
@@ -38,12 +39,13 @@ func(a API)get(ctx context.Context,path string,v url.Values)(response,error){
  if out.Meta.Code!=200{return out,fmt.Errorf("2ГИС API code %d; импорт остановлен",out.Meta.Code)}
  return out,nil
 }
-func(a API)Plan(ctx context.Context,c maps.City,rubric string)(string,[]string,error){
- r,e:=a.get(ctx,"/2.0/region/search",url.Values{"q":{c.Name}});if e!=nil{return "",nil,e}
- region:="";for _,raw:=range r.Result.Items{var v struct{ID ID;Name string};if json.Unmarshal(raw,&v)==nil&&strings.EqualFold(strings.TrimSpace(v.Name),c.Name){if region!=""&&region!=string(v.ID){return "",nil,errors.New("Неоднозначный регион 2ГИС")};region=string(v.ID)}}
- if region==""{return "",nil,errors.New("Регион 2ГИС не найден по точному названию")}
+func(a API)Plan(ctx context.Context,c maps.City,rubric string)(string,[]string,error){return a.plan(ctx,c,"",rubric)}
+func(a API)plan(ctx context.Context,c maps.City,region,rubric string)(string,[]string,error){
+ if region==""{r,e:=a.get(ctx,"/2.0/region/search",url.Values{"q":{c.Name}});if e!=nil{return "",nil,e}
+ for _,raw:=range r.Result.Items{var v struct{ID ID;Name string};if json.Unmarshal(raw,&v)==nil&&strings.EqualFold(strings.TrimSpace(v.Name),c.Name){if region!=""&&region!=string(v.ID){return "",nil,errors.New("Неоднозначный регион 2ГИС")};region=string(v.ID)}}
+ if region==""{return "",nil,errors.New("Регион 2ГИС не найден по точному названию")}}
  if rubric!=""{if !digits.MatchString(rubric){return "",nil,ErrRow};return region,[]string{rubric},nil}
- r,e=a.get(ctx,"/2.0/catalog/rubric/list",url.Values{"region_id":{region},"page_size":{"10000"},"fields":{"items.rubrics"}});if e!=nil{return "",nil,e}
+ r,e:=a.get(ctx,"/2.0/catalog/rubric/list",url.Values{"region_id":{region},"page_size":{"10000"},"fields":{"items.rubrics"}});if e!=nil{return "",nil,e}
  ids:=[]string{};seen:=map[string]bool{}
  type rubricNode struct{ID ID;Type string;Rubrics []rubricNode};var walk func(rubricNode,int);walk=func(v rubricNode,depth int){if depth>8{return};if v.Type=="rubric"&&v.ID!=""&&!seen[string(v.ID)]{ids=append(ids,string(v.ID));seen[string(v.ID)]=true};for _,child:=range v.Rubrics{walk(child,depth+1)}};for _,raw:=range r.Result.Items{var v rubricNode;if json.Unmarshal(raw,&v)==nil{walk(v,0)}}
  if len(ids)==0||len(ids)>10000{return "",nil,errors.New("Список рубрик пуст или недоступен по ключу")}
@@ -71,13 +73,14 @@ func Import(ctx context.Context,db DBTX,source int64,city maps.City,category str
  return imported,discovered,nil
 }
 func Step(ctx context.Context,db *sql.DB,key string)error{
+ var pending bool;var message string;if e:=db.QueryRowContext(ctx,"SELECT pending,message FROM business.map_sync_state()").Scan(&pending,&message);e!=nil{return e};if pending{return SyncCities(ctx,db,strings.TrimSpace(key))}
  var j Job;e:=j.Scan(db.QueryRowContext(ctx,"SELECT "+JobFields+" FROM business.map_api_next()"));if errors.Is(e,sql.ErrNoRows){return nil};if e!=nil{return e}
- city,ok:=maps.FindCity(j.City);if !ok{return ErrRow}
+ city,regionID,e:=maps.LookupCity(ctx,db,j.City);if e!=nil{return e}
  a:=API{Key:strings.TrimSpace(key)}
  fail:=func(err error)error{var v bool;e:=db.QueryRowContext(ctx,"SELECT business.map_api_progress($1,$2,$3,0,0,0,false,$4)",j.ID,j.Index,j.Page,err.Error()).Scan(&v);return e}
  if j.Index>len(j.Rubrics)&&j.RegionID!=""{return fail(errors.New("Задание уже прошло все рубрики"))}
  if j.RegionID==""{
-  region,rubrics,e:=a.Plan(ctx,city,j.RubricID);if e!=nil{return fail(e)}
+  region,rubrics,e:=a.plan(ctx,city,regionID,j.RubricID);if e!=nil{return fail(e)}
   var v bool;return db.QueryRowContext(ctx,"SELECT business.map_api_plan($1,$2,$3::text[])",j.ID,region,rubrics).Scan(&v)
  }
  if j.Index<1||j.Index>len(j.Rubrics){return fail(ErrRow)}
@@ -85,4 +88,22 @@ func Step(ctx context.Context,db *sql.DB,key string)error{
  tx,e:=db.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
  n,d,e:=Import(ctx,tx,j.Source,city,"",raw);if e!=nil{tx.Rollback();return fail(errors.New("База отклонила пакет; проверьте источник и лимиты"))}
  var okProgress bool;e=tx.QueryRowContext(ctx,"SELECT business.map_api_progress($1,$2,$3,$4,$5,$6,$7,'')",j.ID,j.Index,j.Page,len(raw),n,d,end).Scan(&okProgress);if e!=nil{return e};if !okProgress{return nil};return tx.Commit()
+}
+
+type regionCity struct{ID string `json:"region_id"`;Name string `json:"name"`;Lat float64 `json:"lat"`;Lon float64 `json:"lon"`}
+func boundsCenter(s string)(float64,float64,bool){
+ // Bounds are WKT polygon coordinates from the Regions API. Use bbox midpoint
+ // only for map display; imported branch coordinates remain the actual point.
+ if len(s)>100000||!strings.HasPrefix(strings.ToUpper(s),"POLYGON("){return 0,0,false}
+ text:=strings.NewReplacer("POLYGON","","polygon","","(", " ",")"," ").Replace(s);minX,maxX,minY,maxY:=180.0,-180.0,90.0,-90.0;n:=0
+ for _,pair:=range strings.Split(text,","){v:=strings.Fields(pair);if len(v)!=2{return 0,0,false};x,e:=strconv.ParseFloat(v[0],64);y,f:=strconv.ParseFloat(v[1],64);if e!=nil||f!=nil||math.IsNaN(x)||math.IsNaN(y)||math.Abs(x)>180||math.Abs(y)>85{return 0,0,false};minX=math.Min(minX,x);maxX=math.Max(maxX,x);minY=math.Min(minY,y);maxY=math.Max(maxY,y);n++}
+ if n<4||maxX-minX>180{return 0,0,false};return (minY+maxY)/2,(minX+maxX)/2,true
+}
+func SyncCities(ctx context.Context,db *sql.DB,key string)error{
+ a:=API{Key:key};r,e:=a.get(ctx,"/2.0/region/list",url.Values{"country_code_filter":{"ru"},"type":{"region"},"fields":{"items.bounds,items.country_code,items.hidden"},"page_size":{"2000"}})
+ cities:=[]regionCity{};msg:="";if e!=nil{msg=e.Error()}else if r.Result.Total>len(r.Result.Items){msg="API вернул неполный список регионов"}else{
+ seen:=map[string]bool{};for _,raw:=range r.Result.Items{var v struct{ID ID;Name,Bounds string;Country string `json:"country_code"`;Hidden bool};if json.Unmarshal(raw,&v)!=nil||v.Country!="ru"||v.Hidden||v.ID==""||seen[string(v.ID)]{continue};name:=clean(v.Name,64);if name==""{continue};lat,lon,ok:=boundsCenter(v.Bounds);if c,found:=maps.FindCity(name);found{lat,lon,ok=c.Lat,c.Lon,true};if !ok{continue};seen[string(v.ID)]=true;cities=append(cities,regionCity{string(v.ID),name,lat,lon})}
+ msg=fmt.Sprintf("Получено %d регионов с координатами из %d записей",len(cities),len(r.Result.Items))
+ }
+ raw,err:=json.Marshal(cities);if err!=nil{return err};var count int;return db.QueryRowContext(ctx,"SELECT business.map_sync_finish($1::jsonb,$2)",string(raw),msg).Scan(&count)
 }

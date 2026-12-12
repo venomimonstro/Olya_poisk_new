@@ -44,18 +44,20 @@ func(h *Web) ServeHTTP(w http.ResponseWriter,r *http.Request){
  default:http.NotFound(w,r);return
  }
  p:=Page{Filter:Filter{Latitude:55.75,Longitude:37.62,RadiusMeters:5000,Limit:50},Tiles:h.tiles,Attribution:h.attribution,OSM:!h.tiles,Cities:Cities,Categories:Categories,City:"moscow"};status:=200
+ if provider,ok:=h.finder.(interface{Cities(context.Context)([]City,error)});ok{ctx,cancel:=context.WithTimeout(r.Context(),time.Second);if cities,e:=provider.Cities(ctx);e==nil&&len(cities)>0{p.Cities=cities};cancel()}
+ findCity:=func(code string)(City,bool){for _,c:=range p.Cities{if c.Code==code||c.Name==code{return c,true}};return FindCity(code)}
  if r.URL.RawQuery!=""{
   v,e:=url.ParseQuery(r.URL.RawQuery);if e!=nil{w.WriteHeader(400);return}
   // Search engine deep link: only q and optional known city. Coordinate
   // search remains the canonical form; no browser location is inferred.
   if !v.Has("lat")&&!v.Has("lon"){
    for k,values:=range v{if len(values)!=1||(k!="q"&&k!="city"&&k!="category"){w.WriteHeader(400);return}}
-   city:=v.Get("city");if city==""{city="moscow"};c,ok:=FindCity(city);if !ok{w.WriteHeader(400);return}
+   city:=v.Get("city");if city==""{city="moscow"};c,ok:=findCity(city);if !ok{w.WriteHeader(400);return}
    p.City=c.Code
    v.Set("lat",strconv.FormatFloat(c.Lat,'f',6,64));v.Set("lon",strconv.FormatFloat(c.Lon,'f',6,64));v.Set("radius","20000")
    if !v.Has("q"){v.Set("q","")};if !v.Has("category"){v.Set("category","")}
    if v.Get("q")==""&&v.Get("category")==""{p.Filter.Latitude=c.Lat;p.Filter.Longitude=c.Lon;p.Filter.RadiusMeters=20000;goto render}
-  }else{p.City="";if v.Has("city"){if len(v["city"])!=1{w.WriteHeader(400);return};if c,ok:=FindCity(v.Get("city"));ok{p.City=c.Code};v.Del("city")}}
+  }else{p.City="";if v.Has("city"){if len(v["city"])!=1{w.WriteHeader(400);return};if c,ok:=findCity(v.Get("city"));ok{p.City=c.Code};v.Del("city")}}
   if len(v)!=5{w.WriteHeader(400);return}
   for _,k:=range []string{"lat","lon","radius","q","category"}{if len(v[k])!=1{w.WriteHeader(400);return}}
   if len(v.Get("lat"))>20||len(v.Get("lon"))>20||len(v.Get("radius"))>5{w.WriteHeader(400);return}
