@@ -26,7 +26,7 @@ type DetailedSearcher interface {
 type PagedSearcher interface {
 	SearchPage(context.Context, string, int) (search.PageResult, error)
 }
-type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage; products search.ProductSource; feedback *search.Feedback }
+type Handler struct{ engine Searcher; directory bool; maps bool; observer func(context.Context,string); options Options; slots chan struct{}; stats *Stats; statsHash [32]byte; statsEnabled bool; indexCoverage *IndexCoverage; products search.ProductSource; feedback *search.Feedback; projectCounter *ProjectCounter }
 func(h *Handler) SetFeedback(f *search.Feedback){h.feedback=f}
 func(h *Handler) EnableMaps(){h.maps=true}
 // SetObserver is configured once before the HTTP listener starts.
@@ -44,6 +44,7 @@ type page struct {
 	Query, Message, Suggestion, SearchTime string
  Portal, AI, Info, ChatURL string
  Coverage *CoverageSnapshot
+ Counter *counterConfig
  Region string
  Regions []string
  SuggestionURL string
@@ -99,6 +100,8 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/assets/project-analytics.js":
+        serveProjectAnalytics(w,r);return
 	case "/assets/search.css":
         if r.URL.ForceQuery||(r.URL.RawQuery!=""&&r.URL.RawQuery!="v="+cssVersion){http.Error(w,"Bad request",400);return}
         serveCSS(w,r)
@@ -107,7 +110,16 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return};h.render(w,200,page{Info:r.URL.Path});return
 	case "/":
         if r.URL.RawQuery!=""||r.URL.ForceQuery{http.Error(w,"Bad request",400);return}
-		h.render(w, 200, page{})
+		p:=page{}
+        if !h.options.Beta&&r.Host=="aionet.ru"{p.Counter=h.projectCounter.get()}
+        if p.Counter!=nil{
+         // Exact provider origin, no unsafe-inline or eval. Keep feedback
+         // same-origin if enabled. No scripts on SERP or sensitive routes.
+         policy:="default-src 'none'; style-src 'self'; img-src https:; script-src 'self' https://mc.yandex.ru; connect-src 'self' https://mc.yandex.ru; form-action 'self'"
+         if h.options.AIOrigin!=""{policy+=" "+h.options.AIOrigin};if h.options.ChatOrigin!=""{policy+=" "+h.options.ChatOrigin}
+         w.Header().Set("Content-Security-Policy",policy+"; base-uri 'none'; frame-ancestors 'none'")
+        }
+		h.render(w, 200, p)
 		return
 	case "/ai","/ai/":
         if h.options.ChatOrigin==""{http.NotFound(w,r);return}
