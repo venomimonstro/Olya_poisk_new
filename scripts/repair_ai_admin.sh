@@ -104,17 +104,19 @@ import base64,http.client,pathlib,ssl,sys,time
 ip,cert=sys.argv[1:]
 auth="Basic "+base64.b64encode(("operator:"+pathlib.Path("/etc/oly/secrets/source-admin/ui_password").read_text().strip()).encode()).decode()
 def verify(local,path,marker):
-    conn=(http.client.HTTPConnection("127.0.0.1",8092,timeout=5) if local else
-          http.client.HTTPSConnection(ip,8443,timeout=8,context=ssl.create_default_context(cafile=cert)))
+    conn=(http.client.HTTPConnection("127.0.0.1",8092,timeout=15) if local else
+          http.client.HTTPSConnection(ip,8443,timeout=15,context=ssl.create_default_context(cafile=cert)))
     try:
         conn.request("GET",path,headers={"Host":ip+":8443","Authorization":auth})
         res=conn.getresponse()
         body=res.read(2*1024*1024)
-        return res.status==200 and marker.encode() in body,res.status
+        valid=res.status==200 and marker.encode() in body
+        if path=="/ai-admin":valid=valid and all(x in body for x in (b'<select name="model"',b'<select name="lite_model"',b'<select name="pro_model"',b'id="model-filter"'))
+        return valid,res.status
     finally:
         conn.close()
 for local in (True,False):
-    for path,marker in (("/ai-admin","Polza AI"),("/ai-admin/history","История диалогов")):
+    for path,marker in (("/ai-admin","Polza AI"),("/ai-admin/history","История диалогов"),("/ai/chat.js","model-filter")):
         status="unavailable"
         for attempt in range(12):
             try:

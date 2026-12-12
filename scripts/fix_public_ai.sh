@@ -36,13 +36,26 @@ verify(){
     /search\?*) grep -q 'formaction="/ai"' "$BUILD/response" || return 1 ;;
     /ai/chat.js|/ai/style.css) [[ -s "$BUILD/response" ]] && ! grep -qi '<!doctype html' "$BUILD/response" || return 1 ;;
   esac
+  if [[ "$path" == '/ai?q=BMW&region=' ]];then
+   grep -Eq '<textarea[^>]*name="q"[^>]*>BMW</textarea>' "$BUILD/response" || return 1
+  fi
+  if [[ "$path" == '/ai?q=&region=' ]];then
+   ! grep -q 'Не удалось прочитать параметры перехода' "$BUILD/response" || return 1
+  fi
   echo "HTTPS $path OK"
  done
  local code
  code=$(curl --noproxy '*' --connect-timeout 2 --max-time 8 --cacert "$CERT" --resolve "$IP:443:127.0.0.1" -sS -o /dev/null -w '%{http_code}' "$base/ai-admin") || return 1
  [[ $code == 403 || $code == 404 ]] || { echo "Unexpected public admin status: $code" >&2; return 1; }
 }
-if verify; then echo "Public AI already verified."; exit 0; fi
+verify_address(){
+ if curl --noproxy '*' --connect-timeout 2 --max-time 8 --cacert "$CERT" --resolve "$IP:443:$IP" -fsS "https://$IP/ai?q=BMW&region=" -o "$BUILD/address.html" && grep -q 'name="consent"' "$BUILD/address.html";then
+  echo "Public IP address from VPS: AI verified"
+ else
+  echo "Public IP from VPS not verified; loopback TLS passed. Check browser address/firewall/NAT separately." >&2
+ fi
+}
+if verify; then echo "Public AI already verified."; verify_address; exit 0; fi
 CONF=$(python3 scripts/repair_public_ai_proxy.py "$IP" "$BUILD/patched.conf" /etc/nginx/conf.d/aionet-ip.conf /etc/nginx/conf.d/aionet-public-recovery.conf)
 mkdir -m 700 "$BACKUP"
 cp -a "$CONF" "$BACKUP/original.conf"
@@ -50,7 +63,8 @@ changed=1
 install -m 0644 "$BUILD/patched.conf" "$CONF"
 nginx -t
 systemctl reload nginx
-sleep 1
+sleep 3
 verify
 changed=0
+verify_address
 echo "Public AI repaired: https://$IP/ai · Backup: $BACKUP"

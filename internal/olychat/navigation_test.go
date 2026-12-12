@@ -12,3 +12,5 @@ func TestModelChoiceRender(t *testing.T){
  for _,v:=range []string{`<select name="model"`,`<select name="lite_model"`,`<select name="pro_model"`,"DeepSeek Test","old/model","model-filter","data-tier=\"pro\""}{if !strings.Contains(b.String(),v){t.Fatal(v)}}
  if strings.Contains(b.String(),`<input name="model"`){t.Fatal("manual model field")}
 }
+
+func TestCatalogCSV(t *testing.T){var b bytes.Buffer;if e:=writeModelCSV(&b,[]ai.ModelPrice{{ID:"test/model",Name:"=SUM(1;2)",Estimate:"1 ₽"}});e!=nil{t.Fatal(e)};if !strings.Contains(b.String(),"'=SUM(1;2)")||!strings.Contains(b.String(),"test/model"){t.Fatal(b.String())}}

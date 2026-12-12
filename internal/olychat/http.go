@@ -102,7 +102,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
  p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0}
  p.Dialogs,e=a.dialogs(ctx,v.Actor);if e!=nil{w.WriteHeader(503);return}
- if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог.";if code==200{code=200}}else if e!=nil{w.WriteHeader(503);return}}
+ if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог."}else if e!=nil{w.WriteHeader(503);return}}
  render(w,chatLayout,p,code)
 }
 func parseRub(s string)(int64,error){
@@ -118,6 +118,7 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),55*time.Second);defer cancel()
  s,e:=a.settings(ctx);if e!=nil{http.Error(w,"Настройки недоступны",503);return}
  p:=adminPage{CSRF:a.adminCSRF,History:r.URL.Path=="/ai-admin/history"};code:=200
+ if !p.History&&r.Method=="GET"&&r.URL.RawQuery=="catalog=csv"{rows,_:=a.models(ctx,false);if len(rows)==0{http.Error(w,"Каталог недоступен",503);return};var buf bytes.Buffer;if e=writeModelCSV(&buf,rows);e!=nil||buf.Len()>4<<20{w.WriteHeader(503);return};w.Header().Set("Content-Type","text/csv; charset=utf-8");w.Header().Set("Content-Disposition",`attachment; filename="polza-chat-models.csv"`);w.Write(buf.Bytes());return}
  if r.Method=="POST"{
   if !form(w,r,a.AdminOrigin,a.adminCSRF){return}
   f:=r.PostForm
@@ -130,11 +131,12 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
    switch f.Get("action"){
    case "catalog":
     p.Models,p.CatalogStatus=a.models(ctx,true)
+    if next.Model!=""{s.Model=next.Model};s.LiteModel=f.Get("lite_model");s.ProModel=f.Get("pro_model")
    case "check":
     // Authentication and public catalog loading are independent.
     checkModel:=next.Model;if checkModel==""{checkModel="openai/gpt-4o"}
     provider,err:=ai.NewPolza(next.Key,checkModel);available:="";if err==nil{available,err=provider.Balance(ctx)};p.Models,p.CatalogStatus=a.models(ctx,true)
-    if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Каталог моделей загружен. Для сохранения нового ключа введите его ещё раз."}
+    if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
     if next.Model!=""{s.Model=next.Model};s.LiteModel=f.Get("lite_model");s.ProModel=f.Get("pro_model")
    case "save":
