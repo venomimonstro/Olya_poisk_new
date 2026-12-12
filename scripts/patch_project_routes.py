@@ -10,7 +10,7 @@ def patch(text,host):
     blocks=list(public_blocks(text,host))
     if len(blocks)!=1:raise ValueError("Expected one exact public vhost for "+host)
     start,end,body=blocks[0]
-    for route in ("/keystat","/wordstat","/assets/project-analytics.js"):
+    for route in ("/keystat","/wordstat","/assets/project-analytics.js","/favicon.svg"):
         matches=list(re.finditer(r"(?m)^[ \t]*location\s*=\s*"+re.escape(route)+r"\s*\{",body))
         if len(matches)>1:raise ValueError("Duplicate exact route")
         if matches:

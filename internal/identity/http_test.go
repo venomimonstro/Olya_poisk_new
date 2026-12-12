@@ -57,3 +57,14 @@ func TestHomeResumesExistingSession(t *testing.T){
  cleared:=false;for _,c:=range w.Result().Cookies(){if c.Name==sessionCookie&&c.MaxAge<0{cleared=true}}
  if w.Code!=200||!cleared{t.Fatal("stale cookie was not removed",w.Code)}
 }
+
+func TestPublicLoginR30(t *testing.T){
+ a:=&fakeAuth{};h,e:=NewHandler(a,fakeMail{},"https://aionet.ru",2);if e!=nil{t.Fatal(e)}
+ w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/account",nil))
+ // fakeAuth lacks the optional security adapter; public login still works.
+ w=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET","/login",nil))
+ if w.Code!=200||!strings.Contains(w.Body.String(),"Вход и регистрация"){t.Fatal(w.Code)}
+ c:=w.Result().Cookies()[0];v:=url.Values{"csrf":{c.Value},"email":{"user@yandex.ru"}}
+ r:=httptest.NewRequest("POST","/auth/request",strings.NewReader(v.Encode()));r.AddCookie(c);r.Header.Set("Origin","https://aionet.ru");r.Header.Set("Content-Type","application/x-www-form-urlencoded")
+ w=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200||a.requests!=1||!strings.Contains(w.Body.String(),"/login"){t.Fatal(w.Code)}
+}

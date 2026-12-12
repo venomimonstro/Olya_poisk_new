@@ -20,7 +20,7 @@ func serveFavicon(w http.ResponseWriter,r *http.Request){
 // Queries/fragments may contain secrets or tracking IDs and are never shown.
 func displayPath(raw string) string{
  u,e:=url.Parse(raw)
- if e!=nil||u.Host==""{return ""}
+ if e!=nil||u.Host==""||u.User!=nil||(u.Scheme!="http"&&u.Scheme!="https"){return ""}
  parts:=strings.Split(strings.Trim(u.EscapedPath(),"/"),"/")
  out:=make([]string,0,3)
  for _,part:=range parts{

@@ -32,6 +32,13 @@ echo '=== CRAWLER MAXIMUM PROFILE ==='
 if bash scripts/enable_crawl_performance.sh --max;then echo 'PERFORMANCE: PASS';else rc=1;fi
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/free_discovery_headroom.sql || rc=1
 if bash scripts/enable_ru_autoprobe.sh;then echo 'DISCOVERY: PASS';else rc=1;fi
+echo '=== R30 DISCOVERY CAPACITY AND ADMISSION ==='
+runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/audit_discovery_growth.sql || rc=1
+if [[ -f /etc/oly/identity.json ]];then
+ bash scripts/install_aionet_id.sh --configured || rc=1
+else
+ echo 'IDENTITY: configuration required; run bash scripts/install_aionet_id.sh interactively.'
+fi
 echo '=== INDEPENDENT CRAWLER AND INDEX AUDIT ==='
 bash scripts/audit_crawl_pipeline.sh || rc=1
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/audit_commoncrawl_ru.sql || rc=1

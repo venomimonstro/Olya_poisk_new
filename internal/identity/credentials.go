@@ -17,16 +17,58 @@ import (
 
 var ErrDenied=errors.New("authentication denied")
 var ErrRate=errors.New("authentication rate limited")
-var localPart=regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}[a-z0-9]$`)
+var localPart=regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,62}[a-z0-9]// Package identity implements email proof and opaque server-side sessions.
+// Neither OTP nor the plaintext session credential is persisted.
+package identity
+
+import (
+ "crypto/hmac"
+ "crypto/rand"
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/hex"
+ "errors"
+ "fmt"
+ "math/big"
+ "regexp"
+ "strings"
+)
+
+var ErrDenied=errors.New("authentication denied")
+var ErrRate=errors.New("authentication rate limited")
+)
+var domainLabel=regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?// Package identity implements email proof and opaque server-side sessions.
+// Neither OTP nor the plaintext session credential is persisted.
+package identity
+
+import (
+ "crypto/hmac"
+ "crypto/rand"
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/hex"
+ "errors"
+ "fmt"
+ "math/big"
+ "regexp"
+ "strings"
+)
+
+var ErrDenied=errors.New("authentication denied")
+var ErrRate=errors.New("authentication rate limited")
+)
 var shortLocal=regexp.MustCompile(`^[a-z0-9]$`)
 var noncePattern=regexp.MustCompile(`^[a-f0-9]{32}$`)
 var codePattern=regexp.MustCompile(`^[0-9]{8}$`)
 
 func NormalizeEmail(raw string)(string,error){
- if len(raw)>254||raw!=strings.TrimSpace(raw){return "",ErrDenied}
+ if len(raw)<8||len(raw)>254||raw!=strings.TrimSpace(raw){return "",ErrDenied}
  raw=strings.ToLower(raw)
  local,domain,ok:=strings.Cut(raw,"@")
- if !ok||domain!="mail.ru"||(!localPart.MatchString(local)&&!shortLocal.MatchString(local))||strings.Contains(local,".."){return "",ErrDenied}
+ if !ok||len(domain)>253||(!localPart.MatchString(local)&&!shortLocal.MatchString(local))||strings.Contains(local,".."){return "",ErrDenied}
+ labels:=strings.Split(domain,".");if len(labels)<2||len(labels[len(labels)-1])<2{return "",ErrDenied}
+ for _,label:=range labels{if !domainLabel.MatchString(label){return "",ErrDenied}}
+ if last:=labels[len(labels)-1];last[0]<'a'||last[0]>'z'{return "",ErrDenied}
  return raw,nil
 }
 func RandomID()(string,error){

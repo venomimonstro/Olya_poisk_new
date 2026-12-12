@@ -5,10 +5,10 @@ import(
  "testing"
 )
 func TestEmail(t *testing.T){
- for raw,want:=range map[string]string{"User.Name@MAIL.RU":"user.name@mail.ru","a@mail.ru":"a@mail.ru"}{
+ for raw,want:=range map[string]string{"User.Name@MAIL.RU":"user.name@mail.ru","a@mail.ru":"a@mail.ru","User+tag@GMAIL.COM":"user+tag@gmail.com","a@yandex.ru":"a@yandex.ru"}{
   got,e:=NormalizeEmail(raw);if e!=nil||got!=want{t.Fatal(got,e)}
  }
- for _,raw:=range []string{"a@gmail.com","a@mail.ru.evil.org","a..b@mail.ru","a@mail.ru\r\n"," a@mail.ru","a+b@mail.ru","a@b@mail.ru"}{
+ for _,raw:=range []string{"a@localhost","a@bad-.org","a@bad..org","a..b@mail.ru","a@mail.ru\r\n"," a@mail.ru","a@@mail.ru","a@b@mail.ru"}{
   if _,e:=NormalizeEmail(raw);e==nil{t.Fatal("invalid address")}
  }
 }
