@@ -44,7 +44,7 @@ func(s Store) RequeueDue(ctx context.Context)(bool,error){
    ON d.origin_id=j.origin_id AND d.url_hash=j.url_hash
   WHERE j.origin_id=$1 AND ((j.state='done' OR (j.state='paused' AND j.attempts<5)) AND j.due_at<=clock_timestamp() OR (j.state='failed' AND j.attempts=5 AND j.due_at<=clock_timestamp()-interval '7 days'))
   AND (d.id IS NULL OR (d.allowed AND d.url=j.url))
-  ORDER BY CASE WHEN j.state='failed' THEN 1 ELSE 0 END,j.due_at,j.priority DESC,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+  ORDER BY CASE WHEN j.state='paused' AND j.attempts=0 AND d.id IS NULL THEN 0 WHEN j.state='failed' THEN 2 ELSE 1 END,j.due_at,j.priority DESC,j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
  )
  UPDATE crawl.jobs j SET state='queued',attempts=CASE WHEN j.state='paused' THEN j.attempts ELSE 0 END,robots_permitted=false,page_permitted=false
  FROM ready r WHERE j.id=r.id RETURNING j.id
@@ -94,7 +94,7 @@ func(s Store) RequeueBatch(ctx context.Context,limit int)(int64,error){
   AND (d.id IS NULL OR (d.allowed AND d.url=j.url))
   ORDER BY CASE WHEN j.due_at<=statement_timestamp()-interval '24 hours' THEN 0 ELSE 1 END,
    CASE WHEN j.due_at<=statement_timestamp()-interval '24 hours' THEN j.due_at END,
-   CASE WHEN j.state='failed' THEN 1 ELSE 0 END,j.due_at,j.priority DESC,j.id LIMIT $2 FOR UPDATE OF j SKIP LOCKED
+   CASE WHEN j.state='paused' AND j.attempts=0 AND d.id IS NULL THEN 0 WHEN j.state='failed' THEN 2 ELSE 1 END,j.due_at,j.priority DESC,j.id LIMIT $2 FOR UPDATE OF j SKIP LOCKED
  )
  UPDATE crawl.jobs j SET state='queued',attempts=CASE WHEN j.state='paused' THEN j.attempts ELSE 0 END,robots_permitted=false,page_permitted=false
  FROM ready r WHERE j.id=r.id

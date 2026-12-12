@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh public discovery coverage every five minutes
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=oly-index-coverage.service
+[Install]
+WantedBy=timers.target

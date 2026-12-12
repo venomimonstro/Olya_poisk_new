@@ -30,6 +30,11 @@ for unit in oly-source-admin oly-search oly-worker oly-crawl;do
 done
 curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS http://127.0.0.1:8080/readyz >/dev/null
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/check_classifiers.sql
+echo '=== INDEPENDENT PUBLIC COVERAGE ==='
+install -m 0644 deploy/systemd/oly-index-coverage.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now oly-index-coverage.timer || rc=1
+systemctl start oly-index-coverage.service || rc=1
 echo '=== PROJECT ANALYTICS AND KEYSTAT ==='
 if bash scripts/install_project_analytics.sh "$IP";then echo 'PROJECT: PASS';else rc=1;fi
 echo '=== CRAWLER MAXIMUM PROFILE ==='

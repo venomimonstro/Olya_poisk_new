@@ -1,0 +1,16 @@
+[Unit]
+Description=AIONET independent discovery coverage snapshot
+After=postgresql.service
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+Environment=PGOPTIONS=-cstatement_timeout=45000
+ExecStart=/usr/bin/psql -X -q -h /var/run/postgresql -p 55432 -d aionet -v ON_ERROR_STOP=1 -c "SELECT project.refresh_discovery_snapshot()"
+TimeoutStartSec=55
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+Nice=10

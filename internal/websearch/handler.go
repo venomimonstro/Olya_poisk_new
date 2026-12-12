@@ -69,7 +69,7 @@ var pageHTML string
 //go:embed search.css
 var css string
 
-var layout = template.Must(template.New("search").Funcs(template.FuncMap{"displayPath": displayPath, "siteInitial": siteInitial}).Parse(pageHTML))
+var layout = template.Must(template.New("search").Funcs(template.FuncMap{"displayPath": displayPath, "siteInitial": siteInitial, "countFmt": formatCoverageCount}).Parse(pageHTML))
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
  if r.URL.Path=="/search"&&r.Method=="GET"{
@@ -228,7 +228,7 @@ func (h *Handler) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (h *Handler) render(w http.ResponseWriter, status int, p page) {
-	if p.Searched&&h.indexCoverage!=nil{p.Coverage=h.indexCoverage.Get()}
+	if h.indexCoverage!=nil&&p.Info==""{p.Coverage=h.indexCoverage.Get()}
  p.CSSVersion=cssVersion;p.ProductsEnabled=h.products!=nil;p.ProductsURL=productPageURL(p.Query,1,p.Region);p.WebURL="/";if p.Query!=""{p.WebURL=regionalPageURL(p.Query,1,p.Region)};p.Regions=search.Regions();if p.Suggestion!=""{p.SuggestionURL=regionalPageURL(p.Suggestion,1,p.Region)}
  p.ChatURL=h.options.ChatOrigin+"/ai";p.Directory=h.directory;p.Wordstat=h.observer!=nil;p.Maps=h.maps;p.Beta=h.options.Beta;p.Portal=h.options.PortalOrigin;p.AI=h.options.AIOrigin
 	var b bytes.Buffer
