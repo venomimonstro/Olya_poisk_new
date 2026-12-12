@@ -23,7 +23,7 @@ func ParseWeb(raw string)(Plan,error){
  return Parse(strings.Join(tokens," "))
 }
 var queryNoise=map[string]bool{"как":true,"какой":true,"какая":true,"какие":true,"какое":true,"который":true,"что":true,"где":true,"почему":true,"чем":true,"мне":true,"можно":true,"ли":true,"нужно":true,"пожалуйста":true,"подскажи":true,"расскажи":true,"найди":true,"и":true,"или":true,"в":true,"на":true,"для":true,"по":true,"из":true,"с":true,"у":true,"это":true,"самый":true,"лучше":true,"лучший":true,"лучшие":true,"стоит":true}
-var brandAliases=map[string]string{"бмв":"bmw","бмве":"bmw","мерседес":"mercedes","мерс":"mercedes","тойота":"toyota","тоета":"toyota","хендай":"hyundai","хундай":"hyundai","киа":"kia","ауди":"audi","фольксваген":"volkswagen","шкода":"skoda","ниссан":"nissan","хонда":"honda","мазда":"mazda","айфон":"iphone","самсунг":"samsung","сяоми":"xiaomi"}
+var brandAliases=map[string]string{"авито":"avito","озон":"ozon","вайлдберриз":"wildberries","яндекс":"yandex","гугл":"google","вконтакте":"vk","бмв":"bmw","бмве":"bmw","мерседес":"mercedes","мерс":"mercedes","тойота":"toyota","тоета":"toyota","хендай":"hyundai","хундай":"hyundai","киа":"kia","ауди":"audi","фольксваген":"volkswagen","шкода":"skoda","ниссан":"nissan","хонда":"honda","мазда":"mazda","айфон":"iphone","самсунг":"samsung","сяоми":"xiaomi"}
 func uniqueWebWords(words []string)[]string{seen:=map[string]bool{};out:=make([]string,0,len(words));for _,w:=range words{if w!=""&&!seen[w]{seen[w]=true;out=append(out,w)}};return out}
 func informational(raw string)bool{return classifyIntent(raw)==intentInformation}
 type intentKey struct{}
@@ -99,12 +99,15 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
  if plainWeb(raw){
   intent:=classifyIntent(raw);if intent==intentInformation{ctx=context.WithValue(ctx,intentKey{},true)}
   ctx=context.WithValue(ctx,webIntentKey{},intent)
+  if nav:=navigationQuery(raw);nav!=""{ctx=context.WithValue(ctx,navigationKey{},nav)}
   ctx=context.WithValue(ctx,originalTermsKey{},originalTerms(raw,l))
  }
  variants:=webVariants(raw,l)
+ 
  // Only curated equivalent brand spellings may broaden a plain query.
  // Try both spellings in one bounded plan, then keep the literal fallback.
  alias:=bmwAliasPlan(raw,l);if alias==""{alias=equivalentBrandPlan(raw,l)};if alias!=""{variants=append([]string{alias},variants...)}
+ 
  var firstErr error
  for i,q:=range variants{
   if i>=3{break}
@@ -115,7 +118,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
   if len(hits)>0{
    if plainWeb(raw){if verified,_:=ctx.Value(engineObjectGateKey{}).(bool);!verified{hits=filterObjectHits(probe,hits);if len(hits)==0{continue}}}
    out:=SearchResult{Hits:hits}
-   if q==alias{if ws:=rankTokens(raw);len(ws)>0&&bmwTypo(ws[0])=="bmw"{out.Suggestion=strings.Split(alias," OR ")[0]}}else if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
+   if navigationQuery(raw)!=""{ /* equivalent brand spelling is not a correction */ }else if q==alias{if ws:=rankTokens(raw);len(ws)>0&&bmwTypo(ws[0])=="bmw"{out.Suggestion=strings.Split(alias," OR ")[0]}}else if strings.TrimSpace(q)!=strings.TrimSpace(raw){out.Suggestion=q}
    return out,nil
   }
  }
@@ -125,7 +128,7 @@ func searchWebQuery(ctx context.Context,raw string,run func(context.Context,stri
 
 // ProductIntent deliberately avoids informational questions and strict operators.
 func ProductIntent(raw string)bool{
- if !plainWeb(raw)||informational(raw)||containsConstraint(raw){return false}
+ if !plainWeb(raw)||informational(raw)||containsConstraint(raw)||navigationQuery(raw)!=""{return false}
  if in:=classifyIntent(raw);in==intentRental||in==intentLocal||in==intentNavigation{return false}
  for _,w:=range rankTokens(raw){if topicWord(w)=="realestate"{return false}}
  w:=rankTokens(raw);return len(w)>0&&len(w)<=8

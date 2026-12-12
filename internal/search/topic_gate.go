@@ -36,7 +36,7 @@ func topicalTerms(p Plan)[][]string{
 }
 func topicalEvidence(p Plan,h Hit,m Presentation)bool{
  path:="";if u,e:=url.Parse(h.URL);e==nil{path=u.Path}
- primary:=rankTokens(h.Title+" "+m.Title+" "+path)
+ primary:=rankTokens(h.Title+" "+m.Title+" "+path+" "+hostIdentity(h.Host))
  // Only individual substantive headings can provide independent evidence.
  // Do not join unrelated menu items into a synthetic matching heading.
  var headings [][]string

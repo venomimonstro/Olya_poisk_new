@@ -115,12 +115,25 @@ func makeResults(hits []search.Hit, p search.Plan) []resultView {
 	words := positiveWords(p)
 	out := make([]resultView, 0, len(hits))
 	for _, hit := range hits {
-		title := hit.Title
+		title := displayTitle(hit.Title)
 		if strings.TrimSpace(title) == "" {
 			title = hit.Host
 		}
 		icon, path := sitePresentation(hit.Host, hit.URL)
-		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: highlight(displaySnippet(hit.Snippet, words), words), SiteIcon:icon, SitePath:path})
+		out = append(out, resultView{Hit: hit, TitleParts: highlight(title, words), SnippetParts: snippetParts(hit.Snippet, words), SiteIcon:icon, SitePath:path})
 	}
 	return out
+}
+
+func displayTitle(raw string)string{
+ raw=strings.Join(strings.Fields(templateNoise.ReplaceAllString(raw," "))," ")
+ raw=strings.Map(func(r rune)rune{if unicode.IsControl(r)||unicode.Is(unicode.Cf,r){return -1};return r},raw)
+ const max=110
+ rs:=[]rune(raw);if len(rs)<=max{return raw}
+ cut:=string(rs[:max-1])
+ if i:=strings.LastIndex(cut," ");i>len(cut)/2{cut=cut[:i]}
+ return strings.TrimSpace(cut)+"…"
+}
+func snippetParts(raw string,words map[string]bool)[]textPart{
+ s:=displaySnippet(raw,words);if s==""{return nil};return highlight(s,words)
 }

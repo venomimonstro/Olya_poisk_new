@@ -55,6 +55,7 @@ func UnsafeCommercial(title,headings,body string)bool{
 // DoorwaySpam requires two independent repetition indicators, and never
 // rejects ordinary short product listings or repeated sitewide navigation.
 func DoorwaySpam(p Prepared)bool{
+ if KeywordListTitle(p.Title){return true}
  if p.SchemaTypes&(SchemaProduct|SchemaArticle|SchemaService|SchemaLocalBusiness)!=0||p.TokenCount<100||p.Profile.Flags&QualityRepetitive==0{return false}
  words:=strings.Fields(qualityWords(p.Title))
  if len(words)<8{return false}

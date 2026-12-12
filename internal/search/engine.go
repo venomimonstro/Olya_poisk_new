@@ -106,6 +106,7 @@ func(e *Engine) executeWithCache(ctx context.Context,p Plan,origin string,limit 
   for _,h:=range hits{
    if h.DocumentID<=0||h.RevisionID<=0||h.SiteID<=0||!safeHit(h)||p.Site!=""&&h.Host!=p.Site{continue}
    if document.SafetyReason(h.Title,"",h.Snippet).Rejected(){continue}
+   if useCache&&document.KeywordListTitle(h.Title){continue}
    if origin!=""{u,err:=url.Parse(h.URL);if err!=nil||u.Scheme+"://"+u.Host!=origin{continue}}
    k:=Revision{DocumentID:h.DocumentID,RevisionID:h.RevisionID}
    if prior,ok:=records[k];ok{if prior!=h{return nil,ErrUnavailable}}else{records[k]=h;refs=append(refs,k)}

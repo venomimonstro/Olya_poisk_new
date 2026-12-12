@@ -37,6 +37,7 @@ func nonGeoPrimaryMatch(terms,words []string)bool{
 // alternatives retain every original term (including geography and model
 // numbers). Never expand operators, constraints, or multi-brand queries.
 var equivalentBrands=map[string]string{
+ "avito":"авито","ozon":"озон","wildberries":"вайлдберриз","yandex":"яндекс","google":"гугл","vk":"вконтакте",
  "bmw":"бмв","mercedes":"мерседес","toyota":"тойота","hyundai":"хендай",
  "kia":"киа","audi":"ауди","volkswagen":"фольксваген","skoda":"шкода",
  "nissan":"ниссан","honda":"хонда","mazda":"мазда","iphone":"айфон",
