@@ -27,6 +27,7 @@ systemctl is-active --quiet oly-chat.service || { echo "oly-chat.service not act
 # Probe actual public handler locally, before touching the proxy.
 curl --noproxy '*' --connect-timeout 2 --max-time 10 -fsS -H "Host: $IP" -H 'X-Aionet-Client-IP: 127.0.0.1' "http://127.0.0.1:8092/ai?q=BMW&region=" -o "$BUILD/local.html"
 grep -q 'Оля AI' "$BUILD/local.html"
+if grep -qi 'polza' "$BUILD/local.html";then echo 'Unexpected provider branding in public chat' >&2;exit 1;fi
 verify(){
  local base="https://$IP" path
  for path in '/ai' '/ai?q=BMW&region=' '/ai?q=&region=' '/ai/?q=BMW' '/ai?id=00000000000000000000000000000000' '/ai/chat.js' '/ai/style.css' '/search?q=BMW'; do
@@ -55,7 +56,7 @@ verify_address(){
   echo "Public IP from VPS not verified; loopback TLS passed. Check browser address/firewall/NAT separately." >&2
  fi
 }
-if verify; then echo "Public AI already verified."; verify_address; exit 0; fi
+if [[ "${2:-}" != "--refresh" ]] && verify; then echo "Public AI already verified."; verify_address; exit 0; fi
 CONF=$(python3 scripts/repair_public_ai_proxy.py "$IP" "$BUILD/patched.conf" /etc/nginx/conf.d/aionet-ip.conf /etc/nginx/conf.d/aionet-public-recovery.conf)
 mkdir -m 700 "$BACKUP"
 cp -a "$CONF" "$BACKUP/original.conf"

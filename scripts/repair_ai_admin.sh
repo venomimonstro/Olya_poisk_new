@@ -111,7 +111,7 @@ def verify(local,path,marker):
         res=conn.getresponse()
         body=res.read(2*1024*1024)
         valid=res.status==200 and marker.encode() in body
-        if path=="/ai-admin":valid=valid and all(x in body for x in (b'<select name="model"',b'<select name="lite_model"',b'<select name="pro_model"',b'id="model-filter"'))
+        if path=="/ai-admin":valid=valid and all(x in body for x in (b'<select name="model"',b'<select name="lite_model"',b'<select name="pro_model"',b'id="model-filter"',b'value="save_prompt"'))
         return valid,res.status
     finally:
         conn.close()

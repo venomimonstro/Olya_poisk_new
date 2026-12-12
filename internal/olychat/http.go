@@ -93,6 +93,7 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
    if p.ID!=""&&!idPattern.MatchString(p.ID){w.WriteHeader(400);return}
    id,err:=a.answer(ctx,v,p.ID,p.Question)
    if err==nil{http.Redirect(w,r,"/ai?id="+id,303);return}
+   // Keep the original conversation ID and draft on failure; no phantom conversation.
    p.Message,code=chatFailure(err)
    if code==503{log.Print("olya_ai stage=send failed")}
   default:w.WriteHeader(400);return
