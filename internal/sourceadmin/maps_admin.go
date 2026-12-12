@@ -52,7 +52,7 @@ func(h *Admin)serveMapsAdmin(w http.ResponseWriter,ctx context.Context){
  var b bytes.Buffer;if mapsAdminLayout.Execute(&b,p)!=nil||b.Len()>1<<20{w.WriteHeader(500);return}
  w.Header().Set("Content-Type","text/html; charset=utf-8");w.Write(b.Bytes())
 }
-var mapRubric=regexp.MustCompile(`^[0-9]{0,12}$`)
+var mapRubric=regexp.MustCompile(`^[0-9]{0,20}$`)
 func(h *Admin)mapsOperation(w http.ResponseWriter,r *http.Request,ctx context.Context){
  s,ok:=h.store.(MapsAdminBackend);if !ok{w.WriteHeader(503);return}
  get:=r.PostForm.Get;a:=get("action");id,_:=strconv.ParseInt(get("id"),10,64)

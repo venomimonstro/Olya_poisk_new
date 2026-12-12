@@ -14,15 +14,15 @@ import(
  "time"
  "github.com/venomimonstro/Olya_poisk_new/internal/maps"
 )
-var digits=regexp.MustCompile(`^[0-9]{1,12}$`)
+var digits=regexp.MustCompile(`^[0-9]{1,20}$`)
 type ID string
 func(i *ID)UnmarshalJSON(b []byte)error{
  s:=strings.Trim(string(b),"\"");if !digits.MatchString(s){return ErrRow};*i=ID(s);return nil
 }
 type Job struct{ID,Source int64;City,RegionID,RubricID,State,Message string;Rubrics []string;Index,Page int;Scanned,Imported,Discovered int64}
-const JobFields="id,source_id,city,region_id,rubric_id,rubric_ids,rubric_index,page,state,scanned,imported,discovered,message"
+const JobFields="id,source_id,city,region_id,rubric_id,to_json(rubric_ids)::text,rubric_index,page,state,scanned,imported,discovered,message"
 type scanner interface{Scan(...any)error}
-func(j *Job)Scan(s scanner)error{return s.Scan(&j.ID,&j.Source,&j.City,&j.RegionID,&j.RubricID,&j.Rubrics,&j.Index,&j.Page,&j.State,&j.Scanned,&j.Imported,&j.Discovered,&j.Message)}
+func(j *Job)Scan(s scanner)error{var raw string;if e:=s.Scan(&j.ID,&j.Source,&j.City,&j.RegionID,&j.RubricID,&raw,&j.Index,&j.Page,&j.State,&j.Scanned,&j.Imported,&j.Discovered,&j.Message);e!=nil{return e};return json.Unmarshal([]byte(raw),&j.Rubrics)}
 type API struct{Key string;Client *http.Client}
 type response struct{Meta struct{Code int};Result struct{Items []json.RawMessage;Total int}}
 func(a API)get(ctx context.Context,path string,v url.Values)(response,error){
@@ -43,9 +43,9 @@ func(a API)Plan(ctx context.Context,c maps.City,rubric string)(string,[]string,e
  region:="";for _,raw:=range r.Result.Items{var v struct{ID ID;Name string};if json.Unmarshal(raw,&v)==nil&&strings.EqualFold(strings.TrimSpace(v.Name),c.Name){if region!=""&&region!=string(v.ID){return "",nil,errors.New("Неоднозначный регион 2ГИС")};region=string(v.ID)}}
  if region==""{return "",nil,errors.New("Регион 2ГИС не найден по точному названию")}
  if rubric!=""{if !digits.MatchString(rubric){return "",nil,ErrRow};return region,[]string{rubric},nil}
- r,e=a.get(ctx,"/2.0/catalog/rubric/list",url.Values{"region_id":{region},"page_size":{"10000"}});if e!=nil{return "",nil,e}
+ r,e=a.get(ctx,"/2.0/catalog/rubric/list",url.Values{"region_id":{region},"page_size":{"10000"},"fields":{"items.rubrics"}});if e!=nil{return "",nil,e}
  ids:=[]string{};seen:=map[string]bool{}
- for _,raw:=range r.Result.Items{var v struct{ID ID;Type string};if json.Unmarshal(raw,&v)==nil&&v.Type=="rubric"&&v.ID!=""&&!seen[string(v.ID)]{ids=append(ids,string(v.ID));seen[string(v.ID)]=true}}
+ type rubricNode struct{ID ID;Type string;Rubrics []rubricNode};var walk func(rubricNode,int);walk=func(v rubricNode,depth int){if depth>8{return};if v.Type=="rubric"&&v.ID!=""&&!seen[string(v.ID)]{ids=append(ids,string(v.ID));seen[string(v.ID)]=true};for _,child:=range v.Rubrics{walk(child,depth+1)}};for _,raw:=range r.Result.Items{var v rubricNode;if json.Unmarshal(raw,&v)==nil{walk(v,0)}}
  if len(ids)==0||len(ids)>10000{return "",nil,errors.New("Список рубрик пуст или недоступен по ключу")}
  return region,ids,nil
 }
@@ -53,7 +53,7 @@ func(a API)Page(ctx context.Context,region,rubric string,page int)([]json.RawMes
  if !digits.MatchString(region)||!digits.MatchString(rubric)||page<1||page>1000000{return nil,false,ErrRow}
  r,e:=a.get(ctx,"/3.0/items",url.Values{"region_id":{region},"rubric_id":{rubric},"type":{"branch"},"page":{strconv.Itoa(page)},"page_size":{"50"},"fields":{"items.point,items.rubrics,items.org,items.contact_groups,items.schedule,items.description,items.region_id"}})
  if e!=nil{return nil,false,e};n:=len(r.Result.Items)
- if n>50{return nil,false,ErrRow}
+ if n>50{return nil,false,ErrRow};if r.Result.Total==0&&n>0{return nil,false,errors.New("API не вернул общий размер выдачи") }
  if n==0&&r.Result.Total>(page-1)*50{return nil,false,errors.New("API вернул неполную страницу; продолжение требует проверки")}
  // Never silently advance on truncated pages when the server reports more.
  if n<50&&r.Result.Total>(page-1)*50+n{return nil,false,errors.New("Ограничение выдачи API; импорт остановлен")}

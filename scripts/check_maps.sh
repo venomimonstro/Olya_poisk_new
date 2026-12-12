@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
-curl --noproxy '*' -fsS --max-time 10 'http://127.0.0.1:8080/maps?q=кафе&city=moscow' -o "$tmp/maps" || curl --noproxy '*' -fsS --max-time 10 'http://127.0.0.1:8080/maps?q=cafe&city=moscow' -o "$tmp/maps"
+curl --noproxy '*' -fsS --max-time 10 --get --data-urlencode 'q=кафе' --data-urlencode 'city=moscow' http://127.0.0.1:8080/maps -o "$tmp/maps"
 grep -q 'AIONET Карты' "$tmp/maps"
 curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8080/assets/maps.js -o "$tmp/js"
 grep -q 'tile.openstreetmap.org' "$tmp/js"
