@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
+if [[ $# != 1 ]];then echo "Usage: bash scripts/upgrade_aionet.sh 45.144.177.99" >&2;exit 2;fi
 IP=$(python3 -c 'import ipaddress,sys;print(ipaddress.IPv4Address(sys.argv[1]))' "$1")
 export PAGER=cat PSQL_PAGER=cat SYSTEMD_PAGER=cat
 exec 6>/run/lock/aionet-comprehensive-upgrade.lock
@@ -34,10 +35,12 @@ runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=
 if bash scripts/enable_ru_autoprobe.sh;then echo 'DISCOVERY: PASS';else rc=1;fi
 echo '=== R30 DISCOVERY CAPACITY AND ADMISSION ==='
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/audit_discovery_growth.sql || rc=1
+echo '=== PRIVATE SMTP CONTROL ==='
+if bash scripts/install_mail_control.sh;then echo 'MAIL CONTROL: PASS';else echo 'MAIL CONTROL: FAIL';rc=1;fi
 if [[ -f /etc/oly/identity.json ]];then
  bash scripts/install_aionet_id.sh --configured || rc=1
 else
- echo 'IDENTITY: configuration required; run bash scripts/install_aionet_id.sh interactively.'
+ echo "IDENTITY: configure SMTP at https://$IP:8443/mail-settings (search remains available)."
 fi
 echo '=== INDEPENDENT CRAWLER AND INDEX AUDIT ==='
 bash scripts/audit_crawl_pipeline.sh || rc=1

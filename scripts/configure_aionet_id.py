@@ -35,21 +35,33 @@ def sql(text):
 def main():
     import sys
     if os.geteuid()!=0:raise SystemExit("root required")
-    if sys.argv[1:] not in ([],["--configured"]):raise SystemExit("Usage: configure_aionet_id.py [--configured]")
-    configured=bool(sys.argv[1:])
-    if CONF.exists():
+    if sys.argv[1:] not in ([],["--configured"],["--from-admin"]):raise SystemExit("Usage: configure_aionet_id.py [--configured]")
+    configured=sys.argv[1:]==["--configured"]
+    from_admin=sys.argv[1:]==["--from-admin"]
+    if CONF.exists() and not from_admin:
         if CONF.is_symlink():raise SystemExit("Unsafe config")
         cfg=json.loads(CONF.read_text())
         if cfg.get("origin")!="https://aionet.ru" or cfg.get("listen")!="127.0.0.1:8083":raise SystemExit("Existing ID configuration differs; refusing to overwrite")
         for name in ("postgres_dsn","otp_key","smtp_password"):read(ROOT/name)
     else:
         if configured:raise SystemExit("SMTP not configured")
-        if not sys.stdin.isatty():raise SystemExit("Use an interactive root terminal for SMTP setup")
-        host=input("SMTP host (implicit TLS, port 465): ").strip().lower()
-        sender=input("Sender email: ").strip()
-        user=input("SMTP login [sender email]: ").strip() or sender
-        pw=getpass.getpass("SMTP app password: ")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]",host) or "." not in host or ".." in host or not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+",sender) or not user or not pw or any(x in user+pw+sender for x in "\r\n\x00"):
+        if from_admin:
+            raw=sys.stdin.buffer.read(8193)
+            if len(raw)>8192:raise SystemExit("SMTP request too large")
+            data=json.loads(raw)
+            if set(data)!={"host","sender","user","password"} or any(not isinstance(v,str) for v in data.values()):raise SystemExit("Invalid SMTP request")
+            host=data["host"].strip().lower();sender=data["sender"].strip();user=data["user"].strip();pw=data["password"]
+            if not pw and CONF.exists():
+                old=json.loads(CONF.read_text())
+                if (host,sender,user)!=(old.get("smtp_host"),old.get("smtp_from"),old.get("smtp_user")):raise SystemExit("New SMTP account requires its password")
+                pw=read(ROOT/"smtp_password")
+        else:
+            if not sys.stdin.isatty():raise SystemExit("Use the admin UI or an interactive root terminal")
+            host=input("SMTP host (implicit TLS, port 465): ").strip().lower()
+            sender=input("Sender email: ").strip()
+            user=input("SMTP login [sender email]: ").strip() or sender
+            pw=getpass.getpass("SMTP app password: ")
+        if len(sender)>254 or len(user)>254 or len(pw)>512 or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]",host) or "." not in host or ".." in host or not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+",sender) or not user or not pw or any(x in user+pw+sender for x in "\r\n\x00"):
             raise SystemExit("Invalid SMTP settings")
         cfg=dict(listen="127.0.0.1:8083",origin="https://aionet.ru",postgres_role="oly_identity",postgres_dsn_file="/run/credentials/oly-id.service/postgres_dsn",otp_key_file="/run/credentials/oly-id.service/otp_key",smtp_host=host,smtp_user=user,smtp_password_file="/run/credentials/oly-id.service/smtp_password",smtp_from=sender,parallel=4)
         source=urllib.parse.urlsplit(read(pathlib.Path("/etc/oly/secrets/search/postgres_dsn")))
@@ -63,8 +75,9 @@ def main():
             candidate=urllib.parse.unquote(old.password or "")
             if old.username!="oly_identity" or old.hostname!=source.hostname or old.port!=source.port or old.path!=source.path or old.query!=source.query or not re.fullmatch(r"[0-9a-f]{64}",candidate):raise SystemExit("Unexpected existing ID DSN; refusing to rotate")
             password=candidate
-        # Resolve the SMTP endpoint before provisioning. A TLS hostname is still verified by Go.
-        socket.getaddrinfo(host,465,type=socket.SOCK_STREAM)
+        # Refuse private targets before any authenticated connection.
+        addresses={ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host,465,type=socket.SOCK_STREAM)}
+        if not addresses or any(not ip.is_global for ip in addresses):raise SystemExit("SMTP must resolve to public addresses")
         role_sql=pathlib.Path("deploy/db/identity_role.sql").read_text()
         role_sql=role_sql.replace("CREATE ROLE oly_identity NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;","DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='oly_identity') THEN CREATE ROLE oly_identity NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS; END IF; END $$;")
         role_sql=role_sql.replace("COMMIT;","ALTER ROLE oly_identity LOGIN PASSWORD '"+password+"'; GRANT CONNECT ON DATABASE aionet TO oly_identity; COMMIT;")

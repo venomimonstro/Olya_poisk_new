@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 [[ $EUID == 0 ]]
-case "$#:$*" in "0:"|"1:--configured");;*) exit 2;;esac
+case "$#:$*" in "0:"|"1:--configured"|"1:--from-admin");;*) exit 2;;esac
 exec 8>/run/lock/aionet-id-install.lock
 flock -n 8
 export PAGER=cat SYSTEMD_PAGER=cat GOTOOLCHAIN=local GOWORK=off GOENV=off GOFLAGS=-mod=readonly
