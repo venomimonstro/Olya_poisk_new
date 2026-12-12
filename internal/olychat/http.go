@@ -7,6 +7,7 @@ import(
  "unicode/utf8"
  _ "embed"
  "fmt"
+ "log"
  "html/template"
  "mime"
  "net"
@@ -32,8 +33,8 @@ var chatHTML string
 var adminHTML string
 var chatLayout=template.Must(template.New("chat").Parse(chatHTML))
 var adminLayout=template.Must(template.New("admin").Parse(adminHTML))
-type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int; Tier,Price,OrderState,Checkout string; PayEnabled bool}
-type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved,ProPrice string; BillingReady bool; FreeChoices,LiteChoices,ProChoices []modelChoice; CatalogStatus string}
+type chatPage struct{CSRF,ID,Question,Message string;Dialogs []Dialog;Messages []ai.ChatMessage;Enabled,Registered,Blocked bool;Limit,Remaining int; Tier,Price,OrderState,Checkout string; PayEnabled bool; DisabledReason string}
+type adminPage struct{CSRF,Message,ID string;Settings Settings;HasKey,History bool;Models []ai.ModelPrice;Dialogs []Dialog;Messages []ai.ChatMessage;Monthly,Per,Spent,Reserved,ProPrice string; BillingReady bool; FreeChoices,LiteChoices,ProChoices []modelChoice; CatalogStatus string; DraftEnabled bool; SaveFailed bool}
 func render(w http.ResponseWriter,t *template.Template,p any,code int){
  var b bytes.Buffer
  if e:=t.Execute(&b,p);e!=nil||b.Len()>2<<20{http.Error(w,"Страница недоступна",500);return}
@@ -92,15 +93,16 @@ func(a *App) chat(w http.ResponseWriter,r *http.Request){
    if p.ID!=""&&!idPattern.MatchString(p.ID){w.WriteHeader(400);return}
    id,err:=a.answer(ctx,v,p.ID,p.Question)
    if err==nil{http.Redirect(w,r,"/ai?id="+id,303);return}
-   if err==errLimit||err==errBlocked{p.Message=err.Error();code=429}else{p.Message="Ответ не получен. Проверьте лимит, состояние модели или обновите страницу.";code=503}
+   p.Message,code=chatFailure(err)
+   if code==503{log.Print("olya_ai stage=send failed")}
   default:w.WriteHeader(400);return
   }
  }
- s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused;pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);var ready bool;if e=a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&ready);e!=nil{w.WriteHeader(503);return};p.PayEnabled=s.PayEnabled&&s.Enabled&&ready&&!pro;p.OrderState=order.State;p.Checkout=order.URL;if order.URL!=""{p.Price=minorRub(order.Amount)}
+ s,e:=a.settings(ctx);if e!=nil{w.WriteHeader(503);return};p.Enabled=s.Enabled&&!s.Paused&&s.Key!="";if !s.Enabled{p.DisabledReason="Оля AI отключена администратором."}else if s.Key==""{p.DisabledReason="API-ключ ещё не настроен."}else if s.Paused{p.DisabledReason="Бюджет приостановлен для проверки расходов."};pro,order,e:=a.proStatus(ctx,v);if e!=nil{w.WriteHeader(503);return};tier:=s.Tier(v.Registered,pro);p.Tier=tier.Name;p.Limit=tier.Limit;p.Price=minorRub(s.PriceMinor);var ready bool;if e=a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&ready);e!=nil{w.WriteHeader(503);return};p.PayEnabled=s.PayEnabled&&s.Enabled&&ready&&!pro;p.OrderState=order.State;p.Checkout=order.URL;if order.URL!=""{p.Price=minorRub(order.Amount)}
  p.Blocked,e=a.blocked(ctx,v);if e!=nil{w.WriteHeader(503);return}
  var used int
  if e=a.DB.QueryRowContext(ctx,"SELECT coalesce(max(used),0) FROM ai.chat_daily WHERE (actor=$1 OR actor=$2) AND day=(clock_timestamp() AT TIME ZONE 'UTC')::date",v.Actor,v.Bucket).Scan(&used);e!=nil{w.WriteHeader(503);return}
- p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0}
+ p.Remaining=p.Limit-used;if p.Remaining<0{p.Remaining=0};if p.Enabled&&s.Spent+s.Reserved+s.Per>s.Monthly{p.Enabled=false;p.DisabledReason="Доступный бюджет AI исчерпан."}
  p.Dialogs,e=a.dialogs(ctx,v.Actor);if e!=nil{w.WriteHeader(503);return}
  if p.ID!=""{p.Messages,e=a.messages(ctx,p.ID,v.Actor);if errors.Is(e,sql.ErrNoRows){p.ID="";p.Message="Диалог недоступен или срок хранения истёк. Начните новый диалог."}else if e!=nil{w.WriteHeader(503);return}}
  render(w,chatLayout,p,code)
@@ -136,21 +138,26 @@ func(a *App) admin(w http.ResponseWriter,r *http.Request){
     // Authentication and public catalog loading are independent.
     checkModel:=next.Model;if checkModel==""{checkModel="openai/gpt-4o"}
     provider,err:=ai.NewPolza(next.Key,checkModel);available:="";if err==nil{available,err=provider.Balance(ctx)};p.Models,p.CatalogStatus=a.models(ctx,true)
-    if err!=nil{p.Message="Связь не подтверждена. Проверьте ключ, модель и доступность API.";code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Для сохранения нового ключа введите его ещё раз."}
+    if err!=nil{p.Message="Связь не подтверждена: "+ai.SafeProviderReason(err);code=400}else{p.Message="API-ключ подтверждён. Доступно: "+available+" ₽. Для сохранения нового ключа введите его ещё раз."}
     // Never echo a supplied key, even on an error.
     if next.Model!=""{s.Model=next.Model};s.LiteModel=f.Get("lite_model");s.ProModel=f.Get("pro_model")
-   case "save":
-    next.Enabled=f.Get("enabled")=="yes"
+   case "disable":
+    // Stop new chat reservations even when the provider is unreachable or
+    // the ledger has unresolved costs. Do not alter the shared AI ledger.
+    if _,e=a.DB.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=false WHERE singleton");e!=nil{p.Message="Не удалось отключить AI. Проверьте журнал.";code=503;break};http.Redirect(w,r,"/ai-admin",303);return
+   case "save","enable":
+    next.Enabled=f.Get("enabled")=="yes"||f.Get("action")=="enable"
+    p.DraftEnabled=next.Enabled
     guest,e1:=strconv.Atoi(f.Get("guest"));account,e2:=strconv.Atoi(f.Get("account"));monthly,e3:=parseRub(f.Get("monthly"));per,e4:=parseRub(f.Get("per"))
     next.Guest=guest;next.Account=account;next.Monthly=monthly;next.Per=per
-    if err:=parseTierForm(f,&next);err!=nil{p.Message="Проверьте настройки тарифов.";code=400;break}
-    if e1!=nil||e2!=nil||e3!=nil||e4!=nil{p.Message="Проверьте числовые параметры.";code=400}else if e=a.settingsSave(ctx,next,f.Get("confirm")=="yes");e!=nil{p.Message="Настройки не сохранены. Проверьте лимиты, ключ и незавершённые резервы.";code=409}else{http.Redirect(w,r,"/ai-admin",303);return}
+    if err:=parseTierForm(f,&next);err!=nil{p.Message="Проверьте числовые настройки тарифов и цену PRO.";code=400;p.SaveFailed=true;break}
+    if e1!=nil||e2!=nil||e3!=nil||e4!=nil{p.Message="Проверьте числовые параметры.";code=400;p.SaveFailed=true}else if e=a.settingsSave(ctx,next,f.Get("confirm")=="yes");e!=nil{p.Message="Настройки не сохранены: "+e.Error();code=409;p.SaveFailed=true;next.Key=s.Key;s=next}else{http.Redirect(w,r,"/ai-admin",303);return}
    default:w.WriteHeader(400);return
    }
   }
  }
  if !p.History{if p.CatalogStatus==""{p.Models,p.CatalogStatus=a.models(ctx,false)};p.FreeChoices=modelChoices(p.Models,s.Model,false);p.LiteChoices=modelChoices(p.Models,s.LiteModel,true);p.ProChoices=modelChoices(p.Models,s.ProModel,true)}
- p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.ProPrice=minorRub(s.PriceMinor);if !p.History{_ = a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&p.BillingReady)};p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
+ if !p.SaveFailed{p.DraftEnabled=s.Enabled};p.HasKey=s.Key!="";s.Key="";p.Settings=s;p.ProPrice=minorRub(s.PriceMinor);if !p.History{_ = a.DB.QueryRowContext(ctx,"SELECT ai.chat_payment_ready()").Scan(&p.BillingReady)};p.Monthly=rub(s.Monthly);p.Per=rub(s.Per);p.Spent=rub(s.Spent);p.Reserved=rub(s.Reserved)
  if p.History{
   p.Dialogs,e=a.history(ctx);if e!=nil{w.WriteHeader(503);return}
   if id:=r.URL.Query().Get("id");id!=""{p.ID=id;p.Messages,e=a.messages(ctx,id,"");if e!=nil{w.WriteHeader(404);return}}
@@ -173,4 +180,13 @@ func chatDraft(raw string)(string,string,error){
  if id!=""&&(!idPattern.MatchString(id)||question!=""){return "","",fmt.Errorf("dialog")}
  if !utf8.ValidString(question)||len(question)>8000||utf8.RuneCountInString(question)>4000{return "","",fmt.Errorf("question")}
  return id,question,nil
+}
+
+func chatFailure(e error)(string,int){
+ switch e{
+ case errBlocked,errDaily,errBudgetLimit,errLimit,errBusy:return e.Error(),429
+ case errQuestion,errDialog:return e.Error(),400
+ case errDisabled,errBudgetPaused,errProvider,errEmpty,errAccounting:return e.Error(),503
+ default:return "Не удалось сохранить или получить ответ. Администратор может проверить журнал AI.",503
+ }
 }

@@ -1,5 +1,5 @@
 package ai
-import("context";"encoding/json";"errors";"fmt";"io";"net/http";"sort";"strconv";"math";"strings")
+import("context";"encoding/json";"fmt";"io";"net/http";"sort";"strconv";"math";"strings")
 type ModelPrice struct{ID,Name,Input,Output,Estimate string; Context,MaxOutput int}
 func priceValue(raw json.RawMessage)(float64,bool){
  s:=strings.Trim(string(raw),"\"");v,e:=strconv.ParseFloat(s,64);return v,e==nil&&!math.IsNaN(v)&&!math.IsInf(v,0)&&v>=0&&v<=1000000000
@@ -9,7 +9,7 @@ func(p *Polza) Catalog(ctx context.Context)([]ModelPrice,error){return fetchCata
 func PublicCatalog(ctx context.Context)([]ModelPrice,error){c:=newPolzaHTTP();defer c.CloseIdleConnections();return fetchCatalog(ctx,c,"")}
 func fetchCatalog(ctx context.Context,c *http.Client,key string)([]ModelPrice,error){
  req,e:=http.NewRequestWithContext(ctx,"GET","https://polza.ai/api/v1/models?type=chat",nil);if e!=nil{return nil,e};if key!=""{req.Header.Set("Authorization","Bearer "+key)}
- res,e:=c.Do(req);if e!=nil{return nil,e};defer res.Body.Close();if res.StatusCode!=200{return nil,errors.New("catalog unavailable")}
+ res,e:=c.Do(req);if e!=nil{return nil,e};defer res.Body.Close();if res.StatusCode!=200{return nil,&ProviderStatusError{Status:res.StatusCode}}
  raw,e:=io.ReadAll(io.LimitReader(res.Body,(8<<20)+1));if e!=nil||len(raw)>8<<20{return nil,ErrBudget}
  return parseCatalog(raw)
 }

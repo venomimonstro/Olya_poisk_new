@@ -10,6 +10,7 @@ import (
  "encoding/hex"
  "errors"
  "fmt"
+ "log"
  "net"
  "net/http"
  "regexp"
@@ -26,6 +27,16 @@ var idPattern=regexp.MustCompile("^[a-f0-9]{32}$")
 var actorPattern=regexp.MustCompile("^[a-f0-9]{64}$")
 var errLimit=errors.New("Лимит запросов исчерпан, сервис отключён или достигнут бюджет.")
 var errBlocked=errors.New("Доступ к Оле AI ограничен.")
+var errDisabled=errors.New("Оля AI выключена в настройках.")
+var errBudgetPaused=errors.New("Бюджет AI приостановлен. Администратор должен проверить расходы.")
+var errDaily=errors.New("Дневной лимит запросов исчерпан.")
+var errBudgetLimit=errors.New("Недостаточно доступного бюджета AI или уже выполняются другие запросы.")
+var errProvider=errors.New("Модель не ответила. Администратор может проверить причину в журнале AI.")
+var errEmpty=errors.New("Модель не вернула текст. Выберите другую модель или измените длину ответа.")
+var errQuestion=errors.New("Введите непустой вопрос до 4000 символов и 8000 байт.")
+var errBusy=errors.New("Оля AI занята. Повторите запрос немного позже.")
+var errDialog=errors.New("Диалог недоступен. Начните новый диалог.")
+var errAccounting=errors.New("Проверка расходов не завершена. Повторный запрос пока не отправлен.")
 type Settings struct{Enabled bool; Key,Model,Prompt string; Guest,Account int; Monthly,Per,Spent,Reserved int64; Paused bool; LiteModel,ProModel string; ProLimit,FreeMin,FreeMax,LiteMin,LiteMax,ProMin,ProMax,PriceMinor int; PayEnabled bool}
 type Dialog struct{ID,Title,Owner,Bucket string; Registered bool; Updated time.Time; Blocked bool}
 type Visitor struct{Actor,Bucket,CSRF string; Registered bool; Account string; Session []byte}
@@ -118,29 +129,30 @@ func(a *App) reserve(ctx context.Context,v Visitor)(Settings,ai.Reservation,erro
  // Serialize settings reads against admin updates; budget and daily charges
  // are committed together before external I/O.
  e=tx.QueryRowContext(ctx,"SELECT enabled,api_key,model,system_prompt,guest_limit,account_limit,lite_model,pro_model,pro_limit,free_min,free_max,lite_min,lite_max,pro_min,pro_max,pro_price_minor,pay_enabled FROM ai.chat_settings WHERE singleton FOR SHARE").Scan(&s.Enabled,&s.Key,&s.Model,&s.Prompt,&s.Guest,&s.Account,&s.LiteModel,&s.ProModel,&s.ProLimit,&s.FreeMin,&s.FreeMax,&s.LiteMin,&s.LiteMax,&s.ProMin,&s.ProMax,&s.PriceMinor,&s.PayEnabled)
- if e!=nil{return s,r,e};if !s.Enabled||s.Key==""{return s,r,errLimit}
+ if e!=nil{return s,r,e};if !s.Enabled||s.Key==""{return s,r,errDisabled}
+ var paused bool;if e=tx.QueryRowContext(ctx,"SELECT paused FROM ai.budget WHERE singleton").Scan(&paused);e!=nil{return s,r,e};if paused{return s,r,errBudgetPaused}
  var blocked bool
  if e=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM ai.chat_blocks WHERE actor=$1 OR actor=$2)",v.Actor,v.Bucket).Scan(&blocked);e!=nil{return s,r,e};if blocked{return s,r,errBlocked}
  pro:=false;if v.Registered{if e=tx.QueryRowContext(ctx,"SELECT ai.chat_pro_active($1)",v.Session).Scan(&pro);e!=nil{return s,r,e}}
  tier:=s.Tier(v.Registered,pro);s.Model=tier.Model;s.FreeMin=tier.Min;s.FreeMax=tier.Max
- limit:=tier.Limit;if limit==0{return s,r,errLimit}
+ limit:=tier.Limit;if limit==0{return s,r,errDaily}
  actors:=[]string{v.Actor};if v.Bucket!=""{actors=append(actors,v.Bucket)}
  for _,actor:=range actors{
   var used int
   e=tx.QueryRowContext(ctx,"INSERT INTO ai.chat_daily(actor,day,used) VALUES($1,(clock_timestamp() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(actor,day) DO UPDATE SET used=ai.chat_daily.used+1 WHERE ai.chat_daily.used<$2 RETURNING used",actor,limit).Scan(&used)
-  if errors.Is(e,sql.ErrNoRows){return s,r,errLimit};if e!=nil{return s,r,e}
+  if errors.Is(e,sql.ErrNoRows){return s,r,errDaily};if e!=nil{return s,r,e}
  }
  r.ID,e=identity.RandomID();if e!=nil{return s,r,e}
- if e=tx.QueryRowContext(ctx,"SELECT ai.reserve_request($1)",r.ID).Scan(&r.Maximum);e!=nil{return s,r,e};if r.Maximum<1{return s,r,errLimit}
+ if e=tx.QueryRowContext(ctx,"SELECT ai.reserve_request($1)",r.ID).Scan(&r.Maximum);e!=nil{return s,r,e};if r.Maximum<1{return s,r,errBudgetLimit}
  if e=tx.Commit();e!=nil{return s,r,e};return s,r,nil
 }
 func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
- if !utf8.ValidString(q)||len(q)<1||len(q)>8000{return id,errors.New("Введите вопрос до 8000 байт.")}
- select{case a.slots<-struct{}{}:defer func(){<-a.slots}();default:return id,errors.New("Оля AI занята. Повторите чуть позже.")}
- a.mu.Lock();if a.active[v.Actor]{a.mu.Unlock();return id,errors.New("Предыдущий ответ ещё готовится.")};a.active[v.Actor]=true;a.mu.Unlock()
+ if !utf8.ValidString(q)||strings.TrimSpace(q)==""||len(q)>8000||utf8.RuneCountInString(q)>4000{return id,errQuestion}
+ select{case a.slots<-struct{}{}:defer func(){<-a.slots}();default:return id,errBusy}
+ a.mu.Lock();if a.active[v.Actor]{a.mu.Unlock();return id,errBusy};a.active[v.Actor]=true;a.mu.Unlock()
  defer func(){a.mu.Lock();delete(a.active,v.Actor);a.mu.Unlock()}()
  var old []ai.ChatMessage;var e error
- if id!=""{old,e=a.messages(ctx,id,v.Actor);if e!=nil{return id,errors.New("Диалог не найден.")}}else{id,e=identity.RandomID();if e!=nil{return "",e}}
+ if id!=""{old,e=a.messages(ctx,id,v.Actor);if e!=nil{return id,errDialog}}else{id,e=identity.RandomID();if e!=nil{return "",e}}
  s,r,e:=a.reserve(ctx,v);if e!=nil{return id,e}
  budget:=ai.PostgresBudget{DB:a.DB}
  provider,e:=ai.NewPolza(s.Key,s.Model)
@@ -152,11 +164,15 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
  }
  settle,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel()
  if e!=nil{
-  if er:=budget.Unknown(settle,r);er!=nil{return id,errors.New("Ошибка учёта расходов; новые запросы могут быть остановлены.")}
-  return id,errors.New("Ответ поставщика недоступен. Расход требует проверки администратором.")
+  // No prompts, keys, remote error bodies, account IDs or dialogue IDs in logs.
+  var pe *ai.ProviderStatusError
+  if errors.As(e,&pe){log.Printf("olya_ai stage=completion provider_http=%d",pe.Status)}else{log.Print("olya_ai stage=completion transport_or_response_error")}
+  // Keep uncertain charges fenced; never clear reservations automatically.
+  if er:=budget.Unknown(settle,r);er!=nil{log.Print("olya_ai stage=accounting unknown_failed");return id,errAccounting}
+  return id,errProvider
  }
- if e=budget.Settle(settle,r,answer.CostMicro);e!=nil{return id,errors.New("Ошибка учёта расходов.")}
- if answer.Text==""{return id,errors.New("Модель не вернула текстовый ответ.")}
+ if e=budget.Settle(settle,r,answer.CostMicro);e!=nil{log.Print("olya_ai stage=accounting settlement_failed");return id,errAccounting}
+ if answer.Text==""{log.Print("olya_ai stage=completion empty_text");return id,errEmpty}
  // Do not publish a reply to an actor blocked while the provider was working.
  tx,e:=a.DB.BeginTx(settle,nil);if e!=nil{return id,e};defer tx.Rollback()
  var blocked bool
@@ -171,7 +187,7 @@ func(a *App) answer(ctx context.Context,v Visitor,id,q string)(string,error){
  if _,e=tx.ExecContext(settle,"INSERT INTO ai.chat_messages(dialog_id,role,content) VALUES($1,'user',$2),($1,'assistant',$3)",id,q,answer.Text);e!=nil{return id,e}
  // Bound retained messages per conversation; preserve complete pairs.
  if _,e=tx.ExecContext(settle,"DELETE FROM ai.chat_messages WHERE dialog_id=$1 AND id IN (SELECT id FROM ai.chat_messages WHERE dialog_id=$1 ORDER BY id DESC OFFSET 40)",id);e!=nil{return id,e}
- return id,tx.Commit()
+ if e=tx.Commit();e!=nil{log.Print("olya_ai stage=dialog commit_failed");return id,e};log.Print("olya_ai stage=dialog committed");return id,nil
 }
 func(a *App) cleanup(ctx context.Context){
  ctx,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
@@ -194,14 +210,14 @@ func(a *App) settingsSave(ctx context.Context,s Settings,confirm bool)error{
  if s.Enabled&&(s.Key==""||!confirm){return errors.New("Укажите API-ключ и подтвердите проверку цены модели и лимита расходов у поставщика.")}
  if s.Enabled{
   p,e:=ai.NewPolza(s.Key,s.Model);if e!=nil{return e}
-  if _,e=p.Balance(ctx);e!=nil{return e}
-  models,e:=p.Catalog(ctx);if e!=nil{return e}
+  if balance,err:=p.Balance(ctx);err!=nil{return fmt.Errorf("Polza AI: проверка ключа и баланса не прошла (%s).",ai.SafeProviderReason(err))}else if strings.Trim(balance,"0.")==""{return errors.New("На балансе Polza AI нет средств.")}
+  models,e:=p.Catalog(ctx);if e!=nil{return fmt.Errorf("Polza AI: не удалось получить список моделей (%s).",ai.SafeProviderReason(e))}
   for _,wanted:=range []string{s.Model,s.LiteModel,s.ProModel}{if wanted==""{continue};found:=false;for _,id:=range models{if id.ID==wanted{found=true;break}};if !found{return errors.New("Выбранная модель отсутствует в каталоге поставщика.")}}
  }
  tx,e:=a.DB.BeginTx(ctx,nil);if e!=nil{return e};defer tx.Rollback()
- if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6,lite_model=$7,pro_model=$8,pro_limit=$9,free_min=$10,free_max=$11,lite_min=$12,lite_max=$13,pro_min=$14,pro_max=$15,pro_price_minor=$16,pay_enabled=$17 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account,s.LiteModel,s.ProModel,s.ProLimit,s.FreeMin,s.FreeMax,s.LiteMin,s.LiteMax,s.ProMin,s.ProMax,s.PriceMinor,s.PayEnabled);e!=nil{return e}
- if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{return errors.New("Бюджет не изменён: проверьте незавершённые резервы и расходы.")}
- return tx.Commit()
+ if _,e=tx.ExecContext(ctx,"UPDATE ai.chat_settings SET enabled=$1,api_key=$2,model=$3,system_prompt=$4,guest_limit=$5,account_limit=$6,lite_model=$7,pro_model=$8,pro_limit=$9,free_min=$10,free_max=$11,lite_min=$12,lite_max=$13,pro_min=$14,pro_max=$15,pro_price_minor=$16,pay_enabled=$17 WHERE singleton",s.Enabled,s.Key,s.Model,s.Prompt,s.Guest,s.Account,s.LiteModel,s.ProModel,s.ProLimit,s.FreeMin,s.FreeMax,s.LiteMin,s.LiteMax,s.ProMin,s.ProMax,s.PriceMinor,s.PayEnabled);e!=nil{log.Print("olya_ai stage=settings write_failed");return errors.New("Не удалось записать настройки в БД. Проверьте журнал AI.")}
+ if _,e=tx.ExecContext(ctx,"SELECT ai.configure($1,$2,$3)",s.Enabled,s.Monthly,s.Per);e!=nil{log.Print("olya_ai stage=settings budget_configure_failed");return errors.New("Бюджет не изменён: есть незавершённые резервы, активные запросы или расходы превышают лимит. Запустите audit_olya_ai.sql.")}
+ if e=tx.Commit();e!=nil{log.Print("olya_ai stage=settings commit_failed");return errors.New("Не удалось подтвердить сохранение настроек.")};return nil
 }
 func(a *App) history(ctx context.Context)([]Dialog,error){
  rows,e:=a.DB.QueryContext(ctx,"SELECT d.id,d.title,d.owner,d.guest_bucket,d.registered,d.updated_at,EXISTS(SELECT 1 FROM ai.chat_blocks b WHERE b.actor=d.owner OR b.actor=d.guest_bucket) FROM ai.chat_dialogs d WHERE d.updated_at>clock_timestamp()-interval '7 days' ORDER BY d.updated_at DESC LIMIT 100")

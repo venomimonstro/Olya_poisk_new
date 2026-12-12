@@ -5,7 +5,6 @@ import(
  "context"
  "encoding/json"
  "errors"
- "fmt"
  "io"
  "net/http"
  "sort"
@@ -45,7 +44,7 @@ func(p *Polza) ChatCompleteLimit(ctx context.Context,system string,history []Cha
  req,e:=http.NewRequestWithContext(ctx,"POST",endpoint,bytes.NewReader(body));if e!=nil{return Completion{},e}
  req.Header.Set("Authorization","Bearer "+p.key);req.Header.Set("Content-Type","application/json")
  res,e:=p.http.Do(req);if e!=nil{return Completion{},errors.New("Polza AI: connection failed")};defer res.Body.Close()
- if res.StatusCode!=200{return Completion{},errors.New("Polza AI: completion rejected")}
+ if res.StatusCode!=200{return Completion{},&ProviderStatusError{Status:res.StatusCode}}
  raw,e:=io.ReadAll(io.LimitReader(res.Body,(256<<10)+1));if e!=nil||len(raw)>256<<10{return Completion{},ErrBudget}
  var v struct{
   Error json.RawMessage `json:"error"`
@@ -64,7 +63,7 @@ func(p *Polza) Balance(ctx context.Context)(string,error){
  req,e:=http.NewRequestWithContext(ctx,"GET","https://polza.ai/api/v2/balance",nil);if e!=nil{return "",e}
  req.Header.Set("Authorization","Bearer "+p.key)
  res,e:=p.http.Do(req);if e!=nil{return "",errors.New("Polza AI: connection failed")};defer res.Body.Close()
- if res.StatusCode!=200{return "",fmt.Errorf("Polza AI: HTTP %d",res.StatusCode)}
+ if res.StatusCode!=200{return "",&ProviderStatusError{Status:res.StatusCode}}
  raw,e:=io.ReadAll(io.LimitReader(res.Body,32769));if e!=nil||len(raw)>32768{return "",ErrBudget}
  var v struct{Available string `json:"available"`}
  if strictjson.ValidateObject(raw)!=nil||json.Unmarshal(raw,&v)!=nil{return "",ErrBudget}
