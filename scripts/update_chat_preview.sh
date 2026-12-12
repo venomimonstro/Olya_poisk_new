@@ -158,7 +158,7 @@ server {
         proxy_set_header Host @IP@;
         proxy_set_header Authorization "";
     }
-    location ~ ^/(search|about|help|privacy|account|ask|business|maps|wordstat|assets/search\.css|assets/maps\.css|assets/maps\.js)?$ {
+    location ~ ^/(search|about|help|privacy|account|ask|business|maps|wordstat|keystat|assets/project-analytics\.js|assets/search\.css|assets/maps\.css|assets/maps\.js)?$ {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host @IP@;
         proxy_set_header X-Aionet-Edge "";

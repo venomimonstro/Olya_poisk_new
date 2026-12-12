@@ -26,8 +26,11 @@ for unit in oly-source-admin oly-search oly-worker oly-crawl;do
 done
 curl --noproxy '*' --connect-timeout 2 --max-time 8 -fsS http://127.0.0.1:8080/readyz >/dev/null
 runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/check_classifiers.sql
+echo '=== PROJECT ANALYTICS AND KEYSTAT ==='
+if bash scripts/install_project_analytics.sh "$IP";then echo 'PROJECT: PASS';else rc=1;fi
 echo '=== CRAWLER MAXIMUM PROFILE ==='
 if bash scripts/enable_crawl_performance.sh --max;then echo 'PERFORMANCE: PASS';else rc=1;fi
+runuser -u postgres -- psql -X -P pager=off -p 55432 -d aionet -v ON_ERROR_STOP=1 -f scripts/free_discovery_headroom.sql || rc=1
 if bash scripts/enable_ru_autoprobe.sh;then echo 'DISCOVERY: PASS';else rc=1;fi
 echo '=== INDEPENDENT CRAWLER AND INDEX AUDIT ==='
 bash scripts/audit_crawl_pipeline.sh || rc=1
