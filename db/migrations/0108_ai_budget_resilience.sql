@@ -56,7 +56,7 @@ BEGIN
  IF r.budget_month<>b.budget_month OR r.reserved_amount<>p_maximum THEN RAISE EXCEPTION 'reservation mismatch'; END IF;
  IF r.state='settled' AND p_cost IS NOT NULL AND r.actual_amount=p_cost THEN RETURN; END IF;
  IF r.state='unknown' AND p_cost IS NULL THEN RETURN; END IF;
- IF r.state NOT IN ('reserved','unknown') OR (r.state='reserved' AND b.inflight<1) OR b.reserved<r.reserved_amount THEN RAISE EXCEPTION 'reservation not eligible'; END IF;
+ IF r.state<>'reserved' OR b.inflight<1 OR b.reserved<r.reserved_amount THEN RAISE EXCEPTION 'reservation not eligible'; END IF;
  IF p_cost IS NULL THEN
   UPDATE ai.requests SET state='unknown',finished_at=clock_timestamp() WHERE id=p_id;
   SELECT count(*),coalesce(sum(reserved_amount),0)::bigint INTO uncertain_count,uncertain_amount
@@ -66,10 +66,9 @@ BEGIN
   UPDATE ai.budget SET paused=b.paused OR uncertain_count>=3 OR uncertain_amount>b.monthly_cap/10,
     inflight=b.inflight-1 WHERE singleton;
  ELSE
-  -- A late verified cost may settle a reservation already marked unknown.
   UPDATE ai.requests SET state='settled',actual_amount=p_cost,finished_at=clock_timestamp() WHERE id=p_id;
   UPDATE ai.budget SET spent=b.spent+p_cost,reserved=b.reserved-r.reserved_amount,
-    inflight=b.inflight-CASE WHEN r.state='reserved' THEN 1 ELSE 0 END,
+    inflight=b.inflight-1,
     paused=b.paused OR p_cost>r.reserved_amount OR b.spent+p_cost+b.reserved-r.reserved_amount>b.monthly_cap WHERE singleton;
  END IF;
 END $$;
