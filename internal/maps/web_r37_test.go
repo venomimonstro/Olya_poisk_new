@@ -10,3 +10,8 @@ func TestMapR37DeepLink(t *testing.T){
  if !strings.Contains(w.Body.String(),"OpenStreetMap"){t.Fatal("map attribution missing")}
  if !strings.Contains(w.Body.String(),"&#43;78121234567"){t.Fatal("expected standard HTML escaping of phone")}
 }
+
+func TestMapR38RouteNormalization(t *testing.T){
+ h,e:=NewWeb(mapStub(func(ctx context.Context,f Filter)([]Place,error){return nil,nil}),false,"");if e!=nil{t.Fatal(e)}
+ for _,v:=range []struct{path string;status int}{{"/maps",200},{"/maps?city=spb",200},{"/maps?q=cafe&city=spb&category=food",200},{"/maps?city=unknown",400},{"/maps?city=spb&city=moscow",400},{"/maps?lat=55.75&lon=37.62&radius=1000&q=&category=&city=spb",200}}{w:=httptest.NewRecorder();h.ServeHTTP(w,httptest.NewRequest("GET",v.path,nil));if w.Code!=v.status{t.Errorf("%s: got %d want %d",v.path,w.Code,v.status)}}
+}

@@ -54,6 +54,8 @@ func(h *Web) ServeHTTP(w http.ResponseWriter,r *http.Request){
    for k,values:=range v{if len(values)!=1||(k!="q"&&k!="city"&&k!="category"){w.WriteHeader(400);return}}
    city:=v.Get("city");if city==""{city="moscow"};c,ok:=findCity(city);if !ok{w.WriteHeader(400);return}
    p.City=c.Code
+   // Normalize the short link to exactly the five canonical search fields.
+   v.Del("city")
    v.Set("lat",strconv.FormatFloat(c.Lat,'f',6,64));v.Set("lon",strconv.FormatFloat(c.Lon,'f',6,64));v.Set("radius","20000")
    if !v.Has("q"){v.Set("q","")};if !v.Has("category"){v.Set("category","")}
    if v.Get("q")==""&&v.Get("category")==""{v.Set("radius","1000")}
